@@ -34,8 +34,13 @@ function mulberry32(a) {
 const srnd = mulberry32(20261212);
 const sr = (a, b) => a + srnd() * (b - a);
 
+/* ---------------- dotykové zařízení ---------------- */
+const IS_TOUCH = /[?&]touch=1/.test(location.search) || (matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
+if (IS_TOUCH) document.documentElement.classList.add('touch');
+
 /* ---------------- nastavení ---------------- */
-const settings = { sens: 1, quality: 'high', volume: 0.7, music: true, difficulty: 'normal' };
+const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true };
 try {
   const s = JSON.parse(localStorage.getItem('mujdoom_settings') || '{}');
   Object.assign(settings, s);
@@ -2280,8 +2285,9 @@ function clearInput() { for (const k in keys) keys[k] = false; mouse.left = mous
 function updatePlayer(dt) {
   let fx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), fz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
-  P.crouch = !!(keys.KeyC || keys.ControlLeft);
-  P.sprinting = !!(keys.ShiftLeft || keys.ShiftRight) && fz < 0 && !P.crouch && P.ads < 0.3 && !mouse.left;
+  if (TOUCH.on && (TOUCH.mx || TOUCH.mz)) { fx = TOUCH.mx; fz = TOUCH.mz; }
+  P.crouch = !!(keys.KeyC || keys.ControlLeft || TOUCH.crouch);
+  P.sprinting = !!(keys.ShiftLeft || keys.ShiftRight || TOUCH.sprint) && fz < 0 && !P.crouch && P.ads < 0.3 && !mouse.left;
   const speed = (P.crouch ? 2.8 : P.sprinting ? 9.4 : P.ads > 0.5 ? 3.6 : 6) * P.mods.speed;
   const s = Math.sin(P.yaw), c = Math.cos(P.yaw);
   const wx = fx * c + fz * s, wz = -fx * s + fz * c;
@@ -2309,6 +2315,7 @@ function updatePlayer(dt) {
   P.recoilP *= 1 - damp(7, dt); P.recoilY *= 1 - damp(7, dt); P.shake *= 1 - damp(8, dt);
   if (P.throwT > 0) P.throwT -= dt;
   if (P.meleeT > 0) P.meleeT -= dt;
+  if (TOUCH.on) aimAssist(dt);
 }
 function updateCamera() {
   const hs = Math.hypot(P.vel.x, P.vel.z);
@@ -2454,6 +2461,7 @@ function resetGame() {
   holeDecals.clear(); bloodDecals.clear(); scorchDecals.clear();
   Object.assign(P, { yaw: Math.PI, pitch: 0, onGround: true, eye: 1.65, hp: 100, maxHp: 100, armor: 0, wi: 1, ads: 0, reloadT: 0, switchT: 0, throwT: 0, meleeT: 0, recoilP: 0, recoilY: 0, shake: 0, lastHurt: -99, grenades: D().grenades, maxGrenades: Math.max(3, D().grenades), regenBonus: 0, regenMul: 1, vamp: 0, flashlight: false });
   P.mods = { dmg: 1, reload: 1, mag: 1, head: 1, speed: 1 };
+  TOUCH.crouch = false; mouse.right = false; mouse.left = false;
   P.pos.set(0, H(0, 0), 0); P.vel.set(0, 0, 0);
   W[3].unlocked = false; W[4].unlocked = false;
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
@@ -2464,6 +2472,7 @@ function resetGame() {
   showCenter('INVAZE ZAČALA', 'braň park za každou cenu', 2.8);
 }
 function lockPointer() {
+  if (TOUCH.on) { touchResume(); return; }
   const el = renderer.domElement;
   try {
     const p = el.requestPointerLock({ unadjustedMovement: true });
@@ -2494,11 +2503,13 @@ document.querySelectorAll('.sens').forEach((inp) => { inp.value = settings.sens;
 document.querySelectorAll('.vol').forEach((inp) => { inp.value = settings.volume; inp.oninput = () => { settings.volume = +inp.value; SFX.setVolume(settings.volume); document.querySelectorAll('.vol').forEach((o) => (o.value = inp.value)); saveSettings(); }; });
 document.querySelectorAll('.qual').forEach((b) => { b.onclick = () => { settings.quality = HIGH() ? 'low' : 'high'; saveSettings(); applyQuality(); syncBtns(); }; });
 document.querySelectorAll('.diff').forEach((b) => { b.onclick = () => { settings.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(settings.difficulty) + 1) % DIFF_ORDER.length]; saveSettings(); syncBtns(); }; });
+document.querySelectorAll('.assist').forEach((b) => { b.onclick = () => { settings.assist = !settings.assist; saveSettings(); syncBtns(); }; });
 document.querySelectorAll('.mus').forEach((b) => { b.onclick = () => { settings.music = !settings.music; saveSettings(); syncBtns(); }; });
 function syncBtns() {
   document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + (HIGH() ? 'VYSOKÁ' : 'NÍZKÁ')));
   document.querySelectorAll('.mus').forEach((b) => (b.textContent = 'Hudba: ' + (settings.music ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diff').forEach((b) => (b.textContent = 'Obtížnost: ' + D().name));
+  document.querySelectorAll('.assist').forEach((b) => (b.textContent = 'Pomoc s mířením: ' + (settings.assist ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diffDesc').forEach((d) => (d.textContent = D().desc + (D().score !== 1 ? ` · body ×${D().score}` : '')));
   if ($('diffTag')) $('diffTag').textContent = D().name;
 }
@@ -2522,7 +2533,7 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
-let last = performance.now(), menuT = 0, frame = 0, worldT = 0;
+let last = performance.now(), menuT = 0, frame = 0, worldT = 0, touchShown = null;
 P.pos.set(0, H(0, 0), 0);
 WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
 updateSlots();
@@ -2556,6 +2567,7 @@ function loop(now) {
   if (hitT > 0) { hitT -= realDt; $('hitmarker').style.opacity = 1; } else $('hitmarker').style.opacity = 0;
   if (centerT > 0) { centerT -= realDt; if (centerT <= 0) $('centerMsg').style.opacity = 0; }
   if (pickupT > 0) { pickupT -= realDt; if (pickupT <= 0) $('pickupMsg').style.opacity = 0; }
+  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } }
   if (streakT > 0) { streakT -= realDt; if (streakT <= 0) $('streak').classList.remove('pop'); }
 
   sky.position.copy(camera.position);
@@ -2577,3 +2589,151 @@ function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
 window.__mujdoom = { simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt };
+
+/* =====================================================================
+   DOTYKOVÉ OVLÁDÁNÍ (Android / mobil / tablet)
+   ===================================================================== */
+{
+  const wrap = document.createElement('div');
+  wrap.id = 'touch'; wrap.className = 'hidden';
+  wrap.innerHTML = `
+    <div id="tjoy" class="hidden"><div id="tknob"></div></div>
+    <div class="tb big" data-b="fire">🔥</div>
+    <div class="tb" data-b="jump" style="right:calc(5vw + 6.5vh);bottom:39.5vh">⤒</div>
+    <div class="tb" data-b="reload" style="right:calc(5vw + 19.9vh);bottom:33.9vh">R</div>
+    <div class="tb" data-b="ads" style="right:calc(5vw + 25.5vh);bottom:20.5vh">◎</div>
+    <div class="tb" data-b="crouch" style="right:calc(5vw + 19.9vh);bottom:7.1vh">⤓</div>
+    <div class="tb sm" data-b="swap" style="right:5vw;top:33vh">⇄</div>
+    <div class="tb sm" data-b="grenade" style="right:calc(5vw + 12vh);top:33vh">💣</div>
+    <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">👊</div>
+    <div class="tb sm" data-b="light" style="right:calc(5vw + 36vh);top:33vh">🔦</div>
+    <div class="tb sm" data-b="pause" style="left:calc(50% + 92px);top:6px">II</div>`;
+  document.body.appendChild(wrap);
+}
+const tState = {};
+let joyId = null, joyX = 0, joyY = 0;
+const JOY_R = () => Math.min(innerHeight * 0.13, 90);
+function touchLook(dx, dy) {
+  const sens = 0.0042 * settings.sens * (1 - P.ads * 0.5);
+  P.yaw -= dx * sens;
+  P.pitch = clamp(P.pitch - dy * sens, -1.5, 1.5);
+  vm.swayX = clamp(vm.swayX - dx * 0.0001, -0.025, 0.025);
+  vm.swayY = clamp(vm.swayY + dy * 0.0001, -0.025, 0.025);
+}
+function touchPress(act, el, down) {
+  if (down && !['ads', 'crouch', 'light'].includes(act)) el.classList.add('on');
+  if (act === 'fire') { mouse.left = down; if (down) mouse.fired = false; }
+  else if (act === 'jump') keys.Space = down;
+  if (!down) { if (act !== 'ads' && act !== 'crouch' && act !== 'light') el.classList.remove('on'); return; }
+  if (act === 'ads') { mouse.right = !mouse.right; el.classList.toggle('on', mouse.right); }
+  else if (act === 'crouch') { TOUCH.crouch = !TOUCH.crouch; el.classList.toggle('on', TOUCH.crouch); }
+  else if (act === 'reload') startReload();
+  else if (act === 'grenade') throwGrenade();
+  else if (act === 'melee') melee();
+  else if (act === 'swap') cycleWeapon(1);
+  else if (act === 'light') { P.flashlight = !P.flashlight; SFX.flashlight(); el.classList.toggle('on', P.flashlight); }
+  else if (act === 'pause') touchPause();
+  if (navigator.vibrate && (act === 'grenade' || act === 'melee')) navigator.vibrate(15);
+}
+function touchPause() {
+  if (G.state !== 'playing') return;
+  G.state = 'paused'; clearInput(); touchReset(); showOverlay('pause');
+}
+function touchReset() {
+  for (const k in tState) delete tState[k];
+  joyId = null; TOUCH.mx = TOUCH.mz = 0; TOUCH.sprint = false; mouse.left = false;
+  $('tjoy').classList.add('hidden');
+  document.querySelectorAll('#touch .tb').forEach((b) => { if (!['ads', 'crouch', 'light'].includes(b.dataset.b)) b.classList.remove('on'); });
+}
+function touchResume() {
+  SFX.init();
+  G.state = 'playing'; showOverlay(null); $('hud').classList.remove('hidden');
+  touchReset();
+  document.querySelector('#touch [data-b="ads"]').classList.toggle('on', mouse.right);
+  document.querySelector('#touch [data-b="crouch"]').classList.toggle('on', TOUCH.crouch);
+  document.querySelector('#touch [data-b="light"]').classList.toggle('on', P.flashlight);
+  if (!window.Capacitor) {
+    try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* nic */ }
+    try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* nic */ }
+  }
+}
+if (TOUCH.on) {
+  const el = $('touch');
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (G.state !== 'playing') return;
+    for (const t of e.changedTouches) {
+      const b = t.target.closest && t.target.closest('[data-b]');
+      if (b) { tState[t.identifier] = { type: b.dataset.b === 'fire' ? 'fire' : 'btn', el: b, act: b.dataset.b, lx: t.clientX, ly: t.clientY }; touchPress(b.dataset.b, b, true); continue; }
+      if (t.clientX < innerWidth * 0.42 && joyId === null) {
+        joyId = t.identifier; joyX = t.clientX; joyY = t.clientY;
+        const j = $('tjoy'); j.style.left = joyX + 'px'; j.style.top = joyY + 'px'; j.classList.remove('hidden');
+        $('tknob').style.transform = 'translate(-50%,-50%)';
+        tState[t.identifier] = { type: 'joy' };
+      } else tState[t.identifier] = { type: 'look', lx: t.clientX, ly: t.clientY };
+    }
+  }, { passive: false });
+  el.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      const o = tState[t.identifier]; if (!o) continue;
+      if (o.type === 'joy') {
+        const r = JOY_R();
+        let dx = t.clientX - joyX, dy = t.clientY - joyY;
+        const d = Math.hypot(dx, dy);
+        if (d > r * 1.6) { joyX += dx / d * (d - r * 1.6); joyY += dy / d * (d - r * 1.6); const j = $('tjoy'); j.style.left = joyX + 'px'; j.style.top = joyY + 'px'; dx = t.clientX - joyX; dy = t.clientY - joyY; }
+        const k = Math.min(1, Math.hypot(dx, dy) / r), a = Math.atan2(dy, dx);
+        const dead = k < 0.12 ? 0 : (k - 0.12) / 0.88;
+        TOUCH.mx = Math.cos(a) * dead; TOUCH.mz = Math.sin(a) * dead;
+        TOUCH.sprint = Math.hypot(dx, dy) > r * 1.25 && TOUCH.mz < -0.6;
+        $('tknob').style.transform = `translate(calc(-50% + ${Math.cos(a) * k * r}px), calc(-50% + ${Math.sin(a) * k * r}px))`;
+        $('tjoy').classList.toggle('sprint', TOUCH.sprint);
+      } else if (o.type === 'look' || o.type === 'fire') {
+        touchLook(t.clientX - o.lx, t.clientY - o.ly); o.lx = t.clientX; o.ly = t.clientY;
+      }
+    }
+  }, { passive: false });
+  const end = (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      const o = tState[t.identifier]; if (!o) continue;
+      if (o.type === 'joy') { joyId = null; TOUCH.mx = TOUCH.mz = 0; TOUCH.sprint = false; $('tjoy').classList.add('hidden'); }
+      else if (o.type === 'fire' || o.type === 'btn') touchPress(o.act, o.el, false);
+      delete tState[t.identifier];
+    }
+  };
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+  // výběr zbraně ťuknutím na slot
+  document.querySelectorAll('#slots div').forEach((d) => d.addEventListener('click', () => switchWeapon(+d.dataset.i)));
+}
+/* pomoc s mířením – jemné přitažení k ufounovi poblíž zaměřovače */
+function aimAssist(dt) {
+  if (!settings.assist) return;
+  let best = null, bestA = P.ads > 0.5 ? 0.16 : 0.11, bdy = 0, bdp = 0;
+  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+  for (const e of enemies) {
+    if (e.dead || e.spawnT > 0 || !e.hasLos) continue;
+    const dx = e.g.position.x - cx, dz = e.g.position.z - cz, dy = e.g.position.y + e.T.h * 0.55 * e.T.scale - cy;
+    const hd = Math.hypot(dx, dz); if (hd > 75) continue;
+    let da = Math.atan2(-dx, -dz) - P.yaw; da = ((da + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    const dp = Math.atan2(dy, hd) - P.pitch;
+    const a = Math.hypot(da, dp);
+    if (a < bestA) { bestA = a; best = e; bdy = da; bdp = dp; }
+  }
+  if (best) { const k = Math.min(1, dt * (P.ads > 0.5 ? 6 : 3.5)) * 0.55; P.yaw += bdy * k; P.pitch += bdp * k; }
+}
+/* tlačítko Zpět na Androidu, přechod aplikace do pozadí */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && G.state === 'playing') { if (TOUCH.on) touchPause(); else document.exitPointerLock(); }
+});
+if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+  const App = window.Capacitor.Plugins.App;
+  App.addListener('backButton', () => {
+    if (G.state === 'playing') touchPause();
+    else if (G.state === 'paused') touchResume();
+    else if (G.state === 'upgrade') { /* nutno vybrat */ }
+    else if (G.state === 'dead') $('btnMenu').click();
+    else App.exitApp();
+  });
+}

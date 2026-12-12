@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MUJDOOM</string>
+    <string name="title_activity_main">MUJDOOM: INVAZE</string>
+    <string name="package_name">cz.krovak1.mujdoom</string>
+    <string name="custom_url_scheme">cz.krovak1.mujdoom</string>
+</resources>

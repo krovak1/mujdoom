@@ -57,8 +57,26 @@ jobs:
           name: windows
           path: dist/*.exe
 
+  android:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx cap sync android
+      - run: chmod +x android/gradlew && cd android && ./gradlew assembleRelease --no-daemon --stacktrace
+      - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/mujdoom-$(node -p "require('./package.json').version")-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+
   release:
-    needs: [linux, windows, rpm]
+    needs: [linux, windows, rpm, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +96,7 @@ jobs:
           files: out/*
           body: |
             ## Ke stažení
+            - **Android:** `mujdoom-*-android.apk` (povol instalaci z neznámých zdrojů)
             - **Windows:** `mujdoom-*-setup.exe` (instalátor) nebo `mujdoom-*-portable.exe` (bez instalace)
             - **Fedora / openSUSE:** `mujdoom-*.rpm` → `sudo dnf install ./mujdoom-*.rpm`
             - **Ubuntu / Debian / Mint:** `mujdoom-*.deb` → `sudo apt install ./mujdoom-*.deb`

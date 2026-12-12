@@ -226,8 +226,9 @@ function clearInput() { for (const k in keys) keys[k] = false; mouse.left = mous
 function updatePlayer(dt) {
   let fx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), fz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
-  P.crouch = !!(keys.KeyC || keys.ControlLeft);
-  P.sprinting = !!(keys.ShiftLeft || keys.ShiftRight) && fz < 0 && !P.crouch && P.ads < 0.3 && !mouse.left;
+  if (TOUCH.on && (TOUCH.mx || TOUCH.mz)) { fx = TOUCH.mx; fz = TOUCH.mz; }
+  P.crouch = !!(keys.KeyC || keys.ControlLeft || TOUCH.crouch);
+  P.sprinting = !!(keys.ShiftLeft || keys.ShiftRight || TOUCH.sprint) && fz < 0 && !P.crouch && P.ads < 0.3 && !mouse.left;
   const speed = (P.crouch ? 2.8 : P.sprinting ? 9.4 : P.ads > 0.5 ? 3.6 : 6) * P.mods.speed;
   const s = Math.sin(P.yaw), c = Math.cos(P.yaw);
   const wx = fx * c + fz * s, wz = -fx * s + fz * c;
@@ -255,6 +256,7 @@ function updatePlayer(dt) {
   P.recoilP *= 1 - damp(7, dt); P.recoilY *= 1 - damp(7, dt); P.shake *= 1 - damp(8, dt);
   if (P.throwT > 0) P.throwT -= dt;
   if (P.meleeT > 0) P.meleeT -= dt;
+  if (TOUCH.on) aimAssist(dt);
 }
 function updateCamera() {
   const hs = Math.hypot(P.vel.x, P.vel.z);
@@ -400,6 +402,7 @@ function resetGame() {
   holeDecals.clear(); bloodDecals.clear(); scorchDecals.clear();
   Object.assign(P, { yaw: Math.PI, pitch: 0, onGround: true, eye: 1.65, hp: 100, maxHp: 100, armor: 0, wi: 1, ads: 0, reloadT: 0, switchT: 0, throwT: 0, meleeT: 0, recoilP: 0, recoilY: 0, shake: 0, lastHurt: -99, grenades: D().grenades, maxGrenades: Math.max(3, D().grenades), regenBonus: 0, regenMul: 1, vamp: 0, flashlight: false });
   P.mods = { dmg: 1, reload: 1, mag: 1, head: 1, speed: 1 };
+  TOUCH.crouch = false; mouse.right = false; mouse.left = false;
   P.pos.set(0, H(0, 0), 0); P.vel.set(0, 0, 0);
   W[3].unlocked = false; W[4].unlocked = false;
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
@@ -410,6 +413,7 @@ function resetGame() {
   showCenter('INVAZE ZAČALA', 'braň park za každou cenu', 2.8);
 }
 function lockPointer() {
+  if (TOUCH.on) { touchResume(); return; }
   const el = renderer.domElement;
   try {
     const p = el.requestPointerLock({ unadjustedMovement: true });
@@ -440,11 +444,13 @@ document.querySelectorAll('.sens').forEach((inp) => { inp.value = settings.sens;
 document.querySelectorAll('.vol').forEach((inp) => { inp.value = settings.volume; inp.oninput = () => { settings.volume = +inp.value; SFX.setVolume(settings.volume); document.querySelectorAll('.vol').forEach((o) => (o.value = inp.value)); saveSettings(); }; });
 document.querySelectorAll('.qual').forEach((b) => { b.onclick = () => { settings.quality = HIGH() ? 'low' : 'high'; saveSettings(); applyQuality(); syncBtns(); }; });
 document.querySelectorAll('.diff').forEach((b) => { b.onclick = () => { settings.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(settings.difficulty) + 1) % DIFF_ORDER.length]; saveSettings(); syncBtns(); }; });
+document.querySelectorAll('.assist').forEach((b) => { b.onclick = () => { settings.assist = !settings.assist; saveSettings(); syncBtns(); }; });
 document.querySelectorAll('.mus').forEach((b) => { b.onclick = () => { settings.music = !settings.music; saveSettings(); syncBtns(); }; });
 function syncBtns() {
   document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + (HIGH() ? 'VYSOKÁ' : 'NÍZKÁ')));
   document.querySelectorAll('.mus').forEach((b) => (b.textContent = 'Hudba: ' + (settings.music ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diff').forEach((b) => (b.textContent = 'Obtížnost: ' + D().name));
+  document.querySelectorAll('.assist').forEach((b) => (b.textContent = 'Pomoc s mířením: ' + (settings.assist ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diffDesc').forEach((d) => (d.textContent = D().desc + (D().score !== 1 ? ` · body ×${D().score}` : '')));
   if ($('diffTag')) $('diffTag').textContent = D().name;
 }
@@ -468,7 +474,7 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
-let last = performance.now(), menuT = 0, frame = 0, worldT = 0;
+let last = performance.now(), menuT = 0, frame = 0, worldT = 0, touchShown = null;
 P.pos.set(0, H(0, 0), 0);
 WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
 updateSlots();
@@ -502,6 +508,7 @@ function loop(now) {
   if (hitT > 0) { hitT -= realDt; $('hitmarker').style.opacity = 1; } else $('hitmarker').style.opacity = 0;
   if (centerT > 0) { centerT -= realDt; if (centerT <= 0) $('centerMsg').style.opacity = 0; }
   if (pickupT > 0) { pickupT -= realDt; if (pickupT <= 0) $('pickupMsg').style.opacity = 0; }
+  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } }
   if (streakT > 0) { streakT -= realDt; if (streakT <= 0) $('streak').classList.remove('pop'); }
 
   sky.position.copy(camera.position);

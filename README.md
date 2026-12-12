@@ -15,6 +15,7 @@ Hotové balíčky najdeš v **[Releases](https://github.com/krovak1/mujdoom/rele
 | Fedora / RHEL / openSUSE | `mujdoom-X.Y.Z-x86_64.rpm` | `sudo dnf install ./mujdoom-*.rpm` |
 | Ubuntu / Debian / Mint | `mujdoom-X.Y.Z-amd64.deb` | `sudo apt install ./mujdoom-*.deb` |
 | jakýkoli Linux | `mujdoom-X.Y.Z-x86_64.AppImage` | `chmod +x` a spustit |
+| **Android** | `mujdoom-X.Y.Z-android.apk` | stáhnout v telefonu a nainstalovat (povolit instalaci z neznámých zdrojů) |
 | prohlížeč | `mujdoom-web-*.zip` | `start.sh` / `start.bat` |
 
 ## Ovládání
@@ -30,6 +31,15 @@ Hotové balíčky najdeš v **[Releases](https://github.com/krovak1/mujdoom/rele
 | Mezerník / Shift / C | skok / sprint / přikrčení |
 | Esc | pauza a nastavení |
 | F11 | celá obrazovka (desktopová verze) |
+
+### Android / dotykové ovládání
+Hra se na mobilu drží na šířku a přes celou obrazovku.
+- **levá polovina:** joystick (vytlačením nahoru za okraj sprint) · **pravá polovina:** rozhlížení tažením
+- **🔥** střelba (dá se jím zároveň táhnout) · **◎** míření · **⤒** skok · **⤓** přikrčení · **R** přebít
+- **⇄** zbraň (nebo ťuknout na slot) · **💣** granát · **👊** úder · **🔦** baterka · **II** pauza (i tlačítko Zpět)
+- **pomoc s mířením** (lze vypnout v pauze), grafika je na mobilu ve výchozím stavu NÍZKÁ
+
+Stejné ovládání funguje i v mobilním prohlížeči (`?touch=1` ho vynutí i na PC).
 
 ## Co ve hře je
 - **Ufouni:** Šedivec (plazmová pistole), Lovec (rychlý, skáče a kouše), Dron (létá a krouží), Kolos (těžký kanón, dupnutí) a **VLÁDCE** – boss každou 5. vlnu
@@ -50,6 +60,7 @@ npm start            # spustí desktopovou verzi
 sh src/build.sh      # po úpravě src/*.js sestaví game/game.js
 npm run dist:linux   # deb + rpm + AppImage do dist/
 npm run dist:win     # setup.exe + portable.exe (na Windows, nebo Linux s Wine)
+npm run android      # APK (potřebuje JDK 17 + Android SDK) → android/app/build/outputs/apk/release/
 ```
 Hra v prohlížeči bez instalace: `./start.sh` (Linux, python3) nebo `start.bat` (Windows, PowerShell).
 
@@ -60,6 +71,7 @@ Nové vydání: zvyš `version` v `package.json` a pushni commit se slovem `[rel
 game/            hra (index.html, style.css, game.js, lib/three + addons)
 src/             zdrojové části game.js (core, textury, svět, efekty, zbraně, ufouni, hra)
 electron/        desktopový obal
+android/         Android projekt (Capacitor)
 build/           ikony
 .github/         automatické sestavení balíčků
 ```

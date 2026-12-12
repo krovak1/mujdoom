@@ -34,8 +34,13 @@ function mulberry32(a) {
 const srnd = mulberry32(20261212);
 const sr = (a, b) => a + srnd() * (b - a);
 
+/* ---------------- dotykové zařízení ---------------- */
+const IS_TOUCH = /[?&]touch=1/.test(location.search) || (matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
+if (IS_TOUCH) document.documentElement.classList.add('touch');
+
 /* ---------------- nastavení ---------------- */
-const settings = { sens: 1, quality: 'high', volume: 0.7, music: true, difficulty: 'normal' };
+const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true };
 try {
   const s = JSON.parse(localStorage.getItem('mujdoom_settings') || '{}');
   Object.assign(settings, s);

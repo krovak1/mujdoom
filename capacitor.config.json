@@ -1,0 +1,11 @@
+{
+  "appId": "cz.krovak1.mujdoom",
+  "appName": "MUJDOOM",
+  "webDir": "game",
+  "backgroundColor": "#000000",
+  "android": {
+    "backgroundColor": "#000000",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
