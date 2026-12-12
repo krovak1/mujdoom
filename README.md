@@ -53,7 +53,7 @@ npm run dist:win     # setup.exe + portable.exe (na Windows, nebo Linux s Wine)
 ```
 Hra v prohlížeči bez instalace: `./start.sh` (Linux, python3) nebo `start.bat` (Windows, PowerShell).
 
-Nové vydání: `git tag v1.0.1 && git push --tags` – GitHub Actions sestaví všechny balíčky a vytvoří Release.
+Nové vydání: zvyš `version` v `package.json` a pushni commit se slovem `[release]` ve zprávě (nebo pushni tag `v*`, případně Actions → *Sestavení a vydání* → Run workflow). GitHub Actions sestaví všechny balíčky a vytvoří Release.
 
 ### Struktura
 ```

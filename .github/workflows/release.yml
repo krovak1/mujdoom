@@ -1,8 +1,10 @@
 name: Sestavení a vydání
 
+# Spouští se: tagem v*, ručně (Actions → Run workflow), nebo pushem do main se značkou [release] ve zprávě commitu
 on:
   push:
     tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,6 +12,7 @@ permissions:
 
 jobs:
   linux:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +30,7 @@ jobs:
             dist/*.AppImage
 
   windows:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,12 +50,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
+      - name: Verze
+        id: ver
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Herní balíček pro prohlížeč
-        run: zip -qr out/mujdoom-web-${GITHUB_REF_NAME:-dev}.zip game start.sh start.bat serve.ps1 README.md
+        run: zip -qr out/mujdoom-web-${{ steps.ver.outputs.tag }}.zip game start.sh start.bat serve.ps1 README.md
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
-          name: MUJDOOM Invaze ${{ github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: MUJDOOM Invaze ${{ steps.ver.outputs.tag }}
+          make_latest: true
           files: out/*
           body: |
             ## Ke stažení
