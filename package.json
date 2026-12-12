@@ -34,7 +34,7 @@
       "desktop": { "Name": "MUJDOOM: INVAZE", "Comment": "FPS střílečka s ufouny", "Keywords": "fps;hra;ufo;strilecka;" }
     },
     "deb": { "packageCategory": "games", "depends": ["libgtk-3-0", "libnss3", "libxss1", "libasound2 | libasound2t64"] },
-    "rpm": { "packageCategory": "Amusements/Games", "depends": ["gtk3", "nss", "alsa-lib"], "fpm": ["--rpm-rpmbuild-define=_build_id_links none"] },
+    "rpm": { "packageCategory": "Amusements/Games", "depends": ["gtk3", "nss", "alsa-lib"], "fpm": ["--rpm-rpmbuild-define=_build_id_links none", "--debug"] },
     "win": { "target": ["nsis", "portable"], "icon": "build/icon.ico", "signAndEditExecutable": false },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "MUJDOOM Invaze", "language": "1029", "artifactName": "mujdoom-${version}-setup.${ext}" },
     "portable": { "artifactName": "mujdoom-${version}-portable.${ext}" }
