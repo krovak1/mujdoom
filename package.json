@@ -1,0 +1,42 @@
+{
+  "name": "mujdoom",
+  "productName": "MUJDOOM Invaze",
+  "version": "1.0.0",
+  "description": "MUJDOOM: INVAZE – FPS střílečka s ufouny (Three.js)",
+  "author": { "name": "Marek Chromý", "email": "marekchromy@seznam.cz" },
+  "homepage": "https://github.com/krovak1/mujdoom",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/krovak1/mujdoom.git" },
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:src": "sh src/build.sh",
+    "dist:linux": "electron-builder --linux deb rpm AppImage",
+    "dist:win": "electron-builder --win nsis portable",
+    "dist": "electron-builder --linux deb rpm AppImage --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "cz.krovak1.mujdoom",
+    "productName": "MUJDOOM Invaze",
+    "artifactName": "mujdoom-${version}-${arch}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["electron/**", "game/**", "build/icon.png", "package.json"],
+    "linux": {
+      "target": ["deb", "rpm", "AppImage"],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "executableName": "mujdoom",
+      "synopsis": "FPS střílečka s ufouny",
+      "desktop": { "Name": "MUJDOOM: INVAZE", "Comment": "FPS střílečka s ufouny", "Keywords": "fps;hra;ufo;strilecka;" }
+    },
+    "deb": { "packageCategory": "games", "depends": ["libgtk-3-0", "libnss3", "libxss1", "libasound2 | libasound2t64"] },
+    "rpm": { "packageCategory": "Amusements/Games", "depends": ["gtk3", "nss", "alsa-lib"], "fpm": ["--rpm-rpmbuild-define=_build_id_links none"] },
+    "win": { "target": ["nsis", "portable"], "icon": "build/icon.ico", "signAndEditExecutable": false },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "MUJDOOM Invaze", "language": "1029", "artifactName": "mujdoom-${version}-setup.${ext}" },
+    "portable": { "artifactName": "mujdoom-${version}-portable.${ext}" }
+  }
+}

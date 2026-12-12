@@ -1,0 +1,253 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* =====================================================================
+   MUJDOOM: INVAZE — FPS v prohlížeči (Three.js)
+   ===================================================================== */
+
+const $ = (id) => document.getElementById(id);
+const R = Math.random;
+const rand = (a, b) => a + R() * (b - a);
+const randi = (a, b) => Math.floor(rand(a, b + 1));
+const pick = (arr) => arr[Math.floor(R() * arr.length)];
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const damp = (k, dt) => 1 - Math.exp(-k * dt);
+const V3 = THREE.Vector3;
+const tmpA = new V3(), tmpB = new V3(), tmpC = new V3(), tmpD = new V3();
+function lerpAngle(a, b, t) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const srnd = mulberry32(20261212);
+const sr = (a, b) => a + srnd() * (b - a);
+
+/* ---------------- nastavení ---------------- */
+const settings = { sens: 1, quality: 'high', volume: 0.7, music: true, difficulty: 'normal' };
+try {
+  const s = JSON.parse(localStorage.getItem('mujdoom_settings') || '{}');
+  Object.assign(settings, s);
+} catch (e) { /* bez úložiště */ }
+/* ---------------- obtížnost ----------------
+   dmg = poškození hráči, hp = životy ufounů, inacc = nepřesnost, pause = prodleva mezi dávkami,
+   proj = rychlost střel, count/alive = počet ufounů ve vlně / naráz, regen = strop regenerace, score = násobič bodů */
+const DIFFS = {
+  recruit: { name: 'REKRUT', dmg: 0.35, hp: 0.6, inacc: 1.9, pause: 1.7, proj: 0.7, count: 0.6, alive: 0.6, regen: 100, regenRate: 12, grenades: 4, score: 0.5, desc: 'na pohodu – ufouni málo zraňují, zdraví se doplní celé' },
+  easy:    { name: 'LEHKÁ',  dmg: 0.6,  hp: 0.8, inacc: 1.4, pause: 1.3, proj: 0.85, count: 0.8, alive: 0.8, regen: 80, regenRate: 8, grenades: 3, score: 0.75, desc: 'méně ufounů, horší mušku, pomalejší střely' },
+  normal:  { name: 'NORMÁLNÍ', dmg: 1, hp: 1, inacc: 1, pause: 1, proj: 1, count: 1, alive: 1, regen: 60, regenRate: 5, grenades: 2, score: 1, desc: 'vyvážená výzva' },
+  hard:    { name: 'TĚŽKÁ',  dmg: 1.35, hp: 1.25, inacc: 0.8, pause: 0.85, proj: 1.12, count: 1.2, alive: 1.2, regen: 40, regenRate: 4, grenades: 2, score: 1.5, desc: 'víc ufounů, přesnější a odolnější' },
+};
+const DIFF_ORDER = ['recruit', 'easy', 'normal', 'hard'];
+const D = () => DIFFS[settings.difficulty] || DIFFS.normal;
+function saveSettings() { try { localStorage.setItem('mujdoom_settings', JSON.stringify(settings)); } catch (e) { /* nic */ } }
+
+/* ---------------- terén ---------------- */
+const BOUND = 185;
+function H(x, z) {
+  return Math.sin(x * 0.028) * Math.cos(z * 0.031) * 2.6
+    + Math.sin(x * 0.083 + 1.3) * 0.55
+    + Math.cos(z * 0.071 + 0.4) * 0.6
+    + Math.sin((x + z) * 0.15) * 0.18;
+}
+
+/* =====================================================================
+   AUDIO — vše syntetizované
+   ===================================================================== */
+const SFX = (() => {
+  let ctx = null, master, sfx, music, noiseBuf, nextNote = 0, step = 0, musicLevel = 0;
+  function init() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = settings.volume;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+    master.connect(comp); comp.connect(ctx.destination);
+    sfx = ctx.createGain(); sfx.connect(master);
+    music = ctx.createGain(); music.gain.value = 0; music.connect(master);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
+    // vítr
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320;
+    const g = ctx.createGain(); g.gain.value = 0.045;
+    src.connect(f); f.connect(g); g.connect(sfx); src.start();
+    // hukot mateřské lodi
+    const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 160;
+    const hg = ctx.createGain(); hg.gain.value = 0.035;
+    for (const fr of [41, 41.6, 82.3]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(hf); o.start(); }
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.15; const lg = ctx.createGain(); lg.gain.value = 60;
+    lfo.connect(lg); lg.connect(hf.frequency); lfo.start();
+    hf.connect(hg); hg.connect(sfx);
+    nextNote = ctx.currentTime + 0.1;
+  }
+  const now = () => (ctx ? ctx.currentTime : 0);
+  function out(vol, pan, dest) {
+    const g = ctx.createGain(); g.gain.value = vol;
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(dest || sfx); }
+    else g.connect(dest || sfx);
+    return g;
+  }
+  function noise(dur, freq, vol, o = {}) {
+    if (!ctx) return;
+    const t = o.at || now() + (o.delay || 0);
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = o.rate || rand(0.9, 1.1);
+    const f = ctx.createBiquadFilter(); f.type = o.type || 'lowpass'; f.frequency.setValueAtTime(freq, t); f.Q.value = o.q || 0.7;
+    if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + (o.attack || 0.003)); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(out(vol, o.pan, o.dest));
+    src.start(t, R()); src.stop(t + dur + 0.05);
+  }
+  function tone(f1, f2, dur, vol, o = {}) {
+    if (!ctx) return;
+    const t = o.at || now() + (o.delay || 0);
+    const osc = ctx.createOscillator(); osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(f1, t); osc.frequency.exponentialRampToValueAtTime(Math.max(f2, 1), t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + (o.attack || 0.004)); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    let node = osc;
+    if (o.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; osc.connect(f); node = f; }
+    node.connect(g); g.connect(out(1, o.pan, o.dest)); osc.start(t); osc.stop(t + dur + 0.05);
+  }
+  // hudba – jednoduchý temný synth loop
+  const BASS = [55, 0, 55, 0, 65.4, 0, 55, 0, 49, 0, 49, 0, 43.65, 0, 49, 58.3];
+  const ARP = [440, 523, 659, 523, 392, 494, 587, 494, 349, 440, 523, 440, 330, 392, 494, 392];
+  function updateMusic(level) {
+    if (!ctx) return;
+    musicLevel += (level - musicLevel) * 0.02;
+    music.gain.value = settings.music ? musicLevel : 0;
+    const spb = 60 / 112 / 4;
+    while (nextNote < ctx.currentTime + 0.15) {
+      const t = nextNote, s = step % 16, bar = Math.floor(step / 16) % 4;
+      const tr = bar === 3 ? 1.122 : 1;
+      if (BASS[s]) tone(BASS[s] * tr, BASS[s] * tr, spb * 1.8, 0.5, { type: 'sawtooth', lp: 420, at: t, dest: music });
+      if (s % 8 === 0) tone(130, 38, 0.28, 0.9, { at: t, dest: music });
+      if (s % 8 === 4) noise(0.15, 1800, 0.35, { at: t, dest: music, type: 'bandpass' });
+      if (s % 2 === 1) noise(0.04, 7000, 0.12, { at: t, dest: music, type: 'highpass' });
+      if (musicLevel > 0.2 && step % 2 === 0) tone(ARP[s] * tr * 0.5, ARP[s] * tr * 0.5, spb * 1.5, 0.08, { type: 'square', lp: 1600, at: t, dest: music });
+      nextNote += spb; step++;
+    }
+  }
+  return {
+    init, updateMusic,
+    setVolume(v) { if (master) master.gain.value = v; },
+    shot(kind, vol = 1, pan = 0) {
+      if (kind === 'pistol') { noise(0.16, 3200, 0.9 * vol, { pan }); tone(190, 50, 0.1, 0.55 * vol, { pan }); noise(0.5, 700, 0.15 * vol, { pan }); }
+      else if (kind === 'rifle') { noise(0.2, 2300, 1.0 * vol, { pan }); tone(150, 40, 0.13, 0.65 * vol, { pan }); noise(0.6, 650, 0.22 * vol, { pan }); }
+      else if (kind === 'shotgun') { noise(0.4, 1300, 1.25 * vol, { pan }); tone(110, 30, 0.28, 0.9 * vol, { pan }); noise(1.0, 420, 0.35 * vol, { pan }); }
+      else if (kind === 'plasma') { tone(1500, 220, 0.18, 0.35 * vol, { type: 'square', lp: 3000, pan }); tone(800, 120, 0.25, 0.4 * vol, { type: 'sawtooth', lp: 1500, pan }); noise(0.1, 4000, 0.3 * vol, { type: 'highpass', pan }); }
+      else if (kind === 'rocket') { noise(0.7, 900, 1.0 * vol, { pan, f2: 300 }); tone(90, 40, 0.4, 0.6 * vol, { pan }); }
+    },
+    alienShot(vol, pan, big) {
+      if (big) { tone(400, 60, 0.45, 0.6 * vol, { type: 'sawtooth', lp: 900, pan }); noise(0.35, 600, 0.5 * vol, { pan }); }
+      else { tone(1800, 300, 0.16, 0.35 * vol, { type: 'square', lp: 2500, pan }); tone(900, 150, 0.2, 0.25 * vol, { type: 'triangle', pan }); }
+    },
+    screech(vol, pan, pitch = 1) {
+      tone(900 * pitch, 300 * pitch, 0.35, 0.22 * vol, { type: 'sawtooth', lp: 2200, pan });
+      tone(1250 * pitch, 500 * pitch, 0.3, 0.12 * vol, { type: 'square', lp: 1800, pan, delay: 0.03 });
+    },
+    alienDie(vol, pan, pitch = 1) { tone(700 * pitch, 80 * pitch, 0.6, 0.3 * vol, { type: 'sawtooth', lp: 1500, pan }); noise(0.3, 900, 0.3 * vol, { pan }); },
+    explosion(vol = 1, pan = 0) {
+      noise(1.6, 1400, 1.4 * vol, { pan, f2: 120 }); tone(90, 25, 0.9, 1.2 * vol, { pan });
+      noise(0.08, 5000, 0.6 * vol, { pan, type: 'highpass' }); noise(2.5, 300, 0.4 * vol, { pan, delay: 0.1 });
+    },
+    whiz(pan) { noise(0.14, 4500, 0.35, { pan, type: 'bandpass', q: 3 }); },
+    plasmaImpact(vol = 1, pan = 0) { noise(0.2, 2500, 0.4 * vol, { pan, f2: 400 }); tone(600, 100, 0.15, 0.2 * vol, { pan, type: 'triangle' }); },
+    empty() { noise(0.04, 2500, 0.4, { type: 'highpass' }); },
+    reload(t) { noise(0.05, 2000, 0.4, { type: 'highpass', delay: 0.1 }); noise(0.06, 1500, 0.5, { type: 'highpass', delay: t * 0.45 }); noise(0.07, 2500, 0.55, { type: 'highpass', delay: t * 0.85 }); },
+    pump() { noise(0.06, 1200, 0.5, { type: 'highpass', delay: 0.12 }); noise(0.07, 1800, 0.5, { type: 'highpass', delay: 0.28 }); },
+    hit(head) { if (head) tone(1900, 2500, 0.1, 0.22, { type: 'triangle' }); else tone(1300, 1200, 0.05, 0.16, { type: 'square' }); },
+    kill(head) { tone(700, 1400, 0.14, 0.2, { type: 'triangle' }); if (head) tone(1400, 2800, 0.18, 0.18, { type: 'triangle', delay: 0.05 }); },
+    hurt() { noise(0.25, 500, 0.7); tone(95, 55, 0.2, 0.35); },
+    step(v) { noise(0.07, rand(260, 420), v); },
+    jump() { noise(0.08, 400, 0.25); },
+    land() { noise(0.12, 260, 0.5); tone(80, 50, 0.08, 0.25); },
+    pickup() { tone(600, 1200, 0.12, 0.25, { type: 'triangle' }); tone(900, 1800, 0.12, 0.18, { type: 'triangle', delay: 0.08 }); },
+    wave() { tone(110, 220, 1.2, 0.25, { type: 'sawtooth', lp: 900 }); tone(165, 330, 1.2, 0.18, { type: 'sawtooth', lp: 900, delay: 0.2 }); tone(220, 440, 1.0, 0.15, { type: 'sawtooth', lp: 1200, delay: 0.4 }); },
+    swap() { noise(0.05, 1800, 0.35, { type: 'highpass' }); noise(0.05, 1200, 0.3, { type: 'highpass', delay: 0.15 }); },
+    beam(vol, pan) { tone(150, 900, 1.3, 0.12 * vol, { type: 'sine', pan, attack: 0.3 }); tone(152, 905, 1.3, 0.08 * vol, { type: 'triangle', pan, attack: 0.3 }); },
+    clink() { tone(2400, 2200, 0.08, 0.15, { type: 'triangle' }); },
+    throwG() { noise(0.15, 900, 0.3, { type: 'bandpass' }); },
+    melee() { noise(0.12, 700, 0.45, { type: 'bandpass' }); },
+    meleeHit() { tone(160, 60, 0.12, 0.5); noise(0.1, 1500, 0.5); },
+    flashlight() { noise(0.02, 3000, 0.3, { type: 'highpass' }); },
+    upgrade() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.25, 0.18, { type: 'triangle', delay: i * 0.07 })); },
+    streak() { tone(440, 880, 0.3, 0.2, { type: 'square', lp: 2500 }); tone(660, 1320, 0.3, 0.15, { type: 'square', lp: 2500, delay: 0.08 }); },
+    heartbeat() { tone(70, 40, 0.12, 0.4); tone(65, 40, 0.12, 0.3, { delay: 0.18 }); },
+    bossRoar() { tone(120, 40, 1.8, 0.7, { type: 'sawtooth', lp: 600 }); tone(180, 60, 1.6, 0.4, { type: 'sawtooth', lp: 900, delay: 0.1 }); noise(1.5, 500, 0.5); },
+  };
+})();
+
+/* =====================================================================
+   RENDERER
+   ===================================================================== */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const HIGH = () => settings.quality === 'high';
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, HIGH() ? 1.5 : 1));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = HIGH();
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+renderer.domElement.className = 'game';
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x1d1834, 0.0075);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 1500);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.75, 0.55, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// zbraň v ruce – vlastní scéna
+const weaponScene = new THREE.Scene();
+const vmCam = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.01, 10);
+weaponScene.add(new THREE.HemisphereLight(0xb8c4ff, 0x302838, 1.1));
+const vmSun = new THREE.DirectionalLight(0xc8d4ff, 1.6); vmSun.position.set(1, 2, 1.5); weaponScene.add(vmSun);
+const vmLight = new THREE.PointLight(0xffb84d, 0, 2, 2); vmLight.position.set(0.1, -0.05, -0.7); weaponScene.add(vmLight);
+const vmFlashlight = new THREE.PointLight(0xfff4e0, 0, 1.2, 2); vmFlashlight.position.set(0.15, 0.05, -0.1); weaponScene.add(vmFlashlight);
+
+/* ---------------- světla ---------------- */
+scene.add(new THREE.HemisphereLight(0x8a8fd8, 0x3a3a2a, 1.25));
+const moon = new THREE.DirectionalLight(0xc0ccff, 2.3);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 });
+moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.04;
+scene.add(moon); scene.add(moon.target);
+const MOON_OFF = new V3(-70, 130, -60);
+const muzzleLight = new THREE.PointLight(0xffb84d, 0, 22, 2); scene.add(muzzleLight);
+const flashlight = new THREE.SpotLight(0xfff2dd, 0, 60, 0.42, 0.45, 1.4);
+scene.add(flashlight); scene.add(flashlight.target);
+// pool dynamických světel (pevný počet = bez rekompilace shaderů)
+const lightPool = [];
+for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffffff, 0, 20, 2); scene.add(l); lightPool.push({ l, life: 0, max: 1, peak: 0 }); }
+let lightIdx = 0;
+function flashLight(pos, color, intensity, dist, life) {
+  const o = lightPool[lightIdx++ % lightPool.length];
+  o.l.position.copy(pos); o.l.color.setHex(color); o.l.distance = dist; o.peak = intensity; o.life = o.max = life; o.l.intensity = intensity;
+}
+function updateLights(dt) {
+  for (const o of lightPool) if (o.life > 0) { o.life -= dt; o.l.intensity = Math.max(0, o.life / o.max) * o.peak; }
+}
+
+const fireEmitters = []; // {pos, size}

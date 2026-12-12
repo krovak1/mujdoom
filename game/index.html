@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MUJDOOM: INVAZE</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.png">
+</head>
+<body>
+
+<div id="hud" class="hidden">
+  <div id="topLeft" class="panel">
+    <div>SKÓRE <b id="score">0</b></div>
+    <div>ZABITÍ <b id="kills">0</b></div>
+  </div>
+  <div id="waveBox" class="panel">
+    <div id="waveTitle">VLNA 1</div><div id="diffTag"></div>
+    <div id="enemyCount">Nepřátel: 0</div>
+  </div>
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <div id="killfeed"></div>
+
+  <div id="vitals" class="panel">
+    <div class="bar"><div id="hpFill"></div><span id="hpText">100</span><span class="lbl">ZDRAVÍ</span></div>
+    <div class="bar armor"><div id="arFill"></div><span class="lbl">VESTA</span></div>
+  </div>
+
+  <div id="ammoBox" class="panel">
+    <div id="ammoNum"><span id="ammoMag">30</span><span id="ammoRes">/ 120</span></div>
+    <div id="weaponName">M4A1</div>
+    <div id="slots"><div data-i="0">1 P226</div><div data-i="1">2 M4A1</div><div data-i="2">3 M870</div><div data-i="3">4 PLAZMA</div><div data-i="4">5 RL-4</div></div>
+    <div id="extras"><span id="gren">💣 2/3</span><span id="flIcon">🔦 VYP</span></div>
+  </div>
+  <div id="bossBar" class="hidden"><div class="bname">VLÁDCE</div><div class="btrack"><div id="bossFill"></div></div></div>
+  <div id="streak"></div>
+
+  <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+  <div id="hitmarker"></div>
+  <div id="dmgRing"></div>
+  <div id="centerMsg"></div>
+  <div id="reloadMsg"></div>
+  <div id="pickupMsg"></div>
+</div>
+
+<div id="vignette"></div>
+<div id="dmgFlash"></div>
+
+<div id="menu" class="overlay">
+  <div class="card">
+    <h1>MUJ<span>DOOM</span></h1>
+    <div class="sub">INVAZE · PARK POD MATEŘSKOU LODÍ</div>
+    <button class="btn" id="btnStart">HRÁT</button>
+    <div class="controls">
+      <b>W A S D</b><span>pohyb</span>
+      <b>Myš · LMB · RMB</b><span>rozhlížení · střelba · míření</span>
+      <b>R</b><span>přebít</span>
+      <b>1–5, kolečko</b><span>zbraně (4 a 5 se odemykají vylepšením)</span>
+      <b>G</b><span>granát</span>
+      <b>V / Q</b><span>úder pažbou</span>
+      <b>F</b><span>baterka</span>
+      <b>Mezerník · Shift · C</b><span>skok · sprint · přikrčení</span>
+      <b>Esc</b><span>pauza a nastavení</span>
+    </div>
+    <div class="set">Citlivost myši <input type="range" min="0.3" max="2.5" step="0.05" class="sens"></div>
+    <div class="set">Hlasitost <input type="range" min="0" max="1" step="0.05" class="vol"></div>
+    <div class="set"><button class="btn small diff"></button><div class="diffDesc"></div></div>
+    <div class="set"><button class="btn small qual"></button> <button class="btn small mus"></button></div>
+    <div class="note" id="bestNote"></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <h1 style="font-size:56px">PAUZA</h1>
+    <button class="btn" id="btnResume">POKRAČOVAT</button>
+    <div class="set">Citlivost myši <input type="range" min="0.3" max="2.5" step="0.05" class="sens"></div>
+    <div class="set">Hlasitost <input type="range" min="0" max="1" step="0.05" class="vol"></div>
+    <div class="set"><button class="btn small diff"></button><div class="diffDesc"></div></div>
+    <div class="set"><button class="btn small qual"></button> <button class="btn small mus"></button></div>
+    <div><button class="btn small" id="btnQuit">UKONČIT HRU</button></div>
+  </div>
+</div>
+
+<div id="upgrade" class="overlay hidden">
+  <div class="card wide">
+    <h1 style="font-size:46px">VYBER VYLEPŠENÍ</h1>
+    <div class="sub">klikni na kartu nebo stiskni 1 / 2 / 3</div>
+    <div id="cards"></div>
+  </div>
+</div>
+
+<div id="gameover" class="overlay hidden">
+  <div class="card">
+    <h1 style="font-size:60px;color:#ff4a3a">UNESLI TĚ</h1>
+    <div class="stats" id="goStats"></div>
+    <button class="btn" id="btnRestart">ZNOVU</button>
+    <div><button class="btn small" id="btnMenu">MENU</button></div>
+  </div>
+</div>
+
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/" } }</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

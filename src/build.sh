@@ -1,0 +1,3 @@
+#!/bin/sh
+# spojí zdrojové části do game/game.js
+cd "$(dirname "$0")" && cat p1_core.js p1b_tex.js p2_world.js p3_fx.js p4a_vm.js p4b_weapons.js p5_enemies.js p6_game.js > ../game/game.js && echo "game/game.js sestaven"
