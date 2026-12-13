@@ -29,6 +29,7 @@ Hotové balíčky najdeš v **[Releases](https://github.com/krovak1/mujdoom/rele
 | V / Q | úder pažbou |
 | F | baterka |
 | Mezerník / Shift / C | skok / sprint / přikrčení |
+| E | použít (letecký úder na mapě Základna) |
 | Esc | pauza a nastavení |
 | F11 | celá obrazovka (desktopová verze) |
 
@@ -45,6 +46,7 @@ Stejné ovládání funguje i v mobilním prohlížeči (`?touch=1` ho vynutí i
 Volí se v hlavním menu tlačítkem **Mapa**.
 - **PARK – NOC:** noční park pod mateřskou lodí, polární záře, hořící auta, krystaly, trosky UFO
 - **POUŠTNÍ MĚSTO – DEN:** opevněné pouštní město – náměstí se studnou a čtyřmi oblouky, hlavní ulice, staré město s úzkými uličkami a schody na střechy, dvůr s havarovaným UFO, dva průchozí sklady, trh
+- **ZÁKLADNA – ZÁPAD SLUNCE:** vojenská základna v kaňonu – dvě protilehlé betonové budovy s pochozími střechami, lávka podél skály, kontejnery, vrak tanku a bunkr s tlačítkem **leteckého úderu** ([E] / ☢ na mobilu): po 10 s sirény bombardéry rozbombardují vše venku – ufouny i tebe, pokud se neschováš pod střechu (dobíjení 90 s)
 
 Ufouni hledají cestu k hráči po navigační mřížce (obcházejí domy, chodí uličkami a oblouky).
 
@@ -59,6 +61,8 @@ Ufouni hledají cestu k hráči po navigační mřížce (obcházejí domy, chod
 - nastavení kvality grafiky pro slabší PC
 
 ![Pouštní město](docs/poust.jpg)
+
+![Základna](docs/zakladna.jpg)
 
 ![Zbraně](docs/zbrane.jpg)
 

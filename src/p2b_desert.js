@@ -337,16 +337,16 @@ function applyLook(L) {
   motherBeam.userData.k = L.beam;
 }
 function loadMap(id) {
-  MAP = MAPS[id] || MAPS.park;
+  if (!MAPS[id]) id = 'park';
+  MAP = MAPS[id]; MAP.id = id;
   world.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
   world.clear();
   colliders.length = 0; solidMeshes.length = 0; mapMarks.length = 0; crystals.length = 0; flickerLamps.length = 0; fireEmitters.length = 0;
   curH = MAP.h; BOUND = MAP.bound;
-  srnd = mulberry32(id === 'park' ? 20261212 : 4242);
+  srnd = mulberry32({ park: 20261212, desert: 4242, base: 777 }[id] || 1);
   MAP.gen();
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);
   navDirty = true;
 }
 [crateGeo, trunkGeo, leafGeo, coneGeo, rockGeo, crystalGeo].forEach((g) => (g.userData.shared = true));
-loadMap(settings.map);

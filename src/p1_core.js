@@ -192,6 +192,8 @@ const SFX = (() => {
     flashlight() { noise(0.02, 3000, 0.3, { type: 'highpass' }); },
     upgrade() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.25, 0.18, { type: 'triangle', delay: i * 0.07 })); },
     streak() { tone(440, 880, 0.3, 0.2, { type: 'square', lp: 2500 }); tone(660, 1320, 0.3, 0.15, { type: 'square', lp: 2500, delay: 0.08 }); },
+    siren() { tone(420, 880, 0.5, 0.18, { type: 'sawtooth', lp: 2200 }); tone(880, 420, 0.5, 0.18, { type: 'sawtooth', lp: 2200, delay: 0.5 }); },
+    jet() { noise(3.5, 300, 0.9, { f2: 2500, attack: 1.2 }); noise(3.5, 1500, 0.4, { f2: 300, attack: 1.5, delay: 0.5 }); },
     heartbeat() { tone(70, 40, 0.12, 0.4); tone(65, 40, 0.12, 0.3, { delay: 0.18 }); },
     bossRoar() { tone(120, 40, 1.8, 0.7, { type: 'sawtooth', lp: 600 }); tone(180, 60, 1.6, 0.4, { type: 'sawtooth', lp: 900, delay: 0.1 }); noise(1.5, 500, 0.5); },
   };

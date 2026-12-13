@@ -287,6 +287,7 @@ function buildNav() {
   const r = 0.55;
   for (const c of colliders) {
     if (c.top - H(c.x, c.z) < 0.5) continue; // nízké věci se dají překročit
+    if (c.bottom !== undefined && c.bottom - H(c.x, c.z) > 1.9) continue; // plošiny – dá se projít pod nimi
     const ex = (c.t === 'c' ? c.r : c.hw) + r, ez = (c.t === 'c' ? c.r : c.hd) + r;
     const i0 = Math.max(0, Math.floor((c.x - ex + NAV.half) / cell)), i1 = Math.min(n - 1, Math.floor((c.x + ex + NAV.half) / cell));
     const j0 = Math.max(0, Math.floor((c.z - ez + NAV.half) / cell)), j1 = Math.min(n - 1, Math.floor((c.z + ez + NAV.half) / cell));

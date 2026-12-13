@@ -114,8 +114,9 @@ function explodeAt(pos, radius, dmg, owner, kind, from) {
   if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), -Math.sin(rel) * 0.7);
   else SFX.plasmaImpact(clamp(1 - dist / 60, 0.1, 1), -Math.sin(rel) * 0.7);
   P.shake = Math.max(P.shake, clamp(1.6 - dist / (radius * 4), 0, 1.4));
-  if (owner === 'player') {
+  if (owner === 'player' || owner === 'strike') {
     for (const e of enemies) {
+      if (owner === 'strike' && inShelter(e.g.position)) continue;
       if (e.dead) continue;
       const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
       const d = c.distanceTo(pos);
@@ -123,9 +124,9 @@ function explodeAt(pos, radius, dmg, owner, kind, from) {
     }
   }
   const pd = tmpB.set(P.pos.x, P.pos.y + 0.9, P.pos.z).distanceTo(pos);
-  if (pd < radius) {
+  if (pd < radius && !(owner === 'strike' && inShelter(tmpC.set(P.pos.x, P.pos.y + 1, P.pos.z)))) {
     const f = clamp(1 - pd / radius, 0.2, 1);
-    damagePlayer(dmg * f * (owner === 'player' ? 0.25 : 1), from || pos);
+    damagePlayer(dmg * f * (owner === 'player' ? 0.25 : owner === 'strike' ? 0.8 : 1), from || pos);
     const push = tmpC.set(P.pos.x - pos.x, 0, P.pos.z - pos.z).normalize().multiplyScalar(8 * f);
     P.vel.x += push.x; P.vel.z += push.z; P.vel.y += 3 * f;
   }

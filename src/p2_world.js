@@ -358,6 +358,7 @@ function genPark() {
 function collide(p, r, feetY) {
   for (const c of colliders) {
     if (feetY >= c.top - 0.45) continue;
+    if (c.bottom !== undefined && feetY + 1.75 < c.bottom) continue;
     if (c.t === 'c') {
       const dx = p.x - c.x, dz = p.z - c.z, rr = c.r + r, d2 = dx * dx + dz * dz;
       if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1e-4; p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr; }
@@ -387,7 +388,7 @@ function groundAt(x, z, feetY) {
 function pointInSolid(p) { // pro projektily
   if (p.y < H(p.x, p.z)) return true;
   for (const c of colliders) {
-    if (p.y > c.top) continue;
+    if (p.y > c.top || (c.bottom !== undefined && p.y < c.bottom)) continue;
     if (c.t === 'c') { if ((p.x - c.x) ** 2 + (p.z - c.z) ** 2 < c.r * c.r) return true; }
     else if (Math.abs(p.x - c.x) < c.hw && Math.abs(p.z - c.z) < c.hd) return true;
   }

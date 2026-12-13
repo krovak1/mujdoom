@@ -16,6 +16,7 @@
     <div class="tb sm" data-b="grenade" style="right:calc(5vw + 12vh);top:33vh">💣</div>
     <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">👊</div>
     <div class="tb sm" data-b="light" style="right:calc(5vw + 36vh);top:33vh">🔦</div>
+    <div class="tb sm hidden" data-b="use" style="right:calc(5vw + 34vh);bottom:40vh;border-color:#ffb347">☢</div>
     <div class="tb sm" data-b="pause" style="left:calc(50% + 92px);top:6px">II</div>`;
   document.body.appendChild(wrap);
 }
@@ -42,6 +43,7 @@ function touchPress(act, el, down) {
   else if (act === 'swap') cycleWeapon(1);
   else if (act === 'light') { P.flashlight = !P.flashlight; SFX.flashlight(); el.classList.toggle('on', P.flashlight); }
   else if (act === 'pause') touchPause();
+  else if (act === 'use') triggerAirstrike();
   if (navigator.vibrate && (act === 'grenade' || act === 'melee')) navigator.vibrate(15);
 }
 function touchPause() {

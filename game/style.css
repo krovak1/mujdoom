@@ -150,3 +150,8 @@ html.touch .dn.crit{font-size:17px}
 #tknob{position:absolute;left:50%;top:50%;width:11vh;height:11vh;border-radius:50%;background:rgba(93,255,176,.45);border:2px solid #5dffb0}
 
 .btn.mapBtn{border-color:#ffd27a;color:#ffe7b0;min-width:300px;font-size:14px}
+
+#usePrompt{position:absolute;top:64%;left:50%;transform:translateX(-50%);font-size:16px;font-weight:800;letter-spacing:3px;color:#ffd27a;text-shadow:0 1px 4px #000}
+#usePrompt.alarm{color:#ff4a3a;font-size:22px;animation:blink .5s infinite alternate}
+@keyframes blink{from{opacity:1}to{opacity:.35}}
+html.touch #usePrompt{font-size:12px;top:70%}

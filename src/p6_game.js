@@ -358,6 +358,8 @@ function updateHUD() {
   ch.children[0].style.transform = `translateY(${-gap - 9}px)`; ch.children[1].style.transform = `translateY(${gap}px)`;
   ch.children[2].style.transform = `translateX(${-gap - 9}px)`; ch.children[3].style.transform = `translateX(${gap}px)`;
   $('vignette').style.opacity = clamp((P.maxHp * 0.4 - P.hp) / (P.maxHp * 0.4), 0, 1) * (0.75 + 0.25 * Math.sin(G.time * 6));
+  setT('usePrompt', AIR.near ? (AIR.state === 'ready' ? (TOUCH.on ? 'ťukni na ☢ – LETECKÝ ÚDER' : '[E] SPUSTIT LETECKÝ ÚDER') : AIR.state === 'cooldown' ? `letecký úder se dobíjí – ${Math.ceil(AIR.cd)} s` : 'LETECKÝ ÚDER PROBÍHÁ') : AIR.state === 'siren' ? `☢ LETECKÝ ÚDER ZA ${Math.ceil(AIR.t)} s – UKRYJ SE` : '');
+  $('usePrompt').classList.toggle('alarm', AIR.state === 'siren');
   const b = G.boss;
   $('bossBar').classList.toggle('hidden', !b);
   if (b) $('bossFill').style.width = Math.max(0, b.hp / b.maxHp * 100) + '%';
@@ -407,7 +409,7 @@ function resetGame() {
   W[3].unlocked = false; W[4].unlocked = false;
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
   Object.assign(G, { wave: 0, list: [], spawnT: 0, interT: 3, clearT: 0, score: 0, kills: 0, time: 0, streak: 0, streakT: -9, slowmo: 0, boss: null, upgradesTaken: 0 });
-  rebuildShootables();
+  rebuildShootables(); resetAirstrike();
   $('killfeed').innerHTML = '';
   updateSlots();
   showCenter('INVAZE ZAČALA', MAP.sub, 2.8);
@@ -491,7 +493,7 @@ function loop(now) {
   if (playing || G.state === 'dead') {
     if (playing) {
       G.time += dt;
-      updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt);
+      updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateAirstrike(dt);
       if (P.hp < 30) { heartT -= dt; if (heartT <= 0) { heartT = 0.9; SFX.heartbeat(); } }
     }
     if (G.state === 'dead') { P.eye += (0.3 - P.eye) * damp(3, dt); updateProjectiles(dt); }
@@ -510,7 +512,7 @@ function loop(now) {
   if (hitT > 0) { hitT -= realDt; $('hitmarker').style.opacity = 1; } else $('hitmarker').style.opacity = 0;
   if (centerT > 0) { centerT -= realDt; if (centerT <= 0) $('centerMsg').style.opacity = 0; }
   if (pickupT > 0) { pickupT -= realDt; if (pickupT <= 0) $('pickupMsg').style.opacity = 0; }
-  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } }
+  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } const u = document.querySelector('#touch [data-b="use"]'); if (u) u.classList.toggle('hidden', !(AIR.near && AIR.state === 'ready')); }
   if (streakT > 0) { streakT -= realDt; if (streakT <= 0) $('streak').classList.remove('pop'); }
 
   sky.position.copy(camera.position);
@@ -529,6 +531,6 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
-  G.time += dt; updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
+  G.time += dt; updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateAirstrike(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt };
+window.__mujdoom = { AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt };
