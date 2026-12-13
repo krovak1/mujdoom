@@ -63,6 +63,15 @@ Až **8 hráčů** ve stejné Wi-Fi/síti, křížově **PC ↔ Android ↔ proh
 - Porty: **TCP 27777** (hra), **UDP 27778** (vyhledávání). Balíčky deb/rpm porty ve firewallu (firewalld/ufw) otevřou samy při instalaci; u AppImage použij v Multiplayeru tlačítko **POVOLIT VE FIREWALLU**, nebo ručně `sudo firewall-cmd --permanent --add-port=27777/tcp --add-port=27778/udp && sudo firewall-cmd --reload`. Na Windows při prvním založení hry povol aplikaci ve firewallu.
 - Hostitel počítá celou hru – během zápasu nedávej jeho okno/aplikaci do pozadí.
 
+## Grafika (od 1.5.0)
+- Hráči v multiplayeru jsou animované postavy (chůze, běh, skok, smrt) se zbraní, kterou právě drží, obarvené podle hráče / týmu.
+- Na mapách jsou nové rekvizity: kontejnerové stavby, vodárny, ploty, zátarasy, vraky aut, pneumatiky, sudy, palety, kužely, pouliční světla.
+- Park: tráva, květiny, štěrkové cestičky, živé ploty, plot kolem parku, lavičky a koše. Poušť: okenice, parapety, nádrže a klimatizace na střechách, kamínky. Základna: hesco valy, stany, maskovací sítě, strážní věže, světlomety.
+- Osvětlení z oblohy (odlesky na kovu), světlejší pancíř ufounů.
+
+## Licence modelů
+Postavy a rekvizity ve složce `game/models` pochází z **Toon Shooter Game Kit** od [Quaternius](https://quaternius.com) – licence **CC0 1.0** (public domain).
+
 ## Co ve hře je
 - **Ufouni:** Šedivec (plazmová pistole), Lovec (rychlý, skáče a kouše), Dron (létá a krouží), Kolos (těžký kanón, dupnutí) a **VLÁDCE** – boss každou 5. vlnu
 - **Zbraně:** pistole P226, M4A1 s kolimátorem, brokovnice M870, ukořistěná plazmová puška, raketomet RL-4, granáty, úder pažbou

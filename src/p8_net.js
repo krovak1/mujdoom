@@ -25,7 +25,55 @@ function Native() {
 
 /* ---------- model vojáka ---------- */
 const SOLD = { skin: new THREE.MeshStandardMaterial({ color: 0xc99a74, roughness: 0.7 }), gun: new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.4, metalness: 0.7 }), boot: new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.9 }), goggle: new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.1, metalness: 0.8 }) };
+/* ---------- animované postavy (Quaternius Toon Shooter, CC0) ---------- */
+const CHAR = { ready: false, src: {}, scale: 1 };
+const CHAR_WEAP = ['AK', 'GrenadeLauncher', 'Knife_1', 'Knife_2', 'Pistol', 'Revolver', 'Revolver_Small', 'RocketLauncher', 'ShortCannon', 'Shotgun', 'Shovel', 'SMG', 'Sniper', 'Sniper_2'];
+const WI_GUN = ['Pistol', 'AK', 'Shotgun', 'ShortCannon', 'RocketLauncher'];
+const CHAR_MAIN = /Character_Main|Enemy_Red|Hazmat_Main/;
+const HIT_BODY = new THREE.BoxGeometry(0.62, 1.38, 0.5); HIT_BODY.translate(0, 0.69, 0);
+const HIT_HEAD = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
+(function loadChars() {
+  const L = new GLTFLoader(); let n = 0;
+  for (const k of ['Soldier', 'Enemy', 'Hazmat']) L.load('models/' + k + '.glb', (g) => {
+    g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
+    CHAR.src[k] = g;
+    if (++n < 3) return;
+    // měřítko podle výšky hlavy v klidové póze (hlava ≈ 1,62 m)
+    const o = cloneSkinned(CHAR.src.Soldier.scene), mx = new THREE.AnimationMixer(o);
+    mx.clipAction(THREE.AnimationClip.findByName(CHAR.src.Soldier.animations, 'Idle')).play(); mx.update(0); o.updateMatrixWorld(true);
+    let hy = 0; o.traverse((b) => { if (b.isBone && b.name === 'Head') hy = b.getWorldPosition(new V3()).y; });
+    CHAR.scale = hy > 0 ? 1.62 / hy : 1;
+    CHAR.ready = true;
+    for (const pl of NET.players.values()) if (pl.model && !pl.model.glb) { pl.modelKey = null; ensureModel(pl); }
+  }, undefined, () => {});
+})();
+function buildChar(id, color, teamColor) {
+  const kind = teamColor ? (teamColor === TEAMC[0] ? 'Enemy' : 'Soldier') : ['Soldier', 'Enemy', 'Hazmat'][id % 3];
+  const src = CHAR.src[kind], root = cloneSkinned(src.scene);
+  root.scale.setScalar(CHAR.scale);
+  const g = new THREE.Group(); g.rotation.order = 'YXZ'; g.add(root);
+  const weap = {}, mats = [];
+  root.traverse((o) => {
+    if (CHAR_WEAP.includes(o.name)) { weap[o.name] = o; o.visible = false; }
+    if (o.isMesh && CHAR_MAIN.test(o.material.name)) { o.material = o.material.clone(); o.material.color.set(teamColor || color); mats.push(o.material); }
+  });
+  const body = new THREE.Mesh(HIT_BODY, HIT_MAT), head = new THREE.Mesh(HIT_HEAD, HIT_MAT);
+  head.position.y = 1.68; head.userData.head = true; g.add(body, head);
+  const meshes = [body, head]; meshes.forEach((m) => (m.userData.player = id));
+  const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.55); flash.visible = false; g.add(flash);
+  const mixer = new THREE.AnimationMixer(root), acts = {};
+  for (const c of src.animations) acts[c.name] = mixer.clipAction(c);
+  acts.Death.setLoop(THREE.LoopOnce, 1); acts.Death.clampWhenFinished = true;
+  const m = { g, glb: true, flash, meshes, mats, mixer, acts, weap, cur: null, gun: null, body, head };
+  m.play = (name, fade = 0.2) => { if (m.cur === name) return; const a = acts[name]; if (!a) return; a.reset().play(); if (m.cur) acts[m.cur].crossFadeTo(a, fade, false); m.cur = name; };
+  m.setGun = (wi) => { const n = WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
+  m.muzzle = (out) => { const w = weap[m.gun]; if (w) w.getWorldPosition(out); else g.getWorldPosition(out).y += 1.3; return out.add(tmpA.set(Math.sin(g.rotation.y - Math.PI), 0, Math.cos(g.rotation.y - Math.PI)).multiplyScalar(0.45)); };
+  m.setGun(1); m.play('Idle_Shoot', 0);
+  return m;
+}
 function buildSoldier(id, color, teamColor) {
+  if (CHAR.ready) return buildChar(id, color, teamColor);
   const g = new THREE.Group(); g.rotation.order = 'YXZ';
   const uni = new THREE.MeshStandardMaterial({ color: teamColor ? new THREE.Color(teamColor).lerp(new THREE.Color(0x4a4a40), 0.55) : 0x5a6040, roughness: 0.9 });
   const vest = new THREE.MeshStandardMaterial({ color: teamColor ? new THREE.Color(teamColor).lerp(new THREE.Color(0x202020), 0.65) : new THREE.Color(color).lerp(new THREE.Color(0x30352a), 0.72), roughness: 0.8 });
@@ -433,7 +481,7 @@ function remoteShot(id, o, e, wi) {
   const pl = NET.players.get(id); if (!pl) return;
   const w = W[wi] || W[1];
   let from = new V3(...o);
-  if (pl.model) { pl.model.flash.visible = true; pl.flashT = 0.06; pl.model.flash.getWorldPosition(from); }
+  if (pl.model) { pl.model.flash.visible = true; pl.flashT = 0.06; if (pl.model.glb) { pl.model.muzzle(from); pl.model.flash.position.copy(pl.model.g.worldToLocal(from.clone())); } else pl.model.flash.getWorldPosition(from); }
   tracer(from, new V3(...e), w.id === 'plasma' ? 0x80ffe0 : 0xfff0b0);
   const d = from.distanceTo(camera.position);
   if (w.type === 'hit') SFX.shot(w.sound, clamp(1 - d / 150, 0.05, 1) * 0.85, -Math.sin(relAngle(from.x, from.z)) * 0.8);
@@ -506,6 +554,21 @@ function updateRemotePlayers(dt) {
     g.position.set(s[1], s[2], s[3]);
     g.rotation.y = s[4] + Math.PI;
     const crouch = s[6] & 1, dead = pl.dead;
+    if (pl.model.glb) {
+      const md = pl.model, sp = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, 1e-4);
+      pl.spd = (pl.spd || 0) + (sp - (pl.spd || 0)) * damp(10, dt);
+      md.setGun(pl.wi ?? 1);
+      if (dead) md.play('Death', 0.12);
+      else if (s[2] - groundAt(s[1], s[3], s[2] + 0.1) > 0.6) md.play('Jump_Idle', 0.15);
+      else md.play(pl.spd > 5.5 ? 'Run_Shoot' : pl.spd > 0.8 ? 'Walk_Shoot' : 'Idle_Shoot', 0.22);
+      const ts = md.cur === 'Run_Shoot' ? Math.min(1.4, Math.max(0.8, pl.spd / 6.5)) : md.cur === 'Walk_Shoot' ? Math.min(1.6, Math.max(0.6, pl.spd / 2.6)) : 1;
+      md.acts[md.cur].timeScale = ts;
+      md.mixer.update(dt);
+      g.scale.set(1, crouch && !dead ? 0.74 : 1, 1);
+      if (pl.flashT > 0) { pl.flashT -= dt; if (pl.flashT <= 0) md.flash.visible = false; }
+      pl.tag.visible = !dead && g.position.distanceTo(camera.position) < 70;
+      continue;
+    }
     pl.model.torso.rotation.x = clamp(-s[5], -0.6, 0.6) * 0.5;
     g.scale.set(1, crouch ? 0.72 : 1, 1);
     g.rotation.x += ((dead ? -Math.PI / 2 * 0.95 : 0) - g.rotation.x) * damp(8, dt);

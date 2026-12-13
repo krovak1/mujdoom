@@ -44,7 +44,7 @@ const rockTex = canvasTex(256, (g, s) => {
 const dirtTex = canvasTex(256, (g, s) => {
   g.fillStyle = '#c8b89c'; g.fillRect(0, 0, s, s);
   for (let i = 0; i < 9000; i++) { const v = R(); g.fillStyle = v < 0.5 ? `rgba(90,70,50,${R() * 0.25})` : `rgba(255,245,225,${R() * 0.2})`; g.fillRect(R() * s, R() * s, 1 + R() * 3, 1 + R() * 3); }
-  for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(70,55,40,.25)'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, R() * s); g.bezierCurveTo(s * 0.3, R() * s, s * 0.6, R() * s, s, R() * s); g.stroke(); }
+  for (let i = 0; i < 3; i++) { g.strokeStyle = 'rgba(70,55,40,.07)'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, R() * s); g.bezierCurveTo(s * 0.3, R() * s, s * 0.6, R() * s, s, R() * s); g.stroke(); }
 }, 80);
 const BM = {
   ground: new THREE.MeshStandardMaterial({ map: dirtTex, vertexColors: true, roughness: 1 }),
@@ -256,4 +256,3 @@ MAPS.base = {
   name: 'ZÁKLADNA – ZÁPAD SLUNCE', sub: 'udrž základnu · v bunkru je letecký úder', h: Hbase, bound: 76, gen: genBase, spawn: [0, 44, 0], droneH: [10, 13],
   look: { sky: [0x3a5a96, 0xd8a074, 0xf6c48a], glow: 0x000000, stars: false, fog: [0xe8b488, 0.0042], exposure: 1.2, sun: [0xffc08a, 3.3], sunDir: [-110, 80, -45], disc: [0xffe0b0, 0xffa860, 34], hemi: [0xa8b4e0, 0x9a7a58, 1.35], bloom: [0.4, 0.9], beam: 0.6 },
 };
-loadMap(settings.map);

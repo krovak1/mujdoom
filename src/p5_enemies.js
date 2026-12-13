@@ -29,14 +29,22 @@ const redEyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: fal
 const glowGreen = new THREE.MeshBasicMaterial({ color: 0x5dffb0, toneMapped: false });
 const glowOrange = new THREE.MeshBasicMaterial({ color: 0xffa040, toneMapped: false });
 const glowPurple = new THREE.MeshBasicMaterial({ color: 0xc070ff, toneMapped: false });
-const alienMetal = new THREE.MeshStandardMaterial({ map: hullTex, color: 0x9a9ab0, roughness: 0.35, metalness: 0.8 });
+const alienTex = canvasTex(256, (g, s) => { // světlý mimozemský pancíř – panely, švy, škrábance
+  g.fillStyle = '#c4c8d2'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 26; i++) { const x = R() * s, y = R() * s, w = 20 + R() * 70, h = 14 + R() * 50; g.fillStyle = `rgba(${R() < 0.5 ? '255,255,255' : '40,44,60'},${0.04 + R() * 0.08})`; g.fillRect(x, y, w, h); }
+  g.strokeStyle = 'rgba(20,22,34,.55)'; g.lineWidth = 2;
+  for (let y = 0; y < s; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); for (let x = (y / 64) % 2 * 32; x < s; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 64); g.stroke(); } }
+  g.fillStyle = 'rgba(20,22,34,.6)'; for (let y = 6; y < s; y += 64) for (let x = 6; x < s; x += 32) { g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; for (let i = 0; i < 60; i++) { const x = R() * s, y = R() * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R() * 14 - 7, y + R() * 6 - 3); g.stroke(); }
+}, 2, 2);
+const alienMetal = new THREE.MeshStandardMaterial({ map: alienTex, color: 0x9a9ab0, roughness: 0.35, metalness: 0.8 });
 function part(parent, geo, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
 }
 function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 
 function modelGrey(e) {
-  const g = e.g, skin = new THREE.MeshStandardMaterial({ color: 0xa8b8a4, roughness: 0.5 }), suit = new THREE.MeshStandardMaterial({ color: 0x3a3f4c, roughness: 0.5, metalness: 0.4, emissive: 0x00ffaa, emissiveIntensity: 0 });
+  const g = e.g, skin = new THREE.MeshStandardMaterial({ color: 0xa8b8a4, roughness: 0.5 }), suit = new THREE.MeshStandardMaterial({ map: alienTex, color: 0x6a7488, roughness: 0.4, metalness: 0.55, emissive: 0x00ffaa, emissiveIntensity: 0 });
   e.mats.push(skin, suit);
   e.legs = []; e.knees = []; e.arms = [];
   for (const s of [-1, 1]) {
@@ -72,8 +80,8 @@ function modelGrey(e) {
   e.muzzle = pivot(gun, 0, -0.14, 0.05);
 }
 function modelHunter(e) {
-  const g = e.g, skin = new THREE.MeshStandardMaterial({ color: 0x5a3c55, roughness: 0.4, metalness: 0.2, emissive: 0xff2040, emissiveIntensity: 0 });
-  const plate = new THREE.MeshStandardMaterial({ color: 0x1c1420, roughness: 0.3, metalness: 0.5, emissive: 0xff2040, emissiveIntensity: 0 });
+  const g = e.g, skin = new THREE.MeshStandardMaterial({ color: 0x8a5a84, roughness: 0.35, metalness: 0.15, emissive: 0xff2040, emissiveIntensity: 0 });
+  const plate = new THREE.MeshStandardMaterial({ color: 0x4a3450, roughness: 0.25, metalness: 0.6, emissive: 0xff2040, emissiveIntensity: 0 });
   e.mats.push(skin, plate);
   const body = pivot(g, 0, 0.7, 0); e.body = body;
   part(body, EG.sph, skin, 0, 0, 0, 0.32, 0.26, 0.62);
@@ -106,8 +114,8 @@ function modelDrone(e) {
 }
 function modelBrute(e, boss) {
   const g = e.g;
-  const skin = new THREE.MeshStandardMaterial({ color: boss ? 0x4a3a5c : 0x5d6650, roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0 });
-  const armor = new THREE.MeshStandardMaterial({ map: hullTex, color: boss ? 0x7a5a9a : 0x8a8a96, roughness: 0.35, metalness: 0.85, emissive: 0xffffff, emissiveIntensity: 0 });
+  const skin = new THREE.MeshStandardMaterial({ color: boss ? 0x6e5a88 : 0x7d8a6a, roughness: 0.55, emissive: 0xffffff, emissiveIntensity: 0 });
+  const armor = new THREE.MeshStandardMaterial({ map: alienTex, color: boss ? 0x8a6aa8 : 0x8a8c98, roughness: 0.3, metalness: 0.75, emissive: 0xffffff, emissiveIntensity: 0 });
   const glow = boss ? glowPurple : glowOrange;
   e.mats.push(skin, armor);
   e.legs = []; e.knees = []; e.arms = [];

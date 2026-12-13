@@ -65,6 +65,10 @@ const DM = {
   barrel: new THREE.MeshStandardMaterial({ color: 0x3a5f8a, roughness: 0.5, metalness: 0.6 }),
   barrelRed: new THREE.MeshStandardMaterial({ color: 0x9a2a20, roughness: 0.5, metalness: 0.6 }),
   carPaint: new THREE.MeshStandardMaterial({ color: 0xc8b896, roughness: 0.6, metalness: 0.4 }),
+  sill: new THREE.MeshStandardMaterial({ color: 0xd8c8a4, roughness: 0.9 }),
+  shutter: new THREE.MeshStandardMaterial({ map: woodPlankTex, roughness: 0.8 }),
+  tank: new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.5, metalness: 0.3 }),
+  ac: new THREE.MeshStandardMaterial({ color: 0xcfd2d4, roughness: 0.5, metalness: 0.4 }),
   mountain: new THREE.MeshStandardMaterial({ color: 0xc49a68, roughness: 1, flatShading: true }),
   water: new THREE.MeshStandardMaterial({ color: 0x2a6a7a, roughness: 0.1, metalness: 0.3 }),
 };
@@ -79,16 +83,18 @@ function boxUV(w, h, d, tile = 2) {
 }
 /* instancované detaily (okna, dveře, trámy) */
 let dInst = null;
-function instAdd(kind, x, y, z, sx, sy, sz, ry = 0) { dInst[kind].push([x, y, z, sx, sy, sz, ry]); }
+function instAdd(kind, x, y, z, sx, sy, sz, ry = 0, col) { (dInst[kind] || (dInst[kind] = [])).push([x, y, z, sx, sy, sz, ry, col]); }
 function instFlush() {
-  const geos = { window: new THREE.BoxGeometry(1, 1, 1), door: new THREE.BoxGeometry(1, 1, 1), beam: new THREE.CylinderGeometry(0.5, 0.5, 1, 6).rotateX(Math.PI / 2) };
-  const mats = { window: DM.window, door: DM.wood, beam: DM.beam };
+  const bx = new THREE.BoxGeometry(1, 1, 1);
+  const geos = { window: bx, door: bx, beam: new THREE.CylinderGeometry(0.5, 0.5, 1, 6).rotateX(Math.PI / 2), lintel: bx, sill: bx, shutter: bx, tank: new THREE.CylinderGeometry(0.5, 0.5, 1, 14), ac: bx };
+  const mats = { window: DM.window, door: DM.wood, beam: DM.beam, lintel: DM.beam, sill: DM.sill, shutter: DM.shutter, tank: DM.tank, ac: DM.ac };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new V3(), s = new V3();
   for (const k in dInst) {
     const arr = dInst[k]; if (!arr.length) continue;
     const im = new THREE.InstancedMesh(geos[k], mats[k], arr.length);
-    arr.forEach((a, i) => { p.set(a[0], a[1], a[2]); q.setFromEuler(e.set(0, a[6], 0)); s.set(a[3], a[4], a[5]); im.setMatrixAt(i, m4.compose(p, q, s)); });
-    im.castShadow = k === 'beam'; im.receiveShadow = true; world.add(im);
+    const cc = new THREE.Color();
+    arr.forEach((a, i) => { p.set(a[0], a[1], a[2]); q.setFromEuler(e.set(0, a[6], 0)); s.set(a[3], a[4], a[5]); im.setMatrixAt(i, m4.compose(p, q, s)); if (a[7] !== undefined) im.setColorAt(i, cc.set(a[7])); });
+    im.castShadow = k === 'beam' || k === 'tank' || k === 'ac' || k === 'shutter'; im.receiveShadow = true; world.add(im);
   }
 }
 
@@ -116,10 +122,21 @@ function bld(x, z, w, d, h, o = {}) {
       for (let f = 0; f < floors; f++) {
         if (f === 0 && !doorDone && srnd() < 0.3) { doorDone = true; instAdd('door', px, gy + 1.2, pz, nz ? 1.4 : 0.12, 2.4, nz ? 0.12 : 1.4); continue; }
         if (srnd() < 0.35) continue;
-        instAdd('window', px, gy + 1.9 + f * 3.2, pz, nz ? 0.9 : 0.12, 1.2, nz ? 0.12 : 0.9);
+        const wy = gy + 1.9 + f * 3.2;
+        instAdd('window', px, wy, pz, nz ? 0.9 : 0.12, 1.2, nz ? 0.12 : 0.9);
+        instAdd('lintel', px + nx * 0.06, wy + 0.68, pz + nz * 0.06, nz ? 1.3 : 0.2, 0.16, nz ? 0.2 : 1.3);
+        instAdd('sill', px + nx * 0.08, wy - 0.66, pz + nz * 0.08, nz ? 1.15 : 0.24, 0.1, nz ? 0.24 : 1.15);
+        if (srnd() < 0.45) { const sc = [0x2f6a8a, 0x3f7a4a, 0x8a4a2a, 0x6a8aa0, 0x9a7a4a][Math.floor(srnd() * 5)]; for (const sd of [-1, 1]) instAdd('shutter', px + (nz ? sd * 0.72 : nx * 0.1), wy, pz + (nx ? sd * 0.72 : nz * 0.1), nz ? 0.5 : 0.06, 1.25, nz ? 0.06 : 0.5, 0, sc); }
+        else if (srnd() < 0.3) instAdd('ac', px + nx * 0.35, wy - 0.95, pz + nz * 0.35, nz ? 0.8 : 0.55, 0.5, nz ? 0.55 : 0.8);
       }
       if (srnd() < 0.7) instAdd('beam', fx + nx * 0.35 + (nz ? t * len : 0), top - 0.45, fz + nz * 0.35 + (nx ? t * len : 0), 0.22, 0.22, 0.9, nx ? Math.PI / 2 : 0);
     }
+  }
+  // na střeše: nádrž na vodu / klimatizace
+  if (!o.noRoof && w > 4 && d > 4 && srnd() < 0.55) {
+    const rx = x + sr(-w / 2 + 1.5, w / 2 - 1.5), rz = z + sr(-d / 2 + 1.5, d / 2 - 1.5);
+    if (srnd() < 0.6) { instAdd('tank', rx, top + 0.85, rz, 1.3, 1.5, 1.3); addCircle(rx, rz, 0.7, top + 1.6, 'tank'); }
+    else { instAdd('ac', rx, top + 0.45, rz, 1.4, 0.9, 1.0); addBox(rx, rz, 0.7, 0.5, top + 0.9, 'ac'); }
   }
   return { top, mat };
 }
@@ -324,7 +341,27 @@ const MAPS = {
 };
 let MAP = MAPS.park;
 let navDirty = true;
+/* okolní světlo z oblohy (odrazy na kovu, měkčí stíny postav) */
+const envPm = new THREE.PMREMGenerator(renderer);
+const envSky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, ground: { value: new THREE.Color() }, sun: { value: new THREE.Color() }, sdir: { value: new V3() } },
+  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 ground; uniform vec3 sun; uniform vec3 sdir; varying vec3 vP;\n' +
+    'void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.6, h)) : mix(mid, ground, smoothstep(0.0, 0.25, -h));\n' +
+    ' c += sun * (pow(max(dot(vP, sdir), 0.0), 24.0) * 6.0 + pow(max(dot(vP, sdir), 0.0), 3.0) * 0.4); gl_FragColor = vec4(c, 1.0); }',
+}));
+const envScene = new THREE.Scene(); envScene.add(envSky);
+let envRT = null;
+function buildEnv(L) {
+  const u = envSky.material.uniforms;
+  u.top.value.setHex(L.sky[0]); u.mid.value.setHex(L.sky[2]).lerp(new THREE.Color(L.fog[0]), 0.5); u.ground.value.setHex(L.hemi[1]).multiplyScalar(0.8);
+  u.sun.value.setHex(L.sun[0]).multiplyScalar(L.stars ? 0.15 : 1); u.sdir.value.set(...L.sunDir).normalize();
+  if (envRT) envRT.dispose();
+  envRT = envPm.fromScene(envScene, 0.02); scene.environment = envRT.texture; scene.environmentIntensity = L.env ?? 1.0;
+}
 function applyLook(L) {
+  buildEnv(L);
   skyMat.uniforms.top.value.setHex(L.sky[0]); skyMat.uniforms.mid.value.setHex(L.sky[1]); skyMat.uniforms.bottom.value.setHex(L.sky[2]); skyMat.uniforms.glow.value.setHex(L.glow);
   if (starsPts) starsPts.visible = L.stars;
   scene.fog.color.setHex(L.fog[0]); scene.fog.density = L.fog[1];
@@ -345,6 +382,7 @@ function loadMap(id) {
   curH = MAP.h; BOUND = MAP.bound;
   srnd = mulberry32({ park: 20261212, desert: 4242, base: 777 }[id] || 1);
   MAP.gen();
+  if (MAP.detail) MAP.detail();
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);
   navDirty = true;

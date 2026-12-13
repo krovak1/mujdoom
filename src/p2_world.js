@@ -317,7 +317,7 @@ function place(n, rad, fn) {
 }
 
 function genPark() {
-  const cA = new THREE.Color(0x5a7d3c), cB = new THREE.Color(0x3f5f30), cC = new THREE.Color(0x6d6342);
+  const cA = new THREE.Color(0x52683c), cB = new THREE.Color(0x3a4e2e), cC = new THREE.Color(0x6a6046);
   terrain = makeTerrain(640, 160, M.ground, (c, x, z) => {
     c.copy(cA).lerp(cB, 0.5 + 0.5 * Math.sin(x * 0.06 + Math.cos(z * 0.04) * 2));
     if (Math.sin(x * 0.02 + 2) * Math.cos(z * 0.025) > 0.7) c.lerp(cC, 0.6);
@@ -339,18 +339,6 @@ function genPark() {
   place(16, 2, lamp);
   place(25, 3, (x, z) => groundDecal(x, z, sr(1.5, 3.5), M.scorch, sr(0, 6)));
   for (let i = 0; i < 90; i++) { const a = sr(0, Math.PI * 2), d = sr(BOUND + 6, 300); tree(Math.cos(a) * d, Math.sin(a) * d, false); }
-  { // tráva
-    const g = new THREE.ConeGeometry(0.06, 0.4, 3); g.translate(0, 0.2, 0);
-    const N = HIGH() ? 9000 : 3500, inst = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new V3(), s = new V3(), c = new THREE.Color();
-    for (let i = 0; i < N; i++) {
-      const x = sr(-200, 200), z = sr(-200, 200);
-      p.set(x, H(x, z) - 0.05, z); e.set(sr(-0.25, 0.25), sr(0, 6.28), sr(-0.25, 0.25)); q.setFromEuler(e);
-      const k = sr(0.6, 1.4); s.set(k, k * sr(0.8, 1.6), k);
-      inst.setMatrixAt(i, m4.compose(p, q, s)); inst.setColorAt(i, c.setHSL(sr(0.22, 0.3), sr(0.35, 0.55), sr(0.14, 0.25)));
-    }
-    inst.receiveShadow = true; world.add(inst);
-  }
 }
 
 
