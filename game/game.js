@@ -42,7 +42,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -3854,7 +3854,7 @@ requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
+window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
 
 /* =====================================================================
    DOTYKOVÉ OVLÁDÁNÍ (Android / mobil / tablet)
@@ -4367,15 +4367,39 @@ function startMatchLocal(m) {
 }
 
 /* ---------- spawn body ---------- */
+function reachableCells() { // flood fill z výchozího místa mapy → jen místa, kam se dá dojít
+  if (navDirty) buildNav();
+  const n = NAV.n, cell = NAV.cell, B = NAV.blocked, seen = new Uint8Array(n * n);
+  const s0 = freeCellNear(navCell(MAP.spawn[0], MAP.spawn[1]));
+  if (s0 < 0) return seen;
+  const q = [s0]; seen[s0] = 1;
+  const cx = (c) => (Math.floor(c / n) + 0.5) * cell - NAV.half, cz = (c) => ((c % n) + 0.5) * cell - NAV.half;
+  while (q.length) {
+    const c = q.pop(), i = Math.floor(c / n), j = c % n, h0 = H(cx(c), cz(c));
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue;
+      const k = a * n + b; if (seen[k] || B[k]) continue;
+      if (Math.abs(H(cx(k), cz(k)) - h0) > 0.8 * cell) continue; // příliš strmé (skály, stěny kaňonu)
+      seen[k] = 1; q.push(k);
+    }
+  }
+  return seen;
+}
 function computeSpawns() {
-  const A = Math.min(BOUND - 6, 70), pts = [];
-  const rr = mulberry32(99);
-  for (let k = 0; k < 1500 && pts.length < 200; k++) {
-    const x = (rr() * 2 - 1) * A, z = (rr() * 2 - 1) * A;
-    if (!spotFree(x, z, 1.4)) continue;
-    if (groundAt(x, z, 999) > H(x, z) + 0.3) continue;   // ne pod střechou / na plošině
+  const seen = reachableCells(), n = NAV.n, cell = NAV.cell, cells = [];
+  for (let k = 0; k < seen.length; k++) if (seen[k]) cells.push(k);
+  const pts = [], rr = mulberry32(99);
+  for (let t = 0; t < 3000 && pts.length < 220 && cells.length; t++) {
+    const c = cells[Math.floor(rr() * cells.length)];
+    const x = (Math.floor(c / n) + 0.5) * cell - NAV.half + (rr() - 0.5) * cell * 0.5, z = ((c % n) + 0.5) * cell - NAV.half + (rr() - 0.5) * cell * 0.5;
+    if (Math.hypot(x, z) > 110) continue;                   // velký park – bojuje se blíž středu
+    if (!spotFree(x, z, 1.2)) continue;
+    if (groundAt(x, z, 999) > H(x, z) + 0.3) continue;      // ne pod střechou / na plošině
     pts.push([x, z]);
   }
+  if (!pts.length) pts.push([MAP.spawn[0], MAP.spawn[1]]);
+  let zmin = 1e9, zmax = -1e9; for (const p of pts) { zmin = Math.min(zmin, p[1]); zmax = Math.max(zmax, p[1]); }
+  const A = (zmax - zmin) / 2, zc = (zmax + zmin) / 2;
   const pick = (cands, n) => { // rozprostřené body
     const out = []; if (!cands.length) return out;
     out.push(cands[0]);
@@ -4386,7 +4410,7 @@ function computeSpawns() {
     }
     return out;
   };
-  return { dm: pick(pts, 16), t0: pick(pts.filter((p) => p[1] < -A * 0.35), 8), t1: pick(pts.filter((p) => p[1] > A * 0.35), 8), all: pts };
+  return { dm: pick(pts, 16), t0: pick(pts.filter((p) => p[1] < zc - A * 0.35), 8), t1: pick(pts.filter((p) => p[1] > zc + A * 0.35), 8), all: pts };
 }
 function pickSpawn(pl) {
   const S = NET.spawns || computeSpawns();
@@ -4396,6 +4420,7 @@ function pickSpawn(pl) {
   const others = [...NET.players.values()].filter((o) => o !== pl && !o.dead && (NET.gm !== 'tdm' || o.team !== pl.team)).map((o) => (o.id === NET.id ? P.pos : o.pos));
   let best = list[0], bd = -1;
   for (const c of list) { let md = 1e9; for (const o of others) md = Math.min(md, Math.hypot(c[0] - o.x, c[1] - o.z)); md += R() * 6; if (md > bd) { bd = md; best = c; } }
+  if (R() < 0.35 && S.all.length) { const c = S.all[Math.floor(R() * S.all.length)]; let md = 1e9; for (const o of others) md = Math.min(md, Math.hypot(c[0] - o.x, c[1] - o.z)); if (md > 18) best = c; } // trochu náhody
   const yaw = Math.atan2(best[0], best[1]); // pohled zhruba ke středu
   return [best[0], best[1], yaw];
 }
