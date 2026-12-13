@@ -63,12 +63,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 17, cache: gradle }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx cap sync android
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Gradle (s opakováním při výpadku Maven Central)
+        run: |
+          chmod +x android/gradlew && cd android
+          for i in 1 2 3; do ./gradlew assembleRelease --no-daemon && exit 0; echo "pokus $i selhal, čekám…"; sleep 60; done
+          exit 1
       - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/mujdoom-$(node -p "require('./package.json').version")-android.apk"
       - uses: actions/upload-artifact@v4
         with:
