@@ -2,7 +2,12 @@
    BOTI — počítačoví hráči v multiplayeru (simuluje je hostitel)
    ===================================================================== */
 const BOT_NAMES = ['Karel', 'Franta', 'Jarda', 'Venca', 'Pepík', 'Honza', 'Mirek', 'Zdeněk', 'Lojza', 'Tonda', 'Béďa', 'Kuba'];
-const BOT_ACC = { recruit: 0.22, easy: 0.3, normal: 0.42, hard: 0.56 };
+const BOT_DIFF = {
+  easy:   { name: 'LEHKÁ',    acc: 0.24, react: [0.6, 1.0],  turn: 4,  rate: [2.2, 3.0], head: 0.05, speed: 4.6 },
+  normal: { name: 'NORMÁLNÍ', acc: 0.4,  react: [0.35, 0.7], turn: 7,  rate: [1.4, 2.2], head: 0.12, speed: 5.2 },
+  hard:   { name: 'TĚŽKÁ',    acc: 0.58, react: [0.18, 0.4], turn: 11, rate: [1.05, 1.5], head: 0.2, speed: 5.7 },
+};
+const BDF = () => BOT_DIFF[settings.botDiff] || BOT_DIFF.normal;
 const isBot = (id) => { const p = NET.players.get(id); return !!(p && p.bot); };
 function botCount() { let n = 0; for (const p of NET.players.values()) if (p.bot) n++; return n; }
 function addBot() {
@@ -83,7 +88,7 @@ function botThink(pl, dt) {
     const ts = botTargets(pl).map((t) => ({ t, d: Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) })).sort((a, c) => a.d - c.d);
     let vis = null;
     for (const { t, d } of ts.slice(0, 3)) { if (d > 85) break; _bT.set(t.pos.x, t.pos.y + t.h, t.pos.z); if (lineOfSight(_bEye, _bT)) { vis = t; break; } }
-    if (vis) { if (!b.seen || b.tgt !== vis.id && b.tgt !== vis.e) b.react = sr(0.35, 0.7) / (settings.difficulty === 'hard' ? 1.4 : 1); b.seen = true; b.tgtO = vis; b.tgt = vis.e || vis.id; }
+    if (vis) { if (!b.seen || b.tgt !== vis.id && b.tgt !== vis.e) b.react = sr(BDF().react[0], BDF().react[1]); b.seen = true; b.tgtO = vis; b.tgt = vis.e || vis.id; }
     else { b.seen = false; b.tgtO = null; b.tgt = null; }
     // kam jít: k nejbližšímu soupeři, jinak bloudit po mapě
     let goal = null;
@@ -93,7 +98,7 @@ function botThink(pl, dt) {
     if (b.goal) { const gc = navCell(b.goal.x, b.goal.z); if (b.fieldT <= 0 || !b.field || Math.abs(gc - b.gcell) > 2 * NAV.n + 2) { botField(b, gc); b.fieldT = 1.5 + R(); } }
   }
   // --- pohyb ---
-  const speed = 5.2, dist = b.tgtO ? Math.hypot(b.tgtO.pos.x - pl.pos.x, b.tgtO.pos.z - pl.pos.z) : 1e9;
+  const speed = BDF().speed, dist = b.tgtO ? Math.hypot(b.tgtO.pos.x - pl.pos.x, b.tgtO.pos.z - pl.pos.z) : 1e9;
   const pref = pl.wi === 2 ? 6 : pl.wi === 0 ? 14 : 20;
   _bDir.set(0, 0, 0);
   if (b.seen && dist < pref * 1.6) {
@@ -117,14 +122,14 @@ function botThink(pl, dt) {
   if (b.seen && b.tgtO) { const tp = b.tgtO.pos; wantYaw = Math.atan2(-(tp.x - pl.pos.x), -(tp.z - pl.pos.z)); wantPitch = Math.atan2(tp.y + b.tgtO.h - _bEye.y, Math.max(0.5, dist)); }
   else if (_bDir.lengthSq() > 0) wantYaw = Math.atan2(-_bDir.x, -_bDir.z);
   let dy = wantYaw - pl.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  pl.yaw += clamp(dy, -7 * dt, 7 * dt); pl.pitch += (wantPitch - pl.pitch) * Math.min(1, 8 * dt);
+  pl.yaw += clamp(dy, -BDF().turn * dt, BDF().turn * dt); pl.pitch += (wantPitch - pl.pitch) * Math.min(1, 8 * dt);
   // --- střelba ---
   if (b.reload > 0) { b.reload -= dt; if (b.reload <= 0) b.mag = w.mag; }
   else if (b.seen && b.tgtO) {
     b.react -= dt;
     const range = pl.wi === 2 ? 22 : pl.wi === 0 ? 60 : 85;
     if (b.react <= 0 && Math.abs(dy) < 0.25 && dist < range && G.time >= b.next) {
-      b.next = G.time + 60 / w.rpm * (w.auto ? sr(1.4, 2.2) : sr(1.6, 2.6));
+      b.next = G.time + 60 / w.rpm * sr(BDF().rate[0], BDF().rate[1]) * (w.auto ? 1 : 1.15);
       if (--b.mag <= 0) b.reload = w.reload + 0.4;
       botFire(pl, w, b.tgtO, dist);
     }
@@ -134,13 +139,13 @@ function botThink(pl, dt) {
   pl.buf.push([now, pl.pos.x, pl.pos.y, pl.pos.z, pl.yaw, pl.pitch, 0]); if (pl.buf.length > 30) pl.buf.shift();
 }
 function botFire(pl, w, t, dist) {
-  const acc = (BOT_ACC[settings.difficulty] ?? 0.42) * clamp(1.15 - dist / 90, 0.3, 1.1) * (t.vel && Math.hypot(t.vel.x, t.vel.z) > 4 ? 0.75 : 1);
+  const acc = BDF().acc * clamp(1.15 - dist / 90, 0.3, 1.1) * (t.vel && Math.hypot(t.vel.x, t.vel.z) > 4 ? 0.75 : 1);
   const tp = _bT.set(t.pos.x, t.pos.y + t.h, t.pos.z);
   const from = _bE.set(pl.pos.x, pl.pos.y + 1.4, pl.pos.z);
   let hits = 0;
   const pel = w.pellets || 1;
   for (let k = 0; k < pel; k++) if (R() < acc * (pel > 1 ? 1.3 : 1)) hits++;
-  const head = hits && R() < 0.12;
+  const head = hits && R() < BDF().head;
   const end = tp.clone();
   if (!hits) end.add(new V3(sr(-1.5, 1.5), sr(-0.6, 1.2), sr(-1.5, 1.5)));
   else end.add(new V3(sr(-0.15, 0.15), head ? 0.35 : sr(-0.4, 0.1), sr(-0.15, 0.15)));
@@ -164,3 +169,7 @@ function updateBots(dt) {
 $('lobBotAdd').onclick = () => { if (!addBot()) mpError('Hra je plná (8 hráčů).'); };
 $('lobBotDel').onclick = () => removeBot();
 $('lobBotFill').onclick = () => { let k = 0; while (NET.players.size < 8 && addBot()) k++; if (!k) mpError('Hra je plná (8 hráčů).'); };
+const BOT_ORDER = ['easy', 'normal', 'hard'];
+function syncBotDiffBtn() { $('lobBotDiff').textContent = 'OBTÍŽNOST BOTŮ: ' + BDF().name; }
+$('lobBotDiff').onclick = () => { settings.botDiff = BOT_ORDER[(BOT_ORDER.indexOf(settings.botDiff || 'normal') + 1) % 3]; saveSettings(); syncBotDiffBtn(); };
+syncBotDiffBtn();

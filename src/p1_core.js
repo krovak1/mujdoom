@@ -42,7 +42,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -53,7 +53,7 @@ try { NET.name = localStorage.getItem('mujdoom_name') || 'Hráč' + Math.floor(R
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /* ---------------- nastavení ---------------- */
-const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true, map: 'park' };
+const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true, map: 'park', botDiff: 'normal' };
 try {
   const s = JSON.parse(localStorage.getItem('mujdoom_settings') || '{}');
   Object.assign(settings, s);
