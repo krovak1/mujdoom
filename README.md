@@ -60,7 +60,7 @@ Až **8 hráčů** ve stejné Wi-Fi/síti, křížově **PC ↔ Android ↔ proh
   npm install && node electron/relay.js        # port 27777
   ```
   (pak ve hře zadej IP serveru a stiskni ZALOŽIT – první připojený hráč je hostitel).
-- Porty: **TCP 27777** (hra), **UDP 27778** (vyhledávání). Na Windows při prvním založení povol aplikaci ve firewallu, na Fedoře `sudo firewall-cmd --add-port=27777/tcp --add-port=27778/udp`.
+- Porty: **TCP 27777** (hra), **UDP 27778** (vyhledávání). Balíčky deb/rpm porty ve firewallu (firewalld/ufw) otevřou samy při instalaci; u AppImage použij v Multiplayeru tlačítko **POVOLIT VE FIREWALLU**, nebo ručně `sudo firewall-cmd --permanent --add-port=27777/tcp --add-port=27778/udp && sudo firewall-cmd --reload`. Na Windows při prvním založení hry povol aplikaci ve firewallu.
 - Hostitel počítá celou hru – během zápasu nedávej jeho okno/aplikaci do pozadí.
 
 ## Co ve hře je

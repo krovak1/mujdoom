@@ -109,7 +109,7 @@ function connectWs(url, role) {
     let ws;
     try { ws = new WebSocket(url); } catch (e) { reject(new Error('Neplatná adresa')); return; }
     NET.ws = ws; let done = false;
-    const to = setTimeout(() => { if (!done) { done = true; try { ws.close(); } catch (e) { /* nic */ } reject(new Error('Hostitel neodpovídá')); } }, 5000);
+    const to = setTimeout(() => { if (!done) { done = true; try { ws.close(); } catch (e) { /* nic */ } reject(new Error('Hostitel neodpovídá – zkontroluj, že jste ve stejné síti a že má hostitel ve firewallu povolený port 27777/tcp')); } }, 5000);
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', role, name: NET.name, ver: VERSION, plat: TOUCH.on ? 'mobil' : 'PC' }));
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
@@ -119,7 +119,7 @@ function connectWs(url, role) {
       }
       try { isHost() ? onHostMsg(m) : onClientMsg(m); } catch (e) { console.error(e); }
     };
-    ws.onerror = () => { if (!done) { done = true; clearTimeout(to); reject(new Error('Nelze se připojit')); } };
+    ws.onerror = () => { if (!done) { done = true; clearTimeout(to); reject(new Error('Nelze se připojit k ' + url.replace('ws://', '') + ' – hostitel má nejspíš firewall blokující port 27777/tcp (na Linuxu: Multiplayer → POVOLIT VE FIREWALLU)')); } };
     ws.onclose = () => { if (done && NET.ws === ws) onDisconnect(); };
   });
 }
@@ -581,8 +581,21 @@ function showMpMain() {
   $('mpName').value = NET.name;
   const nat = Native();
   $('mpHostNote').textContent = nat && nat.canHost ? `Hru uvidí ostatní ve stejné Wi-Fi/LAN (port ${NET.port}). Hostitel počítá celou hru – během zápasu nedávej aplikaci do pozadí.` : 'V prohlížeči nelze server spustit – zadej vpravo IP dedikovaného serveru (node electron/relay.js) a stiskni ZALOŽIT. Kartu hostitele nenechávej na pozadí.';
-  syncMpBtns();
+  syncMpBtns(); checkFw();
 }
+async function checkFw() {
+  const nat = Native(), box = $('mpFw');
+  if (!nat || !nat.fwCheck) { box.classList.add('hidden'); return; }
+  try { const r = await nat.fwCheck(); box.classList.toggle('hidden', !r.need); } catch (e) { box.classList.add('hidden'); }
+}
+$('mpFwFix').onclick = async () => {
+  const nat = Native(); if (!nat || !nat.fwFix) return;
+  $('mpFwFix').disabled = true; $('mpFwFix').textContent = 'ČEKÁM NA HESLO…';
+  try { await nat.fwFix(); } catch (e) { /* nic */ }
+  $('mpFwFix').disabled = false; $('mpFwFix').textContent = 'POVOLIT VE FIREWALLU';
+  await checkFw();
+  if (!$('mpFw').classList.contains('hidden')) mpError('Porty se nepodařilo otevřít. Spusť v terminálu: sudo firewall-cmd --permanent --add-port=27777/tcp --add-port=27778/udp && sudo firewall-cmd --reload');
+};
 function syncMpBtns() {
   $('mpMode').textContent = 'Režim: ' + MODES[NET.gm];
   $('mpMap').textContent = 'Mapa: ' + MAPS[NET.map].name;

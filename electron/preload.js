@@ -5,5 +5,7 @@ contextBridge.exposeInMainWorld('mujdoomNative', {
   canHost: true,
   startHost: (port) => ipcRenderer.invoke('mp:host', port),
   stopHost: () => ipcRenderer.invoke('mp:stop'),
+  fwCheck: () => ipcRenderer.invoke('mp:fwcheck'),
+  fwFix: () => ipcRenderer.invoke('mp:fwfix'),
   onHosts: (cb) => { ipcRenderer.on('mp:hosts', (e, h) => cb(h)); ipcRenderer.invoke('mp:discover'); },
 });

@@ -1,7 +1,7 @@
 {
   "name": "mujdoom",
   "productName": "MUJDOOM",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "MUJDOOM: INVAZE – FPS střílečka s ufouny (Three.js)",
   "author": {
     "name": "Marek Chromý",
@@ -66,7 +66,8 @@
         "libnss3",
         "libxss1",
         "libasound2 | libasound2t64"
-      ]
+      ],
+      "afterInstall": "build/linux/after-install.sh"
     },
     "rpm": {
       "packageCategory": "Amusements/Games",
@@ -77,7 +78,8 @@
       ],
       "fpm": [
         "--rpm-rpmbuild-define=_build_id_links none"
-      ]
+      ],
+      "afterInstall": "build/linux/after-install.sh"
     },
     "win": {
       "target": [
