@@ -94,7 +94,7 @@ function updatePickups(dt) {
       }
     }
     if (take) SFX.pickup();
-    if (take || p.life <= 0) { scene.remove(p.mesh); pickups.splice(i, 1); }
+    if (take || p.life <= 0) { scene.remove(p.mesh); p.mesh.children.forEach((c) => c.material && c.material.dispose()); pickups.splice(i, 1); }
   }
 }
 
@@ -400,17 +400,17 @@ function resetGame() {
   gibs.forEach((g) => scene.remove(g.m)); gibs.length = 0;
   spawnQueue.length = 0; scouts.forEach((s) => (s.task = null));
   holeDecals.clear(); bloodDecals.clear(); scorchDecals.clear();
-  Object.assign(P, { yaw: Math.PI, pitch: 0, onGround: true, eye: 1.65, hp: 100, maxHp: 100, armor: 0, wi: 1, ads: 0, reloadT: 0, switchT: 0, throwT: 0, meleeT: 0, recoilP: 0, recoilY: 0, shake: 0, lastHurt: -99, grenades: D().grenades, maxGrenades: Math.max(3, D().grenades), regenBonus: 0, regenMul: 1, vamp: 0, flashlight: false });
+  Object.assign(P, { yaw: MAP.spawn[2], pitch: 0, onGround: true, eye: 1.65, hp: 100, maxHp: 100, armor: 0, wi: 1, ads: 0, reloadT: 0, switchT: 0, throwT: 0, meleeT: 0, recoilP: 0, recoilY: 0, shake: 0, lastHurt: -99, grenades: D().grenades, maxGrenades: Math.max(3, D().grenades), regenBonus: 0, regenMul: 1, vamp: 0, flashlight: false });
   P.mods = { dmg: 1, reload: 1, mag: 1, head: 1, speed: 1 };
   TOUCH.crouch = false; mouse.right = false; mouse.left = false;
-  P.pos.set(0, H(0, 0), 0); P.vel.set(0, 0, 0);
+  P.pos.set(MAP.spawn[0], H(MAP.spawn[0], MAP.spawn[1]), MAP.spawn[1]); P.vel.set(0, 0, 0);
   W[3].unlocked = false; W[4].unlocked = false;
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
   Object.assign(G, { wave: 0, list: [], spawnT: 0, interT: 3, clearT: 0, score: 0, kills: 0, time: 0, streak: 0, streakT: -9, slowmo: 0, boss: null, upgradesTaken: 0 });
   rebuildShootables();
   $('killfeed').innerHTML = '';
   updateSlots();
-  showCenter('INVAZE ZAČALA', 'braň park za každou cenu', 2.8);
+  showCenter('INVAZE ZAČALA', MAP.sub, 2.8);
 }
 function lockPointer() {
   if (TOUCH.on) { touchResume(); return; }
@@ -445,11 +445,13 @@ document.querySelectorAll('.vol').forEach((inp) => { inp.value = settings.volume
 document.querySelectorAll('.qual').forEach((b) => { b.onclick = () => { settings.quality = HIGH() ? 'low' : 'high'; saveSettings(); applyQuality(); syncBtns(); }; });
 document.querySelectorAll('.diff').forEach((b) => { b.onclick = () => { settings.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(settings.difficulty) + 1) % DIFF_ORDER.length]; saveSettings(); syncBtns(); }; });
 document.querySelectorAll('.assist').forEach((b) => { b.onclick = () => { settings.assist = !settings.assist; saveSettings(); syncBtns(); }; });
+document.querySelectorAll('.mapBtn').forEach((b) => { b.onclick = () => { const ids = Object.keys(MAPS); settings.map = ids[(ids.indexOf(settings.map) + 1) % ids.length]; saveSettings(); loadMap(settings.map); applyQuality(); syncBtns(); }; });
 document.querySelectorAll('.mus').forEach((b) => { b.onclick = () => { settings.music = !settings.music; saveSettings(); syncBtns(); }; });
 function syncBtns() {
   document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + (HIGH() ? 'VYSOKÁ' : 'NÍZKÁ')));
   document.querySelectorAll('.mus').forEach((b) => (b.textContent = 'Hudba: ' + (settings.music ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diff').forEach((b) => (b.textContent = 'Obtížnost: ' + D().name));
+  document.querySelectorAll('.mapBtn').forEach((b) => (b.textContent = 'Mapa: ' + MAP.name));
   document.querySelectorAll('.assist').forEach((b) => (b.textContent = 'Pomoc s mířením: ' + (settings.assist ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diffDesc').forEach((d) => (d.textContent = D().desc + (D().score !== 1 ? ` · body ×${D().score}` : '')));
   if ($('diffTag')) $('diffTag').textContent = D().name;
@@ -460,7 +462,7 @@ function gameOver() {
   G.state = 'dead'; clearInput();
   const record = G.score > G.best;
   if (record) { G.best = G.score; try { localStorage.setItem('mujdoom_best2', G.best); } catch (e) { /* nic */ } }
-  $('goStats').innerHTML = `Obtížnost: <b>${D().name}</b><br>Přežité vlny: <b>${Math.max(0, G.wave - 1)}</b><br>Zabití ufouni: <b>${G.kills}</b><br>Skóre: <b>${G.score}</b>${record ? '<br><b class="rec">NOVÝ REKORD!</b>' : `<br>Rekord: ${G.best}`}`;
+  $('goStats').innerHTML = `Mapa: <b>${MAP.name}</b> · Obtížnost: <b>${D().name}</b><br>Přežité vlny: <b>${Math.max(0, G.wave - 1)}</b><br>Zabití ufouni: <b>${G.kills}</b><br>Skóre: <b>${G.score}</b>${record ? '<br><b class="rec">NOVÝ REKORD!</b>' : `<br>Rekord: ${G.best}`}`;
   document.exitPointerLock();
   setTimeout(() => { if (G.state === 'dead') { showOverlay('gameover'); $('hud').classList.add('hidden'); } }, 1400);
 }
@@ -529,4 +531,4 @@ requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt };
+window.__mujdoom = { H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt };

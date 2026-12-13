@@ -148,3 +148,5 @@ html.touch .dn.crit{font-size:17px}
 #tjoy{position:absolute;width:26vh;height:26vh;margin:-13vh 0 0 -13vh;border-radius:50%;background:rgba(15,20,35,.3);border:2px solid rgba(120,255,200,.35);pointer-events:none}
 #tjoy.sprint{border-color:#ffb347}
 #tknob{position:absolute;left:50%;top:50%;width:11vh;height:11vh;border-radius:50%;background:rgba(93,255,176,.45);border:2px solid #5dffb0}
+
+.btn.mapBtn{border-color:#ffd27a;color:#ffe7b0;min-width:300px;font-size:14px}

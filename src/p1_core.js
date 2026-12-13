@@ -31,7 +31,7 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const srnd = mulberry32(20261212);
+let srnd = mulberry32(20261212);
 const sr = (a, b) => a + srnd() * (b - a);
 
 /* ---------------- dotykové zařízení ---------------- */
@@ -40,7 +40,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- nastavení ---------------- */
-const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true };
+const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true, map: 'park' };
 try {
   const s = JSON.parse(localStorage.getItem('mujdoom_settings') || '{}');
   Object.assign(settings, s);
@@ -59,8 +59,10 @@ const D = () => DIFFS[settings.difficulty] || DIFFS.normal;
 function saveSettings() { try { localStorage.setItem('mujdoom_settings', JSON.stringify(settings)); } catch (e) { /* nic */ } }
 
 /* ---------------- terén ---------------- */
-const BOUND = 185;
-function H(x, z) {
+let BOUND = 185;
+let curH = Hpark;
+function H(x, z) { return curH(x, z); }
+function Hpark(x, z) {
   return Math.sin(x * 0.028) * Math.cos(z * 0.031) * 2.6
     + Math.sin(x * 0.083 + 1.3) * 0.55
     + Math.cos(z * 0.071 + 0.4) * 0.6
@@ -232,7 +234,7 @@ const vmLight = new THREE.PointLight(0xffb84d, 0, 2, 2); vmLight.position.set(0.
 const vmFlashlight = new THREE.PointLight(0xfff4e0, 0, 1.2, 2); vmFlashlight.position.set(0.15, 0.05, -0.1); weaponScene.add(vmFlashlight);
 
 /* ---------------- světla ---------------- */
-scene.add(new THREE.HemisphereLight(0x8a8fd8, 0x3a3a2a, 1.25));
+const hemi = new THREE.HemisphereLight(0x8a8fd8, 0x3a3a2a, 1.25); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xc0ccff, 2.3);
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);

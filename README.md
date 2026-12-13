@@ -41,6 +41,13 @@ Hra se na mobilu drží na šířku a přes celou obrazovku.
 
 Stejné ovládání funguje i v mobilním prohlížeči (`?touch=1` ho vynutí i na PC).
 
+## Mapy
+Volí se v hlavním menu tlačítkem **Mapa**.
+- **PARK – NOC:** noční park pod mateřskou lodí, polární záře, hořící auta, krystaly, trosky UFO
+- **POUŠTNÍ MĚSTO – DEN:** opevněné pouštní město – náměstí se studnou a čtyřmi oblouky, hlavní ulice, staré město s úzkými uličkami a schody na střechy, dvůr s havarovaným UFO, dva průchozí sklady, trh
+
+Ufouni hledají cestu k hráči po navigační mřížce (obcházejí domy, chodí uličkami a oblouky).
+
 ## Co ve hře je
 - **Ufouni:** Šedivec (plazmová pistole), Lovec (rychlý, skáče a kouše), Dron (létá a krouží), Kolos (těžký kanón, dupnutí) a **VLÁDCE** – boss každou 5. vlnu
 - **Zbraně:** pistole P226, M4A1 s kolimátorem, brokovnice M870, ukořistěná plazmová puška, raketomet RL-4, granáty, úder pažbou
@@ -50,6 +57,8 @@ Stejné ovládání funguje i v mobilním prohlížeči (`?touch=1` ho vynutí i
 - bloom, stíny, PBR textury zbraní s odrazy, oheň, kouř, paprsky únosu, dynamická světla
 - hudba i všechny zvuky syntetizované za běhu (Web Audio)
 - nastavení kvality grafiky pro slabší PC
+
+![Pouštní město](docs/poust.jpg)
 
 ![Zbraně](docs/zbrane.jpg)
 

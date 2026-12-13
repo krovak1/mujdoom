@@ -158,7 +158,7 @@ function createEnemy(type, x, z) {
     nextShot: G.time + rand(1.2, 2.5), burstLeft: 0, hasLos: false, losT: rand(0, 0.25), seenT: 0, phase: rand(0, 6),
     strafe: R() < 0.5 ? -1 : 1, strafeT: rand(1, 3), prefer: T.prefer ? rand(T.prefer[0], T.prefer[1]) : 0,
     detour: 0, detourT: 0, stuckT: 0, hitT: 0, knock: new V3(), vy: 0, air: false, leapCD: rand(1, 3), meleeCD: 0,
-    spawnT: 0.8, flinchT: 0, flyH: rand(6, 9), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, gibbed: false, r: T.rad * T.scale * 0.8,
+    spawnT: 0.8, flinchT: 0, flyH: rand(MAP.droneH[0], MAP.droneH[1]), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, gibbed: false, r: T.rad * T.scale * 0.8,
   };
   if (type === 'grey') modelGrey(e);
   else if (type === 'hunter') modelHunter(e);
@@ -183,12 +183,14 @@ for (let i = 0; i < 3; i++) {
 }
 const spawnQueue = [];
 function findSpawnSpot() {
-  for (let k = 0; k < 50; k++) {
-    const a = rand(0, Math.PI * 2), d = rand(40, 110);
+  const small = BOUND < 120;
+  for (let k = 0; k < 120; k++) {
+    const a = rand(0, Math.PI * 2), d = small ? rand(25, 90) : rand(40, 110);
     const x = P.pos.x + Math.cos(a) * d, z = P.pos.z + Math.sin(a) * d;
-    if (spotFree(x, z, 2)) return [x, z];
+    if (spotFree(x, z, 1.6)) return [x, z];
   }
-  return [clamp(P.pos.x + 60, -170, 170), clamp(P.pos.z + 60, -170, 170)];
+  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && Math.hypot(x - P.pos.x, z - P.pos.z) > 15) return [x, z]; }
+  return [0, 0];
 }
 function requestSpawn(type) {
   const [x, z] = findSpawnSpot();
@@ -274,10 +276,82 @@ function bossAttack(e, dist) {
 }
 function alertNoise() { for (const e of enemies) if (!e.dead && e.seenT === 0) e.seenT = G.time - 0.3; }
 
+
+/* ---------- navigace: mřížka + flow field k hráči ---------- */
+const NAV = { cell: 1, n: 0, half: 0, blocked: null, dist: null, queue: null, t: 0, pcell: -1 };
+function buildNav() {
+  navDirty = false;
+  const cell = BOUND < 120 ? 1 : 2, n = Math.ceil((BOUND * 2) / cell) + 2;
+  NAV.cell = cell; NAV.n = n; NAV.half = BOUND + cell;
+  NAV.blocked = new Uint8Array(n * n); NAV.dist = new Int32Array(n * n); NAV.queue = new Int32Array(n * n);
+  const r = 0.55;
+  for (const c of colliders) {
+    if (c.top - H(c.x, c.z) < 0.5) continue; // nízké věci se dají překročit
+    const ex = (c.t === 'c' ? c.r : c.hw) + r, ez = (c.t === 'c' ? c.r : c.hd) + r;
+    const i0 = Math.max(0, Math.floor((c.x - ex + NAV.half) / cell)), i1 = Math.min(n - 1, Math.floor((c.x + ex + NAV.half) / cell));
+    const j0 = Math.max(0, Math.floor((c.z - ez + NAV.half) / cell)), j1 = Math.min(n - 1, Math.floor((c.z + ez + NAV.half) / cell));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const x = (i + 0.5) * cell - NAV.half, z = (j + 0.5) * cell - NAV.half;
+      if (c.t === 'c') { if (Math.hypot(x - c.x, z - c.z) < c.r + r) NAV.blocked[i * n + j] = 1; }
+      else if (Math.abs(x - c.x) < c.hw + r && Math.abs(z - c.z) < c.hd + r) NAV.blocked[i * n + j] = 1;
+    }
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = (i + 0.5) * cell - NAV.half, z = (j + 0.5) * cell - NAV.half;
+    if (Math.abs(x) > BOUND - 0.5 || Math.abs(z) > BOUND - 0.5) NAV.blocked[i * n + j] = 1;
+  }
+  NAV.pcell = -1; NAV.t = 0;
+}
+const navCell = (x, z) => { const i = Math.floor((x + NAV.half) / NAV.cell), j = Math.floor((z + NAV.half) / NAV.cell); return i < 0 || j < 0 || i >= NAV.n || j >= NAV.n ? -1 : i * NAV.n + j; };
+const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function updateFlow() {
+  const n = NAV.n, B = NAV.blocked, D = NAV.dist, Q = NAV.queue;
+  let start = navCell(P.pos.x, P.pos.z);
+  if (start < 0) return;
+  if (B[start]) { // hráč na bedně apod. → nejbližší volná buňka
+    const si = Math.floor(start / n), sj = start % n; let best = -1;
+    for (let rr = 1; rr < 6 && best < 0; rr++) for (let di = -rr; di <= rr && best < 0; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) { best = i * n + j; break; } }
+    if (best < 0) return; start = best;
+  }
+  if (start === NAV.pcell) return;
+  NAV.pcell = start;
+  D.fill(-1); D[start] = 0;
+  let qh = 0, qt = 0; Q[qt++] = start;
+  while (qh < qt) {
+    const c = Q[qh++], ci = (c / n) | 0, cj = c - ci * n, nd = D[c] + 1;
+    for (let k = 0; k < 8; k++) {
+      const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      const id = i * n + j;
+      if (B[id] || D[id] >= 0) continue;
+      if (k >= 4 && (B[ci * n + j] || B[i * n + cj])) continue; // žádné řezání rohů
+      D[id] = nd; Q[qt++] = id;
+    }
+  }
+}
+function flowDir(x, z, out) {
+  const n = NAV.n, c = navCell(x, z); if (c < 0) return null;
+  const ci = (c / n) | 0, cj = c - ci * n;
+  let best = NAV.dist[c] >= 0 && !NAV.blocked[c] ? NAV.dist[c] : 1e9, bi = -1, bj = -1;
+  for (let k = 0; k < 8; k++) {
+    const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
+    if (i < 0 || j < 0 || i >= n || j >= n) continue;
+    const d = NAV.dist[i * n + j];
+    if (d >= 0 && d < best) { best = d; bi = i; bj = j; }
+  }
+  if (bi < 0) return null;
+  const tx = (bi + 0.5) * NAV.cell - NAV.half, tz = (bj + 0.5) * NAV.cell - NAV.half;
+  out.set(tx - x, 0, tz - z); const l = out.length(); if (l < 1e-4) return null;
+  return out.divideScalar(l);
+}
+const _flow = new V3();
+
 /* ---------- AI ---------- */
 function updateEnemies(dt) {
   const pe = playerEye(new V3()), pd = new V3();
   let bossAlive = null;
+  if (navDirty) buildNav();
+  NAV.t -= dt; if (NAV.t <= 0) { NAV.t = 0.35; updateFlow(); }
   for (const e of enemies) {
     const gp = e.g.position, T = e.T;
     if (e.dead) { updateDeath(e, dt); continue; }
@@ -309,14 +383,19 @@ function updateEnemies(dt) {
     let mx = 0, mz = 0, spd = T.speed * (e.flinchT > 0 ? 0.3 : 1);
     if (e.type === 'hunter') {
       e.leapCD -= dt;
-      const zig = Math.sin(G.time * 3 + e.phase) * 0.6;
-      mx = pd.x - pd.z * zig; mz = pd.z + pd.x * zig;
+      const zig = e.hasLos ? Math.sin(G.time * 3 + e.phase) * 0.6 : 0;
+      const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
+      const bx = fl ? fl.x : pd.x, bz = fl ? fl.z : pd.z;
+      mx = bx - bz * zig; mz = bz + bx * zig;
       if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, -Math.sin(relAngle(gp.x, gp.z)) * 0.7, 1.3); }
       if (e.air) spd = e.leapV;
       if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(P.pos.y - gp.y) < 1.8) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
       if (dist < 1.2) spd = 0;
     } else {
-      if (!e.hasLos || dist > e.prefer) { mx = pd.x; mz = pd.z; }
+      if (!e.hasLos || dist > e.prefer) {
+        const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
+        if (fl) { mx = fl.x; mz = fl.z; } else { mx = pd.x; mz = pd.z; }
+      }
       else if (dist < e.prefer * 0.45) { mx = -pd.x; mz = -pd.z; }
       else {
         e.strafeT -= dt; if (e.strafeT <= 0) { e.strafe *= -1; e.strafeT = rand(1, 2.6); }
@@ -338,7 +417,7 @@ function updateEnemies(dt) {
     if (e.air) { e.vy -= 20 * dt; gp.y += e.vy * dt; if (gp.y <= gy) { gp.y = gy; e.air = false; } }
     else gp.y = gy;
     const moved = Math.hypot(gp.x - ox, gp.z - oz);
-    if ((mx || mz) && spd > 0 && moved < spd * dt * 0.3) { e.stuckT += dt; if (e.stuckT > 0.4) { e.detour = (R() < 0.5 ? -1 : 1) * rand(0.9, 1.6); e.detourT = rand(0.8, 1.6); e.stuckT = 0; } }
+    if ((mx || mz) && spd > 0 && moved < spd * dt * 0.3) { e.stuckT += dt; if (e.stuckT > 1.2) { e.detour = (R() < 0.5 ? -1 : 1) * rand(0.9, 1.6); e.detourT = rand(0.5, 1.0); e.stuckT = 0; } }
     else e.stuckT = Math.max(0, e.stuckT - dt);
     e.g.rotation.y = lerpAngle(e.g.rotation.y, Math.atan2(pd.x, pd.z), damp(e.type === 'hunter' ? 12 : 7, dt));
     animateWalk(e, moved / Math.max(dt, 1e-4), dt);

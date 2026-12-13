@@ -151,28 +151,28 @@ const motherBeam = new THREE.Mesh(new THREE.CylinderGeometry(10, 26, 170, 32, 1,
 motherBeam.position.set(20, 80, -60); scene.add(motherBeam);
 
 /* ---------------- terén ---------------- */
+const world = new THREE.Group(); scene.add(world);
 const colliders = [];
 const solidMeshes = [];
 const mapMarks = [];
-const terrGeo = new THREE.PlaneGeometry(640, 640, 160, 160);
-terrGeo.rotateX(-Math.PI / 2);
-{
-  const pos = terrGeo.attributes.position, cols = [];
-  const cA = new THREE.Color(0x5a7d3c), cB = new THREE.Color(0x3f5f30), cC = new THREE.Color(0x6d6342), c = new THREE.Color();
+const crystals = [];
+const flickerLamps = [];
+let terrain = null, staticShootables = [];
+function makeTerrain(size, seg, mat, colorFn, surf = 'dirt') {
+  const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, cols = [], c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    pos.setY(i, H(x, z));
-    c.copy(cA).lerp(cB, 0.5 + 0.5 * Math.sin(x * 0.06 + Math.cos(z * 0.04) * 2));
-    if (Math.sin(x * 0.02 + 2) * Math.cos(z * 0.025) > 0.7) c.lerp(cC, 0.6);
-    c.offsetHSL(0, 0, (R() - 0.5) * 0.04);
-    cols.push(c.r, c.g, c.b);
+    pos.setY(i, H(x, z)); colorFn(c, x, z); cols.push(c.r, c.g, c.b);
   }
-  terrGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  terrGeo.computeVertexNormals();
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  const t = new THREE.Mesh(geo, mat);
+  t.receiveShadow = true; t.userData.surf = surf;
+  world.add(t);
+  return t;
 }
-const terrain = new THREE.Mesh(terrGeo, M.ground);
-terrain.receiveShadow = true; terrain.userData.surf = 'dirt';
-scene.add(terrain);
 
 function addBox(x, z, hw, hd, top, kind = 'box') { const c = { t: 'b', x, z, hw, hd, top, kind }; colliders.push(c); mapMarks.push(c); return c; }
 function addCircle(x, z, r, top = 999, kind = 'tree') { const c = { t: 'c', x, z, r, top, kind }; colliders.push(c); mapMarks.push(c); return c; }
@@ -184,10 +184,10 @@ function spotFree(x, z, rad) {
   return Math.abs(x) < BOUND - 3 && Math.abs(z) < BOUND - 3;
 }
 const freeSpot = (x, z, rad) => Math.hypot(x, z) > 16 && spotFree(x, z, rad);
-function solid(m, surf) { m.castShadow = m.receiveShadow = true; m.userData.surf = surf; scene.add(m); solidMeshes.push(m); return m; }
+function solid(m, surf) { m.castShadow = m.receiveShadow = true; m.userData.surf = surf; world.add(m); solidMeshes.push(m); return m; }
 function groundDecal(x, z, r, mat, rot = 0) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), mat);
-  m.rotation.x = -Math.PI / 2; m.rotation.z = rot; m.position.set(x, H(x, z) + 0.06, z); scene.add(m); return m;
+  m.rotation.x = -Math.PI / 2; m.rotation.z = rot; m.position.set(x, H(x, z) + 0.06, z); world.add(m); return m;
 }
 
 const crateGeo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
@@ -225,15 +225,15 @@ function tree(x, z, collide = true) {
   const h = sr(5, 9), r = sr(0.25, 0.42), y = H(x, z) - 0.2;
   const t = new THREE.Mesh(trunkGeo, M.bark);
   t.scale.set(r, h, r); t.position.set(x, y, z); t.castShadow = true; t.receiveShadow = true; t.userData.surf = 'wood';
-  scene.add(t);
+  world.add(t);
   if (collide) { solidMeshes.push(t); addCircle(x, z, r + 0.05); }
   if (srnd() < 0.3) {
-    for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(coneGeo, M.pine); const s = 2.6 - k * 0.55; c.scale.set(s, 2.4, s); c.position.set(x, y + h * 0.45 + k * 1.3, z); c.castShadow = collide; scene.add(c); }
+    for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(coneGeo, M.pine); const s = 2.6 - k * 0.55; c.scale.set(s, 2.4, s); c.position.set(x, y + h * 0.45 + k * 1.3, z); c.castShadow = collide; world.add(c); }
   } else {
     for (let k = 0; k < 4; k++) {
       const l = new THREE.Mesh(leafGeo, M.leaf[k % 3]); const s = sr(1.8, 3.1);
       l.scale.set(s, s * sr(0.75, 1.05), s); l.position.set(x + sr(-1.2, 1.2), y + h - 0.4 + k * 0.8 + sr(0, 0.5), z + sr(-1.2, 1.2));
-      l.rotation.y = sr(0, 6); l.castShadow = collide; scene.add(l);
+      l.rotation.y = sr(0, 6); l.castShadow = collide; world.add(l);
     }
   }
 }
@@ -249,16 +249,15 @@ function bench(x, z, rot) {
   const part = (w, h, d, mat, px, py, pz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; m.userData.surf = mat === M.metal ? 'metal' : 'wood'; g.add(m); solidMeshes.push(m); };
   part(1.8, 0.07, 0.45, M.benchWood, 0, 0.45, 0); part(1.8, 0.35, 0.05, M.benchWood, 0, 0.78, -0.22);
   for (const sx of [-0.8, 0.8]) for (const sz of [-0.18, 0.18]) part(0.05, 0.45, 0.05, M.metal, sx, 0.22, sz);
-  g.position.set(x, y, z); g.rotation.y = rot; scene.add(g);
+  g.position.set(x, y, z); g.rotation.y = rot; world.add(g);
   const swap = Math.abs(Math.sin(rot)) > 0.5;
   addBox(x, z, swap ? 0.25 : 0.9, swap ? 0.9 : 0.25, y + 0.5, 'bench');
 }
-const flickerLamps = [];
 function lamp(x, z) {
   const y = H(x, z), working = srnd() < 0.65;
   const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.4, 8), M.metal); p.position.set(x, y + 2.2, z); solid(p, 'metal');
   const mat = working ? M.bulb.clone() : new THREE.MeshStandardMaterial({ color: 0x333333 });
-  const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), mat); b.position.set(x, y + 4.5, z); scene.add(b);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), mat); b.position.set(x, y + 4.5, z); world.add(b);
   if (working) {
     const pool = groundDecal(x, z, 6, M.lightPool.clone());
     if (srnd() < 0.35) flickerLamps.push({ mat, pool, t: sr(0, 10) });
@@ -273,7 +272,7 @@ function car(x, z, rot) {
   add(new THREE.BoxGeometry(2.0, 0.55, 1.72), M.glassDark, -0.25, 1.5, 0);
   const wg = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 14); wg.rotateX(Math.PI / 2);
   for (const sx of [-1.35, 1.35]) for (const sz of [-0.9, 0.9]) add(wg, M.tire, sx, 0.33, sz);
-  g.position.set(x, y - 0.05, z); g.rotation.y = rot; g.rotation.z = sr(-0.04, 0.04); scene.add(g);
+  g.position.set(x, y - 0.05, z); g.rotation.y = rot; g.rotation.z = sr(-0.04, 0.04); world.add(g);
   const swap = Math.abs(Math.sin(rot)) > 0.5;
   addBox(x, z, swap ? 0.95 : 2.1, swap ? 2.1 : 0.95, y + 1.85, 'car');
   groundDecal(x, z, 3.5, M.scorch, sr(0, 6));
@@ -284,13 +283,12 @@ function ufoWreck(x, z) {
   const s = buildSaucer(7);
   s.position.set(x, y + 0.6, z); s.rotation.set(0.35, sr(0, 6), 0.15);
   s.traverse((o) => { if (o.isMesh) { o.userData.surf = 'metal'; solidMeshes.push(o); } });
-  scene.add(s);
+  world.add(s);
   addCircle(x, z, 6.4, y + 3, 'ufo');
   groundDecal(x, z, 11, M.scorch);
   fireEmitters.push({ pos: new V3(x + 2, y + 1.5, z + 1), size: 1.6, t: 0 }, { pos: new V3(x - 3, y + 0.8, z - 2), size: 1.2, t: 0 });
 }
 const crystalGeo = new THREE.OctahedronGeometry(1, 0);
-const crystals = [];
 function crystalCluster(x, z) {
   const y = H(x, z), mat = M.crystal[Math.floor(srnd() * 3)];
   for (let i = 0; i < 5; i++) {
@@ -318,35 +316,43 @@ function place(n, rad, fn) {
   }
 }
 
-// základna hráče
-sandbags(0, -8, 5, true); sandbags(0, 8, 5, true); sandbags(-8, 0, 5, false); sandbags(8, 0, 5, false);
-crate(-5.5, -5.5); crate(5.5, 5.5, 2);
-lamp(3, -3);
-place(3, 12, ufoWreck);
-place(16, 8, ruin);
-place(14, 4, (x, z) => car(x, z, srnd() < 0.5 ? 0 : Math.PI / 2));
-place(22, 3, (x, z) => { crate(x, z, srnd() < 0.4 ? 2 : 1); if (srnd() < 0.8) crate(x + 1.22, z); if (srnd() < 0.6) crate(x, z + 1.22, srnd() < 0.3 ? 2 : 1); });
-place(20, 3, (x, z) => sandbags(x, z, sr(2.5, 4.5), srnd() < 0.5));
-place(18, 3, crystalCluster);
-place(100, 1.6, (x, z) => tree(x, z));
-place(40, 2, rock);
-place(10, 2.5, (x, z) => bench(x, z, srnd() < 0.5 ? 0 : Math.PI / 2));
-place(16, 2, lamp);
-place(25, 3, (x, z) => groundDecal(x, z, sr(1.5, 3.5), M.scorch, sr(0, 6)));
-for (let i = 0; i < 90; i++) { const a = sr(0, Math.PI * 2), d = sr(BOUND + 6, 300); tree(Math.cos(a) * d, Math.sin(a) * d, false); }
-{ // tráva
-  const g = new THREE.ConeGeometry(0.06, 0.4, 3); g.translate(0, 0.2, 0);
-  const N = HIGH() ? 9000 : 3500, inst = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new V3(), s = new V3(), c = new THREE.Color();
-  for (let i = 0; i < N; i++) {
-    const x = sr(-200, 200), z = sr(-200, 200);
-    p.set(x, H(x, z) - 0.05, z); e.set(sr(-0.25, 0.25), sr(0, 6.28), sr(-0.25, 0.25)); q.setFromEuler(e);
-    const k = sr(0.6, 1.4); s.set(k, k * sr(0.8, 1.6), k);
-    inst.setMatrixAt(i, m4.compose(p, q, s)); inst.setColorAt(i, c.setHSL(sr(0.22, 0.3), sr(0.35, 0.55), sr(0.14, 0.25)));
+function genPark() {
+  const cA = new THREE.Color(0x5a7d3c), cB = new THREE.Color(0x3f5f30), cC = new THREE.Color(0x6d6342);
+  terrain = makeTerrain(640, 160, M.ground, (c, x, z) => {
+    c.copy(cA).lerp(cB, 0.5 + 0.5 * Math.sin(x * 0.06 + Math.cos(z * 0.04) * 2));
+    if (Math.sin(x * 0.02 + 2) * Math.cos(z * 0.025) > 0.7) c.lerp(cC, 0.6);
+    c.offsetHSL(0, 0, (R() - 0.5) * 0.04);
+  });
+  // základna hráče
+  sandbags(0, -8, 5, true); sandbags(0, 8, 5, true); sandbags(-8, 0, 5, false); sandbags(8, 0, 5, false);
+  crate(-5.5, -5.5); crate(5.5, 5.5, 2);
+  lamp(3, -3);
+  place(3, 12, ufoWreck);
+  place(16, 8, ruin);
+  place(14, 4, (x, z) => car(x, z, srnd() < 0.5 ? 0 : Math.PI / 2));
+  place(22, 3, (x, z) => { crate(x, z, srnd() < 0.4 ? 2 : 1); if (srnd() < 0.8) crate(x + 1.22, z); if (srnd() < 0.6) crate(x, z + 1.22, srnd() < 0.3 ? 2 : 1); });
+  place(20, 3, (x, z) => sandbags(x, z, sr(2.5, 4.5), srnd() < 0.5));
+  place(18, 3, crystalCluster);
+  place(100, 1.6, (x, z) => tree(x, z));
+  place(40, 2, rock);
+  place(10, 2.5, (x, z) => bench(x, z, srnd() < 0.5 ? 0 : Math.PI / 2));
+  place(16, 2, lamp);
+  place(25, 3, (x, z) => groundDecal(x, z, sr(1.5, 3.5), M.scorch, sr(0, 6)));
+  for (let i = 0; i < 90; i++) { const a = sr(0, Math.PI * 2), d = sr(BOUND + 6, 300); tree(Math.cos(a) * d, Math.sin(a) * d, false); }
+  { // tráva
+    const g = new THREE.ConeGeometry(0.06, 0.4, 3); g.translate(0, 0.2, 0);
+    const N = HIGH() ? 9000 : 3500, inst = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new V3(), s = new V3(), c = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      const x = sr(-200, 200), z = sr(-200, 200);
+      p.set(x, H(x, z) - 0.05, z); e.set(sr(-0.25, 0.25), sr(0, 6.28), sr(-0.25, 0.25)); q.setFromEuler(e);
+      const k = sr(0.6, 1.4); s.set(k, k * sr(0.8, 1.6), k);
+      inst.setMatrixAt(i, m4.compose(p, q, s)); inst.setColorAt(i, c.setHSL(sr(0.22, 0.3), sr(0.35, 0.55), sr(0.14, 0.25)));
+    }
+    inst.receiveShadow = true; world.add(inst);
   }
-  inst.receiveShadow = true; scene.add(inst);
 }
-const staticShootables = [terrain, ...solidMeshes];
+
 
 /* ---------------- kolize ---------------- */
 function collide(p, r, feetY) {
@@ -402,7 +408,7 @@ function updateWorld(dt, t) {
   skyMat.uniforms.time.value = t;
   mothership.rotation.y += dt * 0.03;
   const ud = mothership.userData;
-  motherBeam.material.opacity = 0.07 + Math.sin(t * 1.3) * 0.025;
+  motherBeam.material.opacity = (0.07 + Math.sin(t * 1.3) * 0.025) * (motherBeam.userData.k ?? 1);
   ud.under.material.color.setHSL(0.42, 1, 0.45 + Math.sin(t * 2) * 0.1);
   for (const c of crystals) { c.t += dt; c.mat.emissiveIntensity = 1.3 + Math.sin(c.t * 1.7) * 0.5; }
   for (const f of flickerLamps) {
