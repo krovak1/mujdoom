@@ -182,3 +182,11 @@ html.touch #usePrompt{font-size:12px;top:70%}
 html.touch .mpCols{flex-direction:column;align-items:center;gap:10px}
 html.touch .mpCol{width:90vw}
 html.touch #board{min-width:80vw;font-size:12px}
+/* lobby s 8 hráči/boty: kompaktní mřížka + rolování na nízkých obrazovkách */
+.overlay{overflow-y:auto}
+#lobPlayers{margin:10px 0}
+.lobTeam{min-width:0;max-width:640px;display:grid;grid-template-columns:repeat(2,minmax(150px,1fr));gap:4px 10px;align-content:start}
+.lobTeam h3{grid-column:1/-1}
+.lobP{margin:0;padding:5px 10px}
+#lobBots{margin:8px 0}
+@media (max-height:520px){ .overlay{align-items:flex-start;padding:10px 0} #mpLobby .sub{margin:4px 0} #lobPlayers{margin:6px 0} }

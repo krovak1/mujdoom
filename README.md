@@ -61,6 +61,7 @@ Až **8 hráčů** ve stejné Wi-Fi/síti, křížově **PC ↔ Android ↔ proh
   ```
   (pak ve hře zadej IP serveru a stiskni ZALOŽIT – první připojený hráč je hostitel).
 - Porty: **TCP 27777** (hra), **UDP 27778** (vyhledávání). Balíčky deb/rpm porty ve firewallu (firewalld/ufw) otevřou samy při instalaci; u AppImage použij v Multiplayeru tlačítko **POVOLIT VE FIREWALLU**, nebo ručně `sudo firewall-cmd --permanent --add-port=27777/tcp --add-port=27778/udp && sudo firewall-cmd --reload`. Na Windows při prvním založení hry povol aplikaci ve firewallu.
+- **Boti:** hostitel v lobby přidá boty tlačítky **+ BOT / − BOT / DOPLNIT BOTY** (celkem max. 8 hráčů). Boti fungují ve všech režimech – v kooperaci bojují s ufouny. Když se připojí skutečný hráč a hra je plná, jeden bot odejde. Přesnost botů se řídí obtížností.
 - Hostitel počítá celou hru – během zápasu nedávej jeho okno/aplikaci do pozadí.
 
 ## Grafika (od 1.5.0)

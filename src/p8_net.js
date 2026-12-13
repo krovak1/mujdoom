@@ -151,7 +151,7 @@ function netTargets() {
 /* ---------- spojení ---------- */
 function wsSend(o) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); }
 function bcast(m, ex) { if (isHost()) wsSend({ t: 'all', m, ex }); }
-function toClient(id, m) { if (isHost() && id !== NET.id) wsSend({ t: 'to', id, m }); }
+function toClient(id, m) { if (isHost() && id !== NET.id && !isBot(id)) wsSend({ t: 'to', id, m }); }
 function connectWs(url, role) {
   return new Promise((resolve, reject) => {
     let ws;
@@ -223,6 +223,7 @@ function playerList() { return [...NET.players.values()].map((p) => [p.id, p.nam
 function balanceTeam() { let a = 0, b = 0; for (const p of NET.players.values()) p.team ? b++ : a++; return a <= b ? 0 : 1; }
 function onHostMsg(m) {
   if (m.t === 'join') {
+    if (NET.players.size >= 8) removeBot(); // skutečný hráč má přednost před botem
     const pl = mkPlayer(m.id, m.name); pl.team = balanceTeam(); pl.plat = m.plat;
     NET.players.set(m.id, pl);
     toClient(m.id, { t: 'w', id: m.id, gm: NET.gm, map: NET.map, limit: NET.limit, diff: settings.difficulty, ver: VERSION });
@@ -643,6 +644,7 @@ function netTick(dt) {
     const cap = Math.min(pl.maxHp, D().regen + pl.regenBonus);
     if (G.time - pl.lastHurt > 5 && pl.hp < cap) pl.hp = Math.min(cap, pl.hp + D().regenRate * pl.regenMul * dt);
   }
+  updateBots(dt);
   const me = NET.players.get(NET.id); if (me) { me.dead = P.dead; me.hp = P.hp; }
   if (NET.gm !== 'coop') {
     if (NET.matchT >= NET.timeLimit && !NET.ended) {
@@ -712,6 +714,7 @@ function renderLobby() {
   $('lobPlayers').innerHTML = (NET.gm === 'tdm' ? [0, 1] : [null]).map((tm) => `<div class="lobTeam">${tm === null ? '' : `<h3 style="color:#${new THREE.Color(TEAMC[tm]).getHexString()}">${TEAMN[tm]}</h3>`}${pl.filter((p) => tm === null || p.team === tm).map((p) => `<div class="lobP" style="border-color:#${new THREE.Color(playerColor(p)).getHexString()}">${p.name}${p.id === NET.id ? ' (ty)' : ''}${p.id === 0 ? ' ★' : ''}</div>`).join('')}</div>`).join('');
   $('lobStart').classList.toggle('hidden', !isHost());
   $('lobTeam').classList.toggle('hidden', NET.gm !== 'tdm');
+  $('lobBots').classList.toggle('hidden', !isHost());
   $('lobWait').textContent = isHost() ? `${pl.length}/8 hráčů` : `${pl.length}/8 hráčů · čeká se, až hostitel spustí hru`;
 }
 function renderBoard() {

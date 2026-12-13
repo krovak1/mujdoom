@@ -161,7 +161,7 @@ function updateWaves(dt) {
   if (G.clearT > 0) {
     G.clearT -= dt;
     if (G.clearT <= 0) {
-      if (isHost()) { NET.upPending = new Set(NET.players.keys()); NET.upT = 25; bcast({ t: 'upg' }); if (!P.dead || true) openUpgrades(); }
+      if (isHost()) { NET.upPending = new Set([...NET.players.values()].filter((p) => !p.bot).map((p) => p.id)); NET.upT = 25; bcast({ t: 'upg' }); if (!P.dead || true) openUpgrades(); }
       else openUpgrades();
     }
     return;
