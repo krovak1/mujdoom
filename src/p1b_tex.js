@@ -172,3 +172,4 @@ const flashTex = starFlash('rgba(255,255,230,1)', 'rgba(255,200,90,.9)', 'rgba(2
 const plasmaFlashTex = starFlash('rgba(230,255,255,1)', 'rgba(80,255,200,.9)', 'rgba(20,180,255,.35)');
 const addMat = (map, color = 0xffffff) => new THREE.MeshBasicMaterial({ map, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
 const flashMat = addMat(flashTex), plasmaFlashMat = addMat(plasmaFlashTex);
+const flashSpriteMat = new THREE.SpriteMaterial({ map: flashTex, color: 0xffcc66, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });

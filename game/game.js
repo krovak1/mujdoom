@@ -39,6 +39,17 @@ const IS_TOUCH = /[?&]touch=1/.test(location.search) || (matchMedia('(pointer: c
 const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
+/* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
+const VERSION = '1.4.0';
+const NET = {
+  mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
+  sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
+  board: [], teamScore: [0, 0], matchT: 0, timeLimit: 600, spawns: null, pickT: 0, upPending: null, upT: 0, wv: null, air: null, ended: false, lastSh: 0,
+};
+const isMP = () => NET.mode !== 'sp', isHost = () => NET.mode === 'host', isClient = () => NET.mode === 'client';
+try { NET.name = localStorage.getItem('mujdoom_name') || 'Hráč' + Math.floor(R() * 90 + 10); } catch (e) { NET.name = 'Hráč'; }
+const r2 = (v) => Math.round(v * 100) / 100;
+
 /* ---------------- nastavení ---------------- */
 const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true, map: 'park' };
 try {
@@ -434,6 +445,7 @@ const flashTex = starFlash('rgba(255,255,230,1)', 'rgba(255,200,90,.9)', 'rgba(2
 const plasmaFlashTex = starFlash('rgba(230,255,255,1)', 'rgba(80,255,200,.9)', 'rgba(20,180,255,.35)');
 const addMat = (map, color = 0xffffff) => new THREE.MeshBasicMaterial({ map, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
 const flashMat = addMat(flashTex), plasmaFlashMat = addMat(plasmaFlashTex);
+const flashSpriteMat = new THREE.SpriteMaterial({ map: flashTex, color: 0xffcc66, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 
 /* =====================================================================
    SVĚT — noční park pod mateřskou lodí
@@ -1357,14 +1369,22 @@ function buildJet() {
 }
 function triggerAirstrike() {
   if (AIR.state !== 'ready') return;
+  if (isClient()) { wsSend({ t: 'air' }); return; }
+  if (isHost()) bcast({ t: 'air', s: 'siren' });
   AIR.state = 'siren'; AIR.t = 10; AIR.sirenT = 0;
   showCenter('LETECKÝ ÚDER ZA 10 s', 'ukryj se pod střechou!', 3);
   addKillFeed('📡 Letecký úder vyžádán', false);
 }
 function updateAirstrike(dt) {
   if (!MAP || MAP.id !== 'base') { AIR.near = false; return; }
-  AIR.near = Math.hypot(P.pos.x - AIR.x, P.pos.z - AIR.z) < 2.4;
-  if (AIR.near && AIR.state === 'ready' && keys.KeyE) triggerAirstrike();
+  AIR.near = !P.dead && Math.hypot(P.pos.x - AIR.x, P.pos.z - AIR.z) < 2.4;
+  if (AIR.near && AIR.state === 'ready' && keys.KeyE) { keys.KeyE = false; triggerAirstrike(); }
+  if (isClient()) { // stav řídí hostitel – tady jen vizuál
+    if (AIR.lamp) AIR.lamp.color.setHex(AIR.state === 'ready' ? 0x30ff60 : (Math.sin(G.time * 12) > 0 ? 0xff2020 : 0x400000));
+    if (AIR.state === 'siren') { AIR.sirenT -= dt; if (AIR.sirenT <= 0) { AIR.sirenT = 1; SFX.siren(); } }
+    for (const j of AIR.jets) if (j.visible) { j.position.z -= j.userData.v * dt; if (j.position.z < -250) j.visible = false; }
+    return;
+  }
   if (AIR.lamp) AIR.lamp.color.setHex(AIR.state === 'ready' ? 0x30ff60 : (Math.sin(G.time * 12) > 0 ? 0xff2020 : 0x400000));
   if (AIR.state === 'siren') {
     AIR.t -= dt; AIR.sirenT -= dt;
@@ -1990,6 +2010,7 @@ const projMats = {
 };
 const rocketGeo = (() => { const c = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 10); c.rotateX(Math.PI / 2); return c; })();
 const grenadeGeo = new THREE.SphereGeometry(0.07, 10, 8);
+function colKey(c) { for (const k in COL) if (COL[k] === c) return k; return 'plasma'; }
 function spawnProjectile(o) {
   let mesh;
   if (o.kind === 'rocket') mesh = new THREE.Mesh(rocketGeo, VM.olive);
@@ -1997,11 +2018,14 @@ function spawnProjectile(o) {
   else { mesh = new THREE.Mesh(projGeo, projMats[o.kind] || projMats.bolt); mesh.scale.setScalar(o.size || 0.12); }
   mesh.position.copy(o.pos); scene.add(mesh);
   const p = { life: 6, grav: 0, splash: 0, splashR: 0, ...o, mesh, pos: mesh.position, vel: o.vel.clone(), prev: new V3(), color: o.color || COL.plasma, trailT: 0 };
+  if (p.by === undefined && p.owner === 'player') p.by = NET.id;
   projectiles.push(p);
+  if (isHost() && NET.inMatch && !o.vis) bcast({ t: 'pj', k: o.kind, o: o.owner === 'enemy' ? 'e' : 'p', p: [r2(o.pos.x), r2(o.pos.y), r2(o.pos.z)], v: [r2(o.vel.x), r2(o.vel.y), r2(o.vel.z)], s: o.size, g: o.grav || 0, f: o.fuse, c: colKey(p.color) });
   return p;
 }
 function removeProjectile(i) { scene.remove(projectiles[i].mesh); projectiles.splice(i, 1); }
 function updateProjectiles(dt) {
+  const TG = isClient() ? [] : netTargets();
   const pc = tmpC.set(P.pos.x, P.pos.y + P.eye * 0.6, P.pos.z);
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
@@ -2029,28 +2053,46 @@ function updateProjectiles(dt) {
         if (p.vel.length() > 2.5) SFX.clink();
       }
       p.mesh.rotation.x += dt * 10;
-      if (p.fuse <= 0) { explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire'); removeProjectile(i); continue; }
-    } else if (p.owner === 'enemy') {
+      if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by); removeProjectile(i); continue; }
+      continue;
+    }
+    if (p.vis) { // jen vizuální kopie u klienta – zásahy počítá hostitel
+      const near = p.owner === 'enemy' && segPointDist2(p.prev, p.pos, pc) < 0.5;
+      if (p.owner === 'enemy' && !near && segPointDist2(p.prev, p.pos, pc) < 9 && !p.whizzed) { p.whizzed = true; SFX.whiz(-Math.sin(relAngle(p.pos.x, p.pos.z)) * 0.8); }
+      if (near || pointInSolid(p.pos) || p.life <= 0) {
+        if (!p.splash) for (let k = 0; k < 6; k++) emit(glowSys, p.pos, tmpB.set(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).multiplyScalar(4), 0.3, 0.05, 0.25, p.color, { drag: 3 });
+        removeProjectile(i);
+      }
+      continue;
+    }
+    if (p.owner === 'enemy') {
       const rr = 0.5 + (p.size || 0.12);
-      if (G.state === 'playing' && segPointDist2(p.prev, p.pos, pc) < rr * rr) {
-        hit = true;
-        if (!p.splash) damagePlayer(p.dmg, p.from);
-      } else if (segPointDist2(p.prev, p.pos, pc) < 9 && !p.whizzed) { p.whizzed = true; SFX.whiz(-Math.sin(relAngle(p.pos.x, p.pos.z)) * 0.8); }
+      for (const tg of TG) {
+        const c = tmpD.set(tg.pos.x, tg.pos.y + tg.eye * 0.6, tg.pos.z);
+        if (segPointDist2(p.prev, p.pos, c) < rr * rr) { hit = true; if (!p.splash) applyDamage(tg.id, p.dmg, p.from, -1); break; }
+      }
+      if (!hit && segPointDist2(p.prev, p.pos, pc) < 9 && !p.whizzed && !P.dead) { p.whizzed = true; SFX.whiz(-Math.sin(relAngle(p.pos.x, p.pos.z)) * 0.8); }
     } else {
+      const mul = p.by === NET.id ? P.mods.dmg : 1;
       for (const e of enemies) {
         if (e.dead) continue;
         const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
         const rr = e.T.rad * e.T.scale + (p.kind === 'rocket' ? 0.15 : 0.1);
         if (segPointDist2(p.prev, p.pos, c) < rr * rr) {
           hit = true;
-          if (p.dmg) hurtEnemy(e, p.dmg * P.mods.dmg, false, p.pos.clone(), p.vel.clone().normalize(), { from: p.prev, explosive: p.kind === 'rocket' });
+          if (p.dmg) hurtEnemy(e, p.dmg * mul, false, p.pos.clone(), p.vel.clone().normalize(), { from: p.prev, explosive: p.kind === 'rocket', by: p.by });
           break;
         }
       }
+      if (!hit && isMP() && NET.gm !== 'coop') for (const tg of TG) {
+        if (tg.id === p.by) continue;
+        const c = tmpD.set(tg.pos.x, tg.pos.y + tg.eye * 0.55, tg.pos.z);
+        if (segPointDist2(p.prev, p.pos, c) < 0.55 * 0.55) { hit = true; if (p.dmg) applyDamage(tg.id, p.dmg * mul, p.prev.clone(), p.by, false, p.pos.clone()); break; }
+      }
     }
-    if (!hit && p.kind !== 'grenade' && pointInSolid(p.pos)) hit = true;
+    if (!hit && pointInSolid(p.pos)) hit = true;
     if (hit || p.life <= 0) {
-      if (p.splash) explodeAt(p.pos, p.splashR, p.splash, p.owner, p.kind === 'rocket' ? 'fire' : 'plasma', p.from);
+      if (p.splash) explodeAt(p.pos, p.splashR, p.splash, p.owner, p.kind === 'rocket' ? 'fire' : 'plasma', p.from, p.by);
       else {
         for (let k = 0; k < 8; k++) emit(glowSys, p.pos, tmpB.set(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).multiplyScalar(4), 0.35, 0.05, 0.3, p.color, { drag: 3 });
         emit(glowSys, p.pos, tmpB.set(0, 0, 0), 1.2, 0.2, 0.15, p.color);
@@ -2062,27 +2104,36 @@ function updateProjectiles(dt) {
 }
 
 /* ---------- exploze s poškozením ---------- */
-function explodeAt(pos, radius, dmg, owner, kind, from) {
+function explodeAt(pos, radius, dmg, owner, kind, from, by) {
   explosionFX(pos, radius, kind);
   const dist = pos.distanceTo(camera.position), rel = relAngle(pos.x, pos.z);
   if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), -Math.sin(rel) * 0.7);
   else SFX.plasmaImpact(clamp(1 - dist / 60, 0.1, 1), -Math.sin(rel) * 0.7);
   P.shake = Math.max(P.shake, clamp(1.6 - dist / (radius * 4), 0, 1.4));
+  if (isClient()) return;                       // poškození počítá hostitel
+  if (isHost()) bcast({ t: 'ex', p: [r2(pos.x), r2(pos.y), r2(pos.z)], r: radius, k: kind });
+  if (by === undefined && owner === 'player') by = NET.id;
   if (owner === 'player' || owner === 'strike') {
+    const mul = owner === 'player' && by === NET.id ? P.mods.dmg : 1;
     for (const e of enemies) {
       if (owner === 'strike' && inShelter(e.g.position)) continue;
       if (e.dead) continue;
       const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
       const d = c.distanceTo(pos);
-      if (d < radius + e.T.rad) hurtEnemy(e, dmg * P.mods.dmg * clamp(1 - d / (radius + e.T.rad), 0.25, 1), false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone() });
+      if (d < radius + e.T.rad) hurtEnemy(e, dmg * mul * clamp(1 - d / (radius + e.T.rad), 0.25, 1), false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone(), by: owner === 'player' ? by : undefined });
     }
   }
-  const pd = tmpB.set(P.pos.x, P.pos.y + 0.9, P.pos.z).distanceTo(pos);
-  if (pd < radius && !(owner === 'strike' && inShelter(tmpC.set(P.pos.x, P.pos.y + 1, P.pos.z)))) {
+  for (const tg of netTargets()) {
+    const pd = tmpB.set(tg.pos.x, tg.pos.y + 0.9, tg.pos.z).distanceTo(pos);
+    if (pd >= radius || (owner === 'strike' && inShelter(tmpC.set(tg.pos.x, tg.pos.y + 1, tg.pos.z)))) continue;
     const f = clamp(1 - pd / radius, 0.2, 1);
-    damagePlayer(dmg * f * (owner === 'player' ? 0.25 : owner === 'strike' ? 0.8 : 1), from || pos);
-    const push = tmpC.set(P.pos.x - pos.x, 0, P.pos.z - pos.z).normalize().multiplyScalar(8 * f);
-    P.vel.x += push.x; P.vel.z += push.z; P.vel.y += 3 * f;
+    const self = owner === 'player' && tg.id === by;
+    const k = owner === 'player' ? (self ? 0.25 : 1) : owner === 'strike' ? 0.8 : 1;
+    applyDamage(tg.id, dmg * f * k, from || pos, owner === 'player' ? by : -1);
+    if (tg.local) {
+      const push = tmpC.set(P.pos.x - pos.x, 0, P.pos.z - pos.z).normalize().multiplyScalar(8 * f);
+      P.vel.x += push.x; P.vel.z += push.z; P.vel.y += 3 * f;
+    }
   }
 }
 
@@ -2113,7 +2164,7 @@ function cycleWeapon(dir) {
 }
 function tryFire() {
   const w = W[P.wi], s = WS[P.wi];
-  if (P.switchT > 0 || P.reloadT > 0 || P.throwT > 0 || P.meleeT > 0 || G.time < s.next) return false;
+  if (P.dead || P.switchT > 0 || P.reloadT > 0 || P.throwT > 0 || P.meleeT > 0 || G.time < s.next) return false;
   if (s.ammo <= 0) { SFX.empty(); s.next = G.time + 0.3; if (s.res > 0) startReload(); return true; }
   s.ammo--; s.next = G.time + 60 / w.rpm;
   camera.updateMatrixWorld();
@@ -2129,10 +2180,13 @@ function tryFire() {
     const target = h ? h.point : origin.clone().addScaledVector(_f, 300);
     const start = w.id === 'rocket' ? origin.clone().addScaledVector(_u, -0.08).addScaledVector(_f, 0.6) : muzzleW;
     const d2 = target.clone().sub(start).normalize().lerp(dir, 0.5).normalize();
-    if (w.id === 'rocket') {
+    if (isClient()) wsSend({ t: 'pj', k: w.id === 'rocket' ? 'rocket' : 'plasma', w: w.id, m: r2(P.mods.dmg), p: [r2(start.x), r2(start.y), r2(start.z)], v: d2.multiplyScalar(w.speed).toArray().map(r2) });
+    else if (w.id === 'rocket') {
       spawnProjectile({ kind: 'rocket', owner: 'player', pos: start, vel: d2.multiplyScalar(w.speed), dmg: w.dmg, splash: w.splash, splashR: w.splashR, life: 5 });
+    }
+    if (w.id === 'rocket') {
       for (let k = 0; k < 10; k++) emit(smokeSys, origin.clone().addScaledVector(_f, -0.6).addScaledVector(_r, 0.15), tmpB.copy(_f).multiplyScalar(-rand(3, 8)).add(tmpC.set(rand(-1, 1), rand(0, 1), rand(-1, 1))), 0.5, 2.5, 1.5, COL.smokeLight, { a: 0.6, fade: 1, drag: 2 });
-    } else {
+    } else if (!isClient()) {
       spawnProjectile({ kind: 'plasma', owner: 'player', pos: start, vel: d2.multiplyScalar(w.speed), dmg: w.dmg, splash: w.splash, splashR: w.splashR, size: 0.07, color: COL.plasma, life: 3 });
     }
   }
@@ -2147,30 +2201,50 @@ function tryFire() {
   alertNoise();
   return true;
 }
+function hitPlayer(pid, dmg, head, point, origin) {
+  const pl = NET.players.get(pid);
+  if (!pl || pl.dead) return false;
+  if (NET.gm === 'coop' || (NET.gm === 'tdm' && pl.team === teamOf(NET.id))) return false;
+  burst(point, null, new THREE.Color(0x8a0a0a), head ? 12 : 6, 3, 0.05, 9.8, 0.5);
+  damageNumber(point, dmg, head);
+  if (isHost()) applyDamage(pid, dmg, origin, NET.id, head, point);
+  else wsSend({ t: 'hit', k: 'p', i: pid, d: r2(dmg), h: head ? 1 : 0, p: [r2(point.x), r2(point.y), r2(point.z)] });
+  SFX.hit(head);
+  return true;
+}
 function fireHitscan(w, origin, muzzleW) {
   const spread = currentSpread();
-  let hitAny = false, killed = false, head = false;
+  let hitAny = false, killed = false, head = false, firstEnd = null;
   for (let i = 0; i < w.pellets; i++) {
     const r = spread * Math.sqrt(R()), th = R() * Math.PI * 2;
     const dir = _f.clone().addScaledVector(_r, Math.cos(th) * r).addScaledVector(_u, Math.sin(th) * r).normalize();
     ray.set(origin, dir); ray.far = w.range;
     const hits = ray.intersectObjects(shootables, false);
     const showTracer = i === 0 || R() < 0.3;
-    if (hits.length) {
-      const h = hits[0], e = h.object.userData.enemy;
+    let h = null;
+    for (const c of hits) { const pid = c.object.userData.player; if (pid !== undefined) { const pl = NET.players.get(pid); if (!pl || pl.dead || !c.object.parent || !pl.model || !pl.model.g.visible) continue; } h = c; break; }
+    if (h) {
+      const e = h.object.userData.enemy, pid = h.object.userData.player;
+      const isHead = !!h.object.userData.head;
+      const [n, f, mn] = w.falloff;
+      const fall = h.distance <= n ? 1 : h.distance >= f ? mn : 1 - (1 - mn) * (h.distance - n) / (f - n);
+      const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : 1) * P.mods.dmg;
       if (e) {
         if (!e.dead) {
-          const isHead = !!h.object.userData.head;
-          const [n, f, mn] = w.falloff;
-          const fall = h.distance <= n ? 1 : h.distance >= f ? mn : 1 - (1 - mn) * (h.distance - n) / (f - n);
-          const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : 1) * P.mods.dmg;
           hitAny = true; if (isHead) head = true;
-          if (hurtEnemy(e, dmg, isHead, h.point, dir, { from: origin, shotgun: w.id === 'shotgun' && h.distance < 6 })) killed = true;
+          if (hurtEnemy(e, dmg, isHead, h.point, dir, { from: origin, shotgun: w.id === 'shotgun' && h.distance < 6, by: NET.id })) killed = true;
         }
-      } else impact(h);
+      } else if (pid !== undefined) { if (hitPlayer(pid, dmg, isHead, h.point, origin)) { hitAny = true; if (isHead) head = true; } }
+      else impact(h);
       if (showTracer) tracer(muzzleW, h.point);
-    } else if (showTracer) tracer(muzzleW, origin.clone().addScaledVector(dir, w.range));
+      if (i === 0) firstEnd = h.point.clone();
+    } else {
+      const end = origin.clone().addScaledVector(dir, w.range);
+      if (showTracer) tracer(muzzleW, end);
+      if (i === 0) firstEnd = end;
+    }
   }
+  if (firstEnd) netShot(muzzleW, firstEnd);
   if (hitAny) hitMarker(killed, head);
 }
 function impact(h) {
@@ -2184,17 +2258,23 @@ function impact(h) {
 
 /* ---------- granát ---------- */
 function throwGrenade() {
+  if (P.dead) return;
   if (P.grenades <= 0 || P.throwT > 0 || P.meleeT > 0) return;
   P.grenades--; P.throwT = 0.6; P.reloadT = 0;
   camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(_r, _u, _f); _f.negate();
   const pos = camera.getWorldPosition(new V3()).addScaledVector(_f, 0.5).addScaledVector(_r, 0.15);
   const vel = _f.clone().multiplyScalar(19).add(tmpA.set(0, 4, 0)).add(tmpB.set(P.vel.x, 0, P.vel.z));
-  setTimeout(() => { if (G.state === 'playing' || G.state === 'paused') spawnProjectile({ kind: 'grenade', owner: 'player', pos, vel, grav: 18, fuse: 2.0, splash: 230, splashR: 7.5, life: 10 }); }, 120);
+  setTimeout(() => {
+    if (G.state !== 'playing' && G.state !== 'paused') return;
+    if (isClient()) wsSend({ t: 'pj', k: 'grenade', m: r2(P.mods.dmg), p: pos.toArray().map(r2), v: vel.toArray().map(r2) });
+    else spawnProjectile({ kind: 'grenade', owner: 'player', pos, vel, grav: 18, fuse: 2.0, splash: 230, splashR: 7.5, life: 10 });
+  }, 120);
   SFX.throwG();
 }
 
 /* ---------- útok na blízko ---------- */
 function melee() {
+  if (P.dead) return;
   if (P.meleeT > 0 || P.throwT > 0) return;
   P.meleeT = 0.55; P.reloadT = 0; SFX.melee();
   setTimeout(() => {
@@ -2209,8 +2289,14 @@ function melee() {
         hurtEnemy(e, 75 * P.mods.dmg, false, c.clone(), _f.clone(), { from: camera.position.clone(), melee: true });
         e.knock.copy(_f).multiplyScalar(7); e.knock.y = 0;
         hitMarker(e.dead, false);
-        break;
+        return;
       }
+    }
+    if (isMP()) for (const pl of NET.players.values()) {
+      if (pl.id === NET.id || pl.dead || !pl.model) continue;
+      const c = tmpA.copy(pl.model.g.position); c.y += 1;
+      const d = tmpB.copy(c).sub(camera.position); const dist = d.length();
+      if (dist < 2.8 && d.normalize().dot(_f) > 0.4) { if (hitPlayer(pl.id, 75 * P.mods.dmg, false, c.clone(), camera.position.clone())) { SFX.meleeHit(); hitMarker(false, false); } return; }
     }
   }, 110);
 }
@@ -2230,6 +2316,7 @@ let shootables = staticShootables.slice();
 function rebuildShootables() {
   shootables = staticShootables.slice();
   for (const e of enemies) if (!e.dead && e.spawnT <= 0) shootables.push(...e.meshes);
+  if (typeof NET !== 'undefined' && isMP()) shootables.push(...remoteMeshes());
 }
 
 /* ---------- modely ---------- */
@@ -2381,7 +2468,8 @@ function createEnemy(type, x, z) {
   else if (type === 'drone') modelDrone(e);
   else modelBrute(e, type === 'boss');
   const hpScale = 1 + (G.wave - 1) * 0.06;
-  e.hp = e.maxHp = T.hp * hpScale * D().hp * (type === 'boss' ? 1 + Math.floor(G.wave / 5 - 1) * 0.35 : 1);
+  e.eid = NET.eidN++;
+  e.hp = e.maxHp = T.hp * hpScale * D().hp * (isHost() ? 1 + 0.3 * (NET.players.size - 1) : 1) * (type === 'boss' ? 1 + Math.floor(G.wave / 5 - 1) * 0.35 : 1);
   g.scale.setScalar(0.01);
   g.position.set(x, H(x, z) + (T.fly ? e.flyH : 0), z);
   g.rotation.y = Math.atan2(P.pos.x - x, P.pos.z - z);
@@ -2399,13 +2487,14 @@ for (let i = 0; i < 3; i++) {
 }
 const spawnQueue = [];
 function findSpawnSpot() {
+  const tgs = netTargets(), base = tgs.length ? pick(tgs).pos : P.pos;
   const small = BOUND < 120;
   for (let k = 0; k < 120; k++) {
     const a = rand(0, Math.PI * 2), d = small ? rand(25, 90) : rand(40, 110);
-    const x = P.pos.x + Math.cos(a) * d, z = P.pos.z + Math.sin(a) * d;
-    if (spotFree(x, z, 1.6)) return [x, z];
+    const x = base.x + Math.cos(a) * d, z = base.z + Math.sin(a) * d;
+    if (spotFree(x, z, 1.6) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
   }
-  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && Math.hypot(x - P.pos.x, z - P.pos.z) > 15) return [x, z]; }
+  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
   return [0, 0];
 }
 function requestSpawn(type) {
@@ -2415,6 +2504,7 @@ function requestSpawn(type) {
   else spawnQueue.push({ x, z, type, t: type === 'boss' ? 2.5 : 1.8, beamed: false });
 }
 function doBeamSpawn(x, z, type, dur) {
+  if (isHost()) bcast({ t: 'bm', x: r2(x), z: r2(z), k: type });
   beamAt(x, z, dur, type === 'boss' ? 0xc070ff : 0x2aff9a);
   const d = Math.hypot(x - P.pos.x, z - P.pos.z);
   SFX.beam(clamp(1.3 - d / 100, 0.15, 1.3), -Math.sin(relAngle(x, z)) * 0.7);
@@ -2450,29 +2540,31 @@ function updateSpawns(dt) {
 
 /* ---------- útoky ---------- */
 function enemyBolt(e, from, spec, spreadMul = 1, aimAt) {
-  const target = aimAt ? aimAt.clone() : tmpA.set(P.pos.x, P.pos.y + P.eye * 0.75, P.pos.z).clone();
+  const tg = e.tg || { pos: P.pos, vel: P.vel, eye: P.eye, crouch: P.crouch };
+  const target = aimAt ? aimAt.clone() : new V3(tg.pos.x, tg.pos.y + tg.eye * 0.75, tg.pos.z);
   const spd = spec.speed * D().proj;
   const dist = from.distanceTo(target), t = dist / spd;
-  target.x += P.vel.x * t * 0.6; target.z += P.vel.z * t * 0.6;
-  const inacc = D().inacc * (1 - e.T.acc) * (0.5 + dist / 40) * spreadMul * (P.crouch ? 1.2 : 1) * (Math.hypot(P.vel.x, P.vel.z) > 6 ? 1.3 : 1);
+  target.x += tg.vel.x * t * 0.6; target.z += tg.vel.z * t * 0.6;
+  const inacc = D().inacc * (1 - e.T.acc) * (0.5 + dist / 40) * spreadMul * (tg.crouch ? 1.2 : 1) * (Math.hypot(tg.vel.x, tg.vel.z) > 6 ? 1.3 : 1);
   target.add(tmpB.set(rand(-1, 1), rand(-0.6, 0.8), rand(-1, 1)).multiplyScalar(inacc * 1.6));
   const vel = target.sub(from).normalize().multiplyScalar(spd);
   const color = spec.kind === 'heavy' ? COL.fire : spec.kind === 'boss' ? COL.purple : COL.beam;
-  spawnProjectile({ kind: spec.kind, owner: 'enemy', pos: from.clone(), vel, dmg: spec.dmg, splash: spec.splash || 0, splashR: spec.splashR || 0, size: spec.size, color, from: e.g.position.clone(), life: 5 });
+  spawnProjectile({ kind: spec.kind, owner: 'enemy', pos: from.clone(), vel: vel.clone(), dmg: spec.dmg, splash: spec.splash || 0, splashR: spec.splashR || 0, size: spec.size, color, from: e.g.position.clone(), life: 5 });
   emit(glowSys, from, tmpB.set(0, 0, 0), spec.size * 8, 0.1, 0.12, color);
   const d = from.distanceTo(camera.position);
   SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, -Math.sin(relAngle(from.x, from.z)) * 0.8, spec.kind !== 'bolt');
 }
 function enemyMeleeHit(e, dmg) {
-  damagePlayer(dmg, e.g.position);
-  P.vel.add(tmpA.set(P.pos.x - e.g.position.x, 0, P.pos.z - e.g.position.z).normalize().multiplyScalar(6)); P.vel.y += 2;
+  const tg = e.tg; if (!tg) return;
+  applyDamage(tg.id, dmg, e.g.position.clone(), -1);
+  if (tg.local) { P.vel.add(tmpA.set(P.pos.x - e.g.position.x, 0, P.pos.z - e.g.position.z).normalize().multiplyScalar(6)); P.vel.y += 2; }
 }
 function bossAttack(e, dist) {
   e.bossT -= 1;
   const phase = e.bossPhase++ % 4;
   const from = e.muzzles[phase % 2].getWorldPosition(new V3());
   if (phase === 0 || phase === 2) { // vějíř
-    const base = tmpC.set(P.pos.x, P.pos.y + 1, P.pos.z);
+    const tp = (e.tg || { pos: P.pos }).pos, base = tmpC.set(tp.x, tp.y + 1, tp.z);
     for (let i = -4; i <= 4; i++) {
       const dir = base.clone().sub(from); const ang = i * 0.09;
       const c = Math.cos(ang), s = Math.sin(ang); const x = dir.x * c - dir.z * s; dir.z = dir.x * s + dir.z * c; dir.x = x;
@@ -2517,32 +2609,36 @@ function buildNav() {
     const x = (i + 0.5) * cell - NAV.half, z = (j + 0.5) * cell - NAV.half;
     if (Math.abs(x) > BOUND - 0.5 || Math.abs(z) > BOUND - 0.5) NAV.blocked[i * n + j] = 1;
   }
-  NAV.pcell = -1; NAV.t = 0;
+  NAV.pcell = -1; NAV.pkey = ''; NAV.t = 0;
 }
 const navCell = (x, z) => { const i = Math.floor((x + NAV.half) / NAV.cell), j = Math.floor((z + NAV.half) / NAV.cell); return i < 0 || j < 0 || i >= NAV.n || j >= NAV.n ? -1 : i * NAV.n + j; };
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-function updateFlow() {
-  const n = NAV.n, B = NAV.blocked, D = NAV.dist, Q = NAV.queue;
-  let start = navCell(P.pos.x, P.pos.z);
-  if (start < 0) return;
-  if (B[start]) { // hráč na bedně apod. → nejbližší volná buňka
-    const si = Math.floor(start / n), sj = start % n; let best = -1;
-    for (let rr = 1; rr < 6 && best < 0; rr++) for (let di = -rr; di <= rr && best < 0; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) { best = i * n + j; break; } }
-    if (best < 0) return; start = best;
-  }
-  if (start === NAV.pcell) return;
-  NAV.pcell = start;
-  D.fill(-1); D[start] = 0;
-  let qh = 0, qt = 0; Q[qt++] = start;
+function freeCellNear(c) {
+  const n = NAV.n, B = NAV.blocked;
+  if (c < 0) return -1; if (!B[c]) return c;
+  const si = Math.floor(c / n), sj = c % n;
+  for (let rr = 1; rr < 6; rr++) for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) return i * n + j; }
+  return -1;
+}
+function updateFlow() { // BFS ze všech živých hráčů zároveň → každý ufoun jde k nejbližšímu
+  const n = NAV.n, B = NAV.blocked, Dd = NAV.dist, Q = NAV.queue;
+  const starts = [...new Set(netTargets().map((t) => freeCellNear(navCell(t.pos.x, t.pos.z))).filter((c) => c >= 0))];
+  if (!starts.length) return;
+  const key = starts.join(',');
+  if (key === NAV.pkey) return;
+  NAV.pkey = key;
+  Dd.fill(-1);
+  let qh = 0, qt = 0;
+  for (const c of starts) { Dd[c] = 0; Q[qt++] = c; }
   while (qh < qt) {
-    const c = Q[qh++], ci = (c / n) | 0, cj = c - ci * n, nd = D[c] + 1;
+    const c = Q[qh++], ci = (c / n) | 0, cj = c - ci * n, nd = Dd[c] + 1;
     for (let k = 0; k < 8; k++) {
       const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
       if (i < 0 || j < 0 || i >= n || j >= n) continue;
       const id = i * n + j;
-      if (B[id] || D[id] >= 0) continue;
-      if (k >= 4 && (B[ci * n + j] || B[i * n + cj])) continue; // žádné řezání rohů
-      D[id] = nd; Q[qt++] = id;
+      if (B[id] || Dd[id] >= 0) continue;
+      if (k >= 4 && (B[ci * n + j] || B[i * n + cj])) continue;
+      Dd[id] = nd; Q[qt++] = id;
     }
   }
 }
@@ -2565,7 +2661,7 @@ const _flow = new V3();
 
 /* ---------- AI ---------- */
 function updateEnemies(dt) {
-  const pe = playerEye(new V3()), pd = new V3();
+  const pe = new V3(), pd = new V3(), TG = netTargets();
   let bossAlive = null;
   if (navDirty) buildNav();
   NAV.t -= dt; if (NAV.t <= 0) { NAV.t = 0.35; updateFlow(); }
@@ -2581,7 +2677,14 @@ function updateEnemies(dt) {
       if (e.spawnT <= 0) { e.g.scale.setScalar(T.scale); rebuildShootables(); SFX.screech(0.5, -Math.sin(relAngle(gp.x, gp.z)) * 0.7, e.type === 'brute' || e.type === 'boss' ? 0.5 : 1); }
       continue;
     }
-    pd.set(P.pos.x - gp.x, 0, P.pos.z - gp.z);
+    // cíl = nejbližší živý hráč
+    let tg = null, bd = 1e9;
+    for (const t of TG) { const d = (t.pos.x - gp.x) ** 2 + (t.pos.z - gp.z) ** 2; if (d < bd) { bd = d; tg = t; } }
+    if (!tg) { e.hasLos = false; e.burstLeft = 0; animateWalk(e, 0, dt); continue; }
+    if (e.tg && e.tg.id !== tg.id) e.losT = 0;
+    e.tg = tg;
+    pe.set(tg.pos.x, tg.pos.y + tg.eye, tg.pos.z);
+    pd.set(tg.pos.x - gp.x, 0, tg.pos.z - gp.z);
     const dist = pd.length() || 1e-3; pd.divideScalar(dist);
     e.losT -= dt;
     if (e.losT <= 0) {
@@ -2606,7 +2709,7 @@ function updateEnemies(dt) {
       mx = bx - bz * zig; mz = bz + bx * zig;
       if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, -Math.sin(relAngle(gp.x, gp.z)) * 0.7, 1.3); }
       if (e.air) spd = e.leapV;
-      if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(P.pos.y - gp.y) < 1.8) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
+      if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(tg.pos.y - gp.y) < 1.8) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
       if (dist < 1.2) spd = 0;
     } else {
       if (!e.hasLos || dist > e.prefer) {
@@ -2646,7 +2749,7 @@ function updateEnemies(dt) {
       if (e.burstLeft <= 0 && G.time >= e.nextShot) e.burstLeft = T.burst;
       if (e.burstLeft > 0 && G.time >= e.nextShot) {
         enemyBolt(e, e.muzzle.getWorldPosition(new V3()), T.bolt);
-        if (G.state !== 'playing') return;
+        if (G.state === 'dead' && !isMP()) return;
         e.burstLeft--;
         e.nextShot = G.time + (e.burstLeft > 0 ? T.gap : rand(T.pause[0], T.pause[1]) * D().pause);
       }
@@ -2659,8 +2762,9 @@ function updateEnemies(dt) {
 function updateDrone(e, dt, dist, pd) {
   const gp = e.g.position;
   e.orbit += dt * 0.5;
-  const tx = P.pos.x + Math.cos(e.orbit) * e.orbitR, tz = P.pos.z + Math.sin(e.orbit) * e.orbitR;
-  const ty = Math.max(H(tx, tz), P.pos.y) + e.flyH + Math.sin(G.time * 2 + e.phase) * 0.6;
+  const tp = e.tg.pos;
+  const tx = tp.x + Math.cos(e.orbit) * e.orbitR, tz = tp.z + Math.sin(e.orbit) * e.orbitR;
+  const ty = Math.max(H(tx, tz), tp.y) + e.flyH + Math.sin(G.time * 2 + e.phase) * 0.6;
   tmpA.set(tx - gp.x, ty - gp.y, tz - gp.z);
   const d = tmpA.length();
   if (d > 0.1) gp.addScaledVector(tmpA.normalize(), Math.min(d, e.T.speed * dt * (e.flinchT > 0 ? 0.3 : 1)));
@@ -2697,7 +2801,16 @@ function animateWalk(e, sp, dt) {
 /* ---------- zásah a smrt ---------- */
 function hurtEnemy(e, dmg, head, point, dir, o = {}) {
   if (e.dead) return false;
+  if (isClient()) { // klient jen hlásí zásah hostiteli
+    e.mats.forEach((m) => { if (m.emissive) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.6; } }); e.hitT = 0.07;
+    burst(point, dir.clone().negate(), COL.blood, head ? 16 : 8, 3.5, 0.05, 9.8, 0.6);
+    damageNumber(point, dmg, head);
+    wsSend({ t: 'hit', k: 'e', i: e.eid, d: r2(dmg), h: head ? 1 : 0, p: [r2(point.x), r2(point.y), r2(point.z)] });
+    SFX.hit(head);
+    return false;
+  }
   e.hp -= dmg;
+  if (isHost()) bcast({ t: 'eh', i: e.eid, p: [r2(point.x), r2(point.y), r2(point.z)], h: head ? 1 : 0 }, o.by);
   e.mats.forEach((m) => { if (m.emissive) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.6; } }); e.hitT = 0.07;
   e.flinchT = Math.max(e.flinchT, e.type === 'boss' ? 0.05 : 0.15);
   if (e.seenT <= 0) e.seenT = G.time - 0.3;
@@ -2708,26 +2821,30 @@ function hurtEnemy(e, dmg, head, point, dir, o = {}) {
   if (e.type !== 'boss' && e.type !== 'brute') e.knock.addScaledVector(tmpA.set(dir.x, 0, dir.z).normalize(), o.explosive ? 10 : 1.2);
   if (e.hp <= 0) {
     const gib = o.explosive || (o.shotgun && R() < 0.6) || e.hp < -e.maxHp * 0.6 || e.type === 'drone';
-    killEnemy(e, head, gib, o.from || point);
+    killEnemy(e, head, gib, o.from || point, o.by);
     return true;
   }
   if (!o.explosive && !head) SFX.hit(false); else if (head) SFX.hit(true);
   return false;
 }
-function killEnemy(e, head, gib, from) {
+function killEnemy(e, head, gib, from, by) {
+  if (isHost()) bcast({ t: 'ek', i: e.eid, h: head ? 1 : 0, g: gib ? 1 : 0, f: [r2(from.x), r2(from.y), r2(from.z)] });
+  enemyDeathFX(e, head, gib, from, by === undefined || by === NET.id);
+  onKill(e, head, gib, by);
+}
+function enemyDeathFX(e, head, gib, from, mine = false) {
   e.dead = true; e.deadT = 0;
   e.mats.forEach((m) => { m.emissiveIntensity = 0; });
   rebuildShootables();
   const rel = relAngle(e.g.position.x, e.g.position.z), d = e.g.position.distanceTo(P.pos);
   SFX.alienDie(clamp(1.2 - d / 90, 0.15, 1), -Math.sin(rel) * 0.7, e.type === 'brute' || e.type === 'boss' ? 0.45 : e.type === 'hunter' ? 1.4 : 1);
-  SFX.kill(head);
-  onKill(e, head, gib);
+  if (mine) SFX.kill(head);
   if (e.type === 'boss') { bossDeath(e); return; }
   if (e.type === 'drone') { e.droneFall = true; e.vy = 0; return; }
   if (gib) { e.gibbed = true; gibEnemy(e, from, 9); e.remove = true; scene.remove(e.g); }
 }
 function bossDeath(e) {
-  G.slowmo = 2.2;
+  if (!isMP()) G.slowmo = 2.2;
   const c = e.g.position.clone();
   for (let i = 0; i < 6; i++) setTimeout(() => explosionFX(c.clone().add(tmpA.set(rand(-2, 2), rand(1, 5), rand(-2, 2))), 4, i % 2 ? 'fire' : 'plasma'), i * 180);
   setTimeout(() => { if (!e.remove) { gibEnemy(e, c, 14); e.remove = true; scene.remove(e.g); SFX.explosion(1.3); } }, 1100);
@@ -2739,8 +2856,8 @@ function updateDeath(e, dt) {
     e.vy -= 15 * dt; gp.y += e.vy * dt; e.g.rotation.x += dt * 4; e.g.rotation.z += dt * 7;
     if (R() < 0.5) emit(smokeSys, gp, tmpB.set(0, 1, 0), 0.4, 1.5, 1.2, COL.smoke, { a: 0.7, fade: 1 });
     if (gp.y <= H(gp.x, gp.z) + 0.3) {
-      e.droneFall = false; explosionFX(gp, 2.5, 'fire'); SFX.explosion(clamp(1 - gp.distanceTo(P.pos) / 80, 0.1, 0.8));
-      if (gp.distanceTo(P.pos) < 3) damagePlayer(15, gp.clone());
+      e.droneFall = false;
+      if (!e.remote) explodeAt(gp.clone(), 3, 15, 'enemy', 'fire');
       gibEnemy(e, gp.clone().add(tmpA.set(0, -1, 0)), 6); e.remove = true; scene.remove(e.g);
     }
     return;
@@ -2769,25 +2886,29 @@ function playerEye(out = new V3()) { return out.set(P.pos.x, P.pos.y + P.eye, P.
 function relAngle(x, z) { return Math.atan2(-(x - P.pos.x), -(z - P.pos.z)) - P.yaw; }
 
 /* ---------- poškození hráče ---------- */
-function damagePlayer(amount, from) {
-  if (G.state !== 'playing') return;
-  let a = amount * D().dmg;
+function damagePlayer(amount, from, by = -1, head = false) {
+  if (isClient()) { if (!P.dead && by === -1 && !from) wsSend({ t: 'fall', a: r2(amount) }); return; }
+  if (G.state !== 'playing' && !(isMP() && NET.inMatch)) return;
+  if (P.dead) return;
+  let a = amount * (by === -1 ? D().dmg : 1);
   if (P.armor > 0) { const ab = Math.min(P.armor, a * 0.6); P.armor -= ab; a -= ab; }
   P.hp -= a; P.lastHurt = G.time; P.shake = Math.max(P.shake, 0.4);
   dmgFlashT = 0.12; SFX.hurt();
-  if (from) {
-    const el = document.createElement('div'); el.className = 'dmgInd';
-    el.style.transform = `rotate(${-relAngle(from.x, from.z)}rad)`;
-    $('dmgRing').appendChild(el);
-    setTimeout(() => (el.style.opacity = '0'), 350); setTimeout(() => el.remove(), 1400);
-  }
-  if (P.hp <= 0) { P.hp = 0; gameOver(); }
+  if (from) damageIndicator(from.x, from.z);
+  if (P.hp <= 0) { P.hp = 0; if (isMP()) playerKilled(NET.id, by, head); else gameOver(); }
 }
 function hitMarker(killed, head) { const hm = $('hitmarker'); hm.classList.toggle('kill', killed); hm.classList.toggle('head', head && !killed); hitT = killed ? 0.3 : 0.15; }
 
 /* ---------- zabití, série ---------- */
 const STREAKS = ['', '', 'DVOJITÉ ZABITÍ', 'TROJITÉ ZABITÍ', 'ČTYŘNÁSOBNÉ', 'MASAKR!', 'NEZASTAVITELNÝ!', 'BŮH VÁLKY!'];
-function onKill(e, head, gib) {
+function onKill(e, head, gib, by) {
+  if (isHost() && by !== undefined && by !== NET.id) { // zabil to vzdálený hráč
+    const pl = NET.players.get(by);
+    const pts = Math.round((e.T.score + (head ? 50 : 0) + (gib ? 25 : 0)) * D().score);
+    if (pl) { pl.kills++; pl.score += pts; if (pl.vamp) pl.hp = Math.min(pl.maxHp, pl.hp + pl.vamp); toClient(by, { t: 'kp', pts, n: e.T.name, h: head ? 1 : 0, g: gib ? 1 : 0 }); }
+    dropLoot(e); return;
+  }
+  const me = NET.players.get(NET.id);
   G.kills++;
   G.streak = G.time - G.streakT < 3 ? G.streak + 1 : 1; G.streakT = G.time;
   const mult = 1 + Math.min(G.streak - 1, 10) * 0.1;
@@ -2800,6 +2921,10 @@ function onKill(e, head, gib) {
     streakT = 1.6; SFX.streak(); G.score += 50 * G.streak;
   }
   if (P.vamp) P.hp = Math.min(P.maxHp, P.hp + P.vamp);
+  if (me) { me.kills++; me.score += pts; }
+  dropLoot(e);
+}
+function dropLoot(e) {
   const x = e.g.position.x, z = e.g.position.z;
   if (e.type === 'boss') { spawnPickup('health', x + 1.5, z); spawnPickup('armor', x - 1.5, z); spawnPickup('ammo', x, z + 1.5); spawnPickup('grenade', x, z - 1.5); }
   else {
@@ -2822,12 +2947,20 @@ const pickupDefs = {
   armor: { geo: new THREE.BoxGeometry(0.5, 0.5, 0.15), mat: new THREE.MeshStandardMaterial({ map: armorTex, roughness: 0.4, metalness: 0.3, emissive: 0x001133 }), col: 0x60a0ff },
   grenade: { geo: new THREE.BoxGeometry(0.4, 0.4, 0.4), mat: new THREE.MeshStandardMaterial({ map: grenTex, roughness: 0.6, emissive: 0x111100 }), col: 0xffa040 },
 };
-function spawnPickup(type, x, z) {
+function spawnPickup(type, x, z, pid) {
   const d = pickupDefs[type], m = new THREE.Mesh(d.geo, d.mat);
   m.castShadow = true; m.position.set(x, H(x, z) + 0.5, z); scene.add(m);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: d.col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 }));
   glow.scale.setScalar(1.6); m.add(glow);
-  pickups.push({ type, mesh: m, x, z, t: rand(0, 6), life: 35 });
+  const p = { type, mesh: m, x, z, t: rand(0, 6), life: isMP() && NET.gm !== 'coop' ? 60 : 35, pid: pid ?? NET.pidN++ };
+  pickups.push(p);
+  if (isHost()) bcast({ t: 'pu', i: p.pid, k: type, x: r2(x), z: r2(z) });
+}
+function gotPickup(k) {
+  if (k === 'ammo') { W.forEach((w, i) => { if (w.unlocked && WS[i].res < maxResOf(w)) WS[i].res = Math.min(maxResOf(w), WS[i].res + Math.max(2, Math.ceil(magOf(w) * 1.5))); }); pickupMsg('+ MUNICE'); }
+  else if (k === 'grenade') { P.grenades = Math.min(P.maxGrenades, P.grenades + 1); pickupMsg('+1 GRANÁT'); }
+  else if (k === 'health') pickupMsg('+35 ZDRAVÍ'); else if (k === 'armor') pickupMsg('+50 VESTA');
+  SFX.pickup();
 }
 function pickupMsg(t) { $('pickupMsg').textContent = t; $('pickupMsg').style.opacity = 1; pickupT = 1.5; }
 function updatePickups(dt) {
@@ -2838,7 +2971,16 @@ function updatePickups(dt) {
     p.mesh.position.y = H(p.x, p.z) + 0.6 + Math.sin(p.t * 3) * 0.1;
     p.mesh.visible = p.life > 5 || Math.sin(p.t * 20) > 0;
     let take = false;
-    if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 1.5 && Math.abs(P.pos.y - H(p.x, p.z)) < 2.2) {
+    if (isClient()) continue;
+    if (isMP()) { // vzdálení hráči
+      for (const pl of NET.players.values()) {
+        if (pl.id === NET.id || pl.dead || Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z) > 1.5 || Math.abs(pl.pos.y - H(p.x, p.z)) > 2.2) continue;
+        if (p.type === 'health') { if (pl.hp >= pl.maxHp) continue; pl.hp = Math.min(pl.maxHp, pl.hp + 35); }
+        else if (p.type === 'armor') { if (pl.armor >= 100) continue; pl.armor = Math.min(100, pl.armor + 50); }
+        toClient(pl.id, { t: 'got', k: p.type }); take = true; break;
+      }
+    }
+    if (!take && !P.dead && Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 1.5 && Math.abs(P.pos.y - H(p.x, p.z)) < 2.2) {
       if (p.type === 'health' && P.hp < P.maxHp) { P.hp = Math.min(P.maxHp, P.hp + 35); pickupMsg('+35 ZDRAVÍ'); take = true; }
       else if (p.type === 'armor' && P.armor < 100) { P.armor = Math.min(100, P.armor + 50); pickupMsg('+50 VESTA'); take = true; }
       else if (p.type === 'grenade' && P.grenades < P.maxGrenades) { P.grenades++; pickupMsg('+1 GRANÁT'); take = true; }
@@ -2847,8 +2989,8 @@ function updatePickups(dt) {
         if (take) pickupMsg('+ MUNICE');
       }
     }
-    if (take) SFX.pickup();
-    if (take || p.life <= 0) { scene.remove(p.mesh); p.mesh.children.forEach((c) => c.material && c.material.dispose()); pickups.splice(i, 1); }
+    if (take && !isMP()) SFX.pickup(); else if (take && pickupT === 1.5) SFX.pickup();
+    if (take || p.life <= 0) { if (isHost()) bcast({ t: 'pr', i: p.pid }); scene.remove(p.mesh); p.mesh.children.forEach((c) => c.material && c.material.dispose()); pickups.splice(i, 1); }
   }
 }
 
@@ -2860,7 +3002,8 @@ function showCenter(text, sub = '', dur = 2.5) {
   $('centerMsg').style.opacity = 1; centerT = dur;
 }
 function buildWave(n) {
-  const list = [], count = Math.max(3, Math.round((5 + n * 2.2) * D().count));
+  const np = isMP() ? NET.players.size : 1;
+  const list = [], count = Math.max(3, Math.round((5 + n * 2.2) * D().count * (1 + 0.5 * (np - 1))));
   let brutes = 0;
   for (let i = 0; i < count; i++) {
     const r = R();
@@ -2878,11 +3021,23 @@ function startWave() {
   G.list = buildWave(G.wave);
   showCenter(`VLNA ${G.wave}`, G.wave % 5 === 0 ? 'VLÁDCE SE BLÍŽÍ' : `${G.list.length} ufounů`, 2.8);
   SFX.wave();
+  if (isHost()) {
+    bcast({ t: 'cs', a: `VLNA ${G.wave}`, b: G.wave % 5 === 0 ? 'VLÁDCE SE BLÍŽÍ' : `${G.list.length} ufounů`, w: 1, d: 2.8 });
+    for (const pl of NET.players.values()) if (pl.dead) spawnPlayer(pl, false);   // padlí se vrací
+  }
 }
 function aliveCount() { return enemies.filter((e) => !e.dead).length + spawnQueue.length + scouts.filter((s) => s.task && !s.task.spawned).length; }
 function updateWaves(dt) {
   if (G.interT > 0) { G.interT -= dt; if (G.interT <= 0) startWave(); return; }
-  if (G.clearT > 0) { G.clearT -= dt; if (G.clearT <= 0) openUpgrades(); return; }
+  if (G.clearT > 0) {
+    G.clearT -= dt;
+    if (G.clearT <= 0) {
+      if (isHost()) { NET.upPending = new Set(NET.players.keys()); NET.upT = 25; bcast({ t: 'upg' }); if (!P.dead || true) openUpgrades(); }
+      else openUpgrades();
+    }
+    return;
+  }
+  if (NET.upPending) return;
   G.spawnT -= dt;
   const alive = aliveCount();
   if (G.list.length && alive < Math.max(3, Math.round(Math.min(6 + G.wave, 16) * D().alive)) && G.spawnT <= 0) {
@@ -2893,6 +3048,7 @@ function updateWaves(dt) {
     const bonus = G.wave * 250; G.score += bonus;
     W.forEach((w, k) => { if (w.unlocked) WS[k].res = Math.min(maxResOf(w), WS[k].res + magOf(w)); });
     showCenter(`VLNA ${G.wave} ODRAŽENA`, `bonus +${bonus} · doplněna munice`, 2.5);
+    if (isHost()) bcast({ t: 'cs', a: `VLNA ${G.wave} ODRAŽENA`, b: 'vyber si vylepšení', d: 2.5 });
     G.clearT = 2.2;
   }
 }
@@ -2923,6 +3079,7 @@ function openUpgrades() {
     box.appendChild(c);
   });
   G.offer = offer;
+  if (isMP() && G.state !== 'playing' && G.state !== 'paused') return;
   G.state = 'upgrade'; clearInput();
   document.exitPointerLock();
   showOverlay('upgrade');
@@ -2933,7 +3090,9 @@ function chooseUpgrade(u) {
   if (u.weapon !== undefined) unlockWeapon(u.weapon); else u.apply();
   G.upgradesTaken++;
   addKillFeed(`⬆ ${u.name}`, false);
-  G.interT = 6;
+  if (isClient()) wsSend({ t: 'upd', u: u.id });
+  else if (isHost()) { if (NET.upPending) NET.upPending.delete(NET.id); }
+  else G.interT = 6;
   G.state = 'starting'; showOverlay(null);
   lockPointer();
 }
@@ -2978,6 +3137,7 @@ function clearInput() { for (const k in keys) keys[k] = false; mouse.left = mous
    UPDATE HRÁČE / ZBRANĚ / KAMERY
    ===================================================================== */
 function updatePlayer(dt) {
+  if (P.dead) { P.eye += (0.35 - P.eye) * damp(3, dt); P.vel.set(0, 0, 0); P.recoilP *= 0.9; P.shake *= 0.9; return; }
   let fx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), fz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
   if (TOUCH.on && (TOUCH.mx || TOUCH.mz)) { fx = TOUCH.mx; fz = TOUCH.mz; }
@@ -3006,7 +3166,7 @@ function updatePlayer(dt) {
     if (Math.floor(prev / Math.PI) !== Math.floor(P.bob / Math.PI)) SFX.step(P.sprinting ? 0.35 : P.crouch ? 0.08 : 0.2);
   }
   const cap = Math.min(P.maxHp, D().regen + P.regenBonus), rate = D().regenRate * P.regenMul;
-  if (G.time - P.lastHurt > 5 && P.hp < cap) P.hp = Math.min(cap, P.hp + rate * dt);
+  if (!isClient() && G.time - P.lastHurt > 5 && P.hp < cap) P.hp = Math.min(cap, P.hp + rate * dt);
   P.recoilP *= 1 - damp(7, dt); P.recoilY *= 1 - damp(7, dt); P.shake *= 1 - damp(8, dt);
   if (P.throwT > 0) P.throwT -= dt;
   if (P.meleeT > 0) P.meleeT -= dt;
@@ -3093,9 +3253,16 @@ function updateSlots() {
 function updateHUD() {
   const w = W[P.wi], s = WS[P.wi];
   setT('score', G.score); setT('kills', G.kills);
-  setT('waveTitle', G.wave ? `VLNA ${G.wave}` : 'PŘIPRAV SE');
-  const left = aliveCount() + G.list.length;
-  setT('enemyCount', G.interT > 0 ? `další vlna za ${Math.ceil(G.interT)} s` : `Ufounů: ${left}`);
+  if (isMP() && NET.gm !== 'coop') {
+    const tl = NET.timeLeft != null ? `${Math.floor(NET.timeLeft / 60)}:${String(NET.timeLeft % 60).padStart(2, '0')}` : '';
+    setT('waveTitle', NET.gm === 'tdm' ? `ČERVENÍ ${NET.teamScore[0]} : ${NET.teamScore[1]} MODŘÍ` : 'DEATHMATCH');
+    const me = NET.players.get(NET.id);
+    setT('enemyCount', `${me ? me.kills : 0} zabití · cíl ${NET.gm === 'tdm' ? NET.limit * 2 : NET.limit} · ${tl}`);
+  } else {
+    setT('waveTitle', G.wave ? `VLNA ${G.wave}` : 'PŘIPRAV SE');
+    const left = isClient() && NET.wv ? NET.wv[1] : aliveCount() + G.list.length;
+    setT('enemyCount', G.interT > 0 ? `další vlna za ${Math.ceil(G.interT)} s` : `Ufounů: ${left}` + (isMP() ? ` · hráčů ${[...NET.players.values()].filter((p) => !p.dead).length}/${NET.players.size}` : ''));
+  }
   const hp = Math.ceil(P.hp);
   setT('hpText', `${hp} / ${P.maxHp}`);
   $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%';
@@ -3114,9 +3281,10 @@ function updateHUD() {
   $('vignette').style.opacity = clamp((P.maxHp * 0.4 - P.hp) / (P.maxHp * 0.4), 0, 1) * (0.75 + 0.25 * Math.sin(G.time * 6));
   setT('usePrompt', AIR.near ? (AIR.state === 'ready' ? (TOUCH.on ? 'ťukni na ☢ – LETECKÝ ÚDER' : '[E] SPUSTIT LETECKÝ ÚDER') : AIR.state === 'cooldown' ? `letecký úder se dobíjí – ${Math.ceil(AIR.cd)} s` : 'LETECKÝ ÚDER PROBÍHÁ') : AIR.state === 'siren' ? `☢ LETECKÝ ÚDER ZA ${Math.ceil(AIR.t)} s – UKRYJ SE` : '');
   $('usePrompt').classList.toggle('alarm', AIR.state === 'siren');
-  const b = G.boss;
-  $('bossBar').classList.toggle('hidden', !b);
-  if (b) $('bossFill').style.width = Math.max(0, b.hp / b.maxHp * 100) + '%';
+  const bf = isClient() ? (NET.wv && NET.wv[4] >= 0 ? NET.wv[4] : null) : G.boss ? Math.max(0, G.boss.hp / G.boss.maxHp) : null;
+  $('bossBar').classList.toggle('hidden', bf === null);
+  if (bf !== null) $('bossFill').style.width = bf * 100 + '%';
+  $('deadMsg').classList.toggle('hidden', !P.dead);
 }
 const mm = $('minimap'), mctx = mm.getContext('2d');
 const MMC = { grey: '#7dff9a', hunter: '#ff4060', drone: '#40d0ff', brute: '#ffa040', boss: '#d070ff' };
@@ -3140,6 +3308,12 @@ function drawMinimap() {
     const d = Math.hypot(x, y); if (d > 92) { x *= 92 / d; y *= 92 / d; }
     mctx.fillStyle = MMC[e.type]; mctx.beginPath(); mctx.arc(x, y, e.type === 'boss' ? 6 : e.type === 'brute' ? 4.5 : 3.2, 0, 7); mctx.fill();
   }
+  if (isMP()) for (const pl of NET.players.values()) {
+    if (pl.id === NET.id || pl.dead || !pl.model) continue;
+    let x = (pl.model.g.position.x - P.pos.x) * S, y = (pl.model.g.position.z - P.pos.z) * S;
+    const d = Math.hypot(x, y); if (d > 92) { x *= 92 / d; y *= 92 / d; }
+    mctx.fillStyle = '#' + new THREE.Color(playerColor(pl)).getHexString(); mctx.beginPath(); mctx.moveTo(x, y - 5); mctx.lineTo(x + 4, y + 4); mctx.lineTo(x - 4, y + 4); mctx.closePath(); mctx.fill();
+  }
   for (const q of spawnQueue) { const x = (q.x - P.pos.x) * S, y = (q.z - P.pos.z) * S; mctx.strokeStyle = '#2aff9a'; mctx.beginPath(); mctx.arc(x, y, 6, 0, 7); mctx.stroke(); }
   mctx.restore();
   mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(100, 92); mctx.lineTo(106, 106); mctx.lineTo(100, 103); mctx.lineTo(94, 106); mctx.closePath(); mctx.fill();
@@ -3162,6 +3336,7 @@ function resetGame() {
   P.pos.set(MAP.spawn[0], H(MAP.spawn[0], MAP.spawn[1]), MAP.spawn[1]); P.vel.set(0, 0, 0);
   W[3].unlocked = false; W[4].unlocked = false;
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
+  P.dead = false; NET.upPending = null;
   Object.assign(G, { wave: 0, list: [], spawnT: 0, interT: 3, clearT: 0, score: 0, kills: 0, time: 0, streak: 0, streakT: -9, slowmo: 0, boss: null, upgradesTaken: 0 });
   rebuildShootables(); resetAirstrike();
   $('killfeed').innerHTML = '';
@@ -3178,7 +3353,7 @@ function lockPointer() {
 }
 function lockFailed() { if (G.state === 'starting') { G.state = 'paused'; showOverlay('pause'); } }
 document.addEventListener('pointerlockerror', lockFailed);
-function showOverlay(id) { ['menu', 'pause', 'gameover', 'upgrade'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
+function showOverlay(id) { $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (locked) { if (G.state === 'paused' || G.state === 'starting') { G.state = 'playing'; showOverlay(null); $('hud').classList.remove('hidden'); } }
@@ -3186,9 +3361,9 @@ document.addEventListener('pointerlockchange', () => {
 });
 $('btnStart').onclick = () => { SFX.init(); resetGame(); G.state = 'starting'; lockPointer(); };
 $('btnResume').onclick = () => { SFX.init(); G.state = 'starting'; lockPointer(); };
-$('btnRestart').onclick = () => { SFX.init(); resetGame(); G.state = 'starting'; lockPointer(); };
-$('btnMenu').onclick = () => { G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
-$('btnQuit').onclick = () => { G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
+$('btnRestart').onclick = () => { SFX.init(); if (isMP()) { if (isHost()) hostStartMatch(); return; } resetGame(); G.state = 'starting'; lockPointer(); };
+$('btnMenu').onclick = () => { if (isMP()) { if (isHost()) { NET.inMatch = false; bcast({ t: 'lobby' }); G.state = 'menu'; $('hud').classList.add('hidden'); enemies.forEach((e) => scene.remove(e.g)); enemies.length = 0; showLobby(); } else leaveMP(); return; } G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
+$('btnQuit').onclick = () => { if (isMP()) { leaveMP(); return; } G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
 function applyQuality() {
   const hi = HIGH();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, hi ? 1.5 : 1));
@@ -3218,6 +3393,7 @@ function gameOver() {
   G.state = 'dead'; clearInput();
   const record = G.score > G.best;
   if (record) { G.best = G.score; try { localStorage.setItem('mujdoom_best2', G.best); } catch (e) { /* nic */ } }
+  $('goTitle').textContent = 'UNESLI TĚ'; $('btnRestart').classList.remove('hidden'); $('btnRestart').textContent = 'ZNOVU'; $('btnMenu').textContent = 'MENU';
   $('goStats').innerHTML = `Mapa: <b>${MAP.name}</b> · Obtížnost: <b>${D().name}</b><br>Přežité vlny: <b>${Math.max(0, G.wave - 1)}</b><br>Zabití ufouni: <b>${G.kills}</b><br>Skóre: <b>${G.score}</b>${record ? '<br><b class="rec">NOVÝ REKORD!</b>' : `<br>Rekord: ${G.best}`}`;
   document.exitPointerLock();
   setTimeout(() => { if (G.state === 'dead') { showOverlay('gameover'); $('hud').classList.add('hidden'); } }, 1400);
@@ -3244,29 +3420,37 @@ function loop(now) {
   if (G.slowmo > 0) { G.slowmo -= realDt; dt *= G.slowmo > 0.5 ? 0.3 : 0.3 + (0.5 - G.slowmo) * 1.4; }
   worldT += dt;
   const playing = G.state === 'playing';
-  if (playing || G.state === 'dead') {
-    if (playing) {
+  const mp = isMP() && NET.inMatch && G.state !== 'menu';
+  if (playing || G.state === 'dead' || mp) {
+    if (playing || mp) {
       G.time += dt;
-      updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateAirstrike(dt);
-      if (P.hp < 30) { heartT -= dt; if (heartT <= 0) { heartT = 0.9; SFX.heartbeat(); } }
-    }
-    if (G.state === 'dead') { P.eye += (0.3 - P.eye) * damp(3, dt); updateProjectiles(dt); }
+      if (playing) { updatePlayer(dt); updateWeapon(dt); } else if (P.dead) updatePlayer(dt);
+      if (!isClient()) {
+        updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt);
+        if (!isMP() || NET.gm === 'coop') updateWaves(dt);
+        updatePickups(dt); updateAirstrike(dt);
+      } else { updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); }
+      if (P.hp < 30 && !P.dead) { heartT -= dt; if (heartT <= 0) { heartT = 0.9; SFX.heartbeat(); } }
+      if (mp) netTick(dt);
+    } else if (isMP()) netTick(dt);
+    if (G.state === 'dead' && !mp) { P.eye += (0.3 - P.eye) * damp(3, dt); updateProjectiles(dt); }
     updateFX(dt);
     updateCamera();
     updateViewmodel(dt);
   } else if (G.state === 'menu' || G.state === 'starting' && !G.wave && !G.time) {
+    if (isMP()) netTick(realDt);
     menuT += realDt * 0.035;
     camera.position.set(Math.sin(menuT) * 50, H(0, 0) + 12, Math.cos(menuT) * 50);
     camera.lookAt(10, 25, -30);
     updateFX(realDt); updateSpawns(realDt);
   }
   updateWorld(dt, worldT);
-  SFX.updateMusic(G.state === 'menu' ? 0.18 : playing ? (G.interT > 0 || G.clearT > 0 ? 0.12 : 0.32) : 0.08);
+  SFX.updateMusic(G.state === 'menu' ? 0.18 : playing || mp ? (isMP() && NET.gm !== 'coop' ? 0.2 : G.interT > 0 || G.clearT > 0 ? 0.12 : 0.32) : 0.08);
   if (dmgFlashT > 0) { dmgFlashT -= realDt; $('dmgFlash').style.opacity = 1; } else $('dmgFlash').style.opacity = 0;
   if (hitT > 0) { hitT -= realDt; $('hitmarker').style.opacity = 1; } else $('hitmarker').style.opacity = 0;
   if (centerT > 0) { centerT -= realDt; if (centerT <= 0) $('centerMsg').style.opacity = 0; }
   if (pickupT > 0) { pickupT -= realDt; if (pickupT <= 0) $('pickupMsg').style.opacity = 0; }
-  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } const u = document.querySelector('#touch [data-b="use"]'); if (u) u.classList.toggle('hidden', !(AIR.near && AIR.state === 'ready')); }
+  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } const u = document.querySelector('#touch [data-b="use"]'); if (u) u.classList.toggle('hidden', !(AIR.near && AIR.state === 'ready')); const bb = document.querySelector('#touch [data-b="board"]'); if (bb) bb.classList.toggle('hidden', !isMP()); }
   if (streakT > 0) { streakT -= realDt; if (streakT <= 0) $('streak').classList.remove('pop'); }
 
   sky.position.copy(camera.position);
@@ -3285,9 +3469,9 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
-  G.time += dt; updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateAirstrike(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
+  G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt };
+window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; } };
 
 /* =====================================================================
    DOTYKOVÉ OVLÁDÁNÍ (Android / mobil / tablet)
@@ -3307,6 +3491,7 @@ window.__mujdoom = { AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount,
     <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">👊</div>
     <div class="tb sm" data-b="light" style="right:calc(5vw + 36vh);top:33vh">🔦</div>
     <div class="tb sm hidden" data-b="use" style="right:calc(5vw + 34vh);bottom:40vh;border-color:#ffb347">☢</div>
+    <div class="tb sm hidden" data-b="board" style="left:calc(50% + 150px);top:6px">≡</div>
     <div class="tb sm" data-b="pause" style="left:calc(50% + 92px);top:6px">II</div>`;
   document.body.appendChild(wrap);
 }
@@ -3333,6 +3518,7 @@ function touchPress(act, el, down) {
   else if (act === 'swap') cycleWeapon(1);
   else if (act === 'light') { P.flashlight = !P.flashlight; SFX.flashlight(); el.classList.toggle('on', P.flashlight); }
   else if (act === 'pause') touchPause();
+  else if (act === 'board') { renderBoard(); $('board').classList.toggle('hidden'); }
   else if (act === 'use') triggerAirstrike();
   if (navigator.vibrate && (act === 'grenade' || act === 'melee')) navigator.vibrate(15);
 }
@@ -3437,4 +3623,648 @@ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App
     else if (G.state === 'dead') $('btnMenu').click();
     else App.exitApp();
   });
+}
+
+/* =====================================================================
+   MULTIPLAYER (LAN) — hostitel počítá svět, klienti posílají vstupy
+   Režimy: dm (deathmatch), tdm (týmový), coop (spolu proti invazi)
+   ===================================================================== */
+const MODES = { dm: 'DEATHMATCH', tdm: 'TÝMOVÝ DEATHMATCH', coop: 'KOOPERACE – INVAZE' };
+const TEAMC = [0xd8402e, 0x2f78e0], TEAMN = ['ČERVENÍ', 'MODŘÍ'];
+const PCOL = [0x5dffb0, 0xffb347, 0xff5ac8, 0x5ab0ff, 0xffe14a, 0xb07aff, 0xff7a4a, 0x9aff4a];
+const ETYPES = ['grey', 'hunter', 'drone', 'brute', 'boss'];
+
+/* ---------- nativní část (Electron / Android) ---------- */
+function Native() {
+  if (window.mujdoomNative) return window.mujdoomNative;
+  const cap = window.Capacitor;
+  if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
+    const plug = (cap.Plugins && cap.Plugins.MujdoomNet) || (cap.registerPlugin && cap.registerPlugin('MujdoomNet'));
+    if (plug) return {
+      platform: 'android', canHost: true,
+      startHost: (port) => plug.startHost({ port }), stopHost: () => plug.stopHost(),
+      onHosts: (cb) => { plug.addListener('hosts', (d) => cb(d.hosts || [])); plug.startDiscovery().catch(() => {}); },
+    };
+  }
+  return null;
+}
+
+/* ---------- model vojáka ---------- */
+const SOLD = { skin: new THREE.MeshStandardMaterial({ color: 0xc99a74, roughness: 0.7 }), gun: new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.4, metalness: 0.7 }), boot: new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.9 }), goggle: new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.1, metalness: 0.8 }) };
+function buildSoldier(id, color, teamColor) {
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';
+  const uni = new THREE.MeshStandardMaterial({ color: teamColor ? new THREE.Color(teamColor).lerp(new THREE.Color(0x4a4a40), 0.55) : 0x5a6040, roughness: 0.9 });
+  const vest = new THREE.MeshStandardMaterial({ color: teamColor ? new THREE.Color(teamColor).lerp(new THREE.Color(0x202020), 0.65) : new THREE.Color(color).lerp(new THREE.Color(0x30352a), 0.72), roughness: 0.8 });
+  const helm = new THREE.MeshStandardMaterial({ color: teamColor ? new THREE.Color(teamColor).lerp(new THREE.Color(0x303030), 0.25) : 0x4a5236, roughness: 0.6 });
+  const band = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.5 });
+  const add = (geo, mat, x, y, z, sx, sy, sz, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; parent.add(m); return m; };
+  const legs = [], knees = [];
+  for (const s of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(0.12 * s, 0.95, 0); g.add(hip);
+    add(EG.box, uni, 0, -0.23, 0, 0.17, 0.46, 0.19, hip);
+    const knee = new THREE.Group(); knee.position.set(0, -0.46, 0); hip.add(knee);
+    add(EG.box, uni, 0, -0.23, 0, 0.15, 0.46, 0.17, knee); add(EG.box, SOLD.boot, 0, -0.46, 0.05, 0.16, 0.1, 0.28, knee);
+    legs.push(hip); knees.push(knee);
+  }
+  const torso = new THREE.Group(); torso.position.y = 0.98; g.add(torso);
+  add(EG.box, uni, 0, 0, 0, 0.42, 0.2, 0.25, torso);
+  add(EG.box, uni, 0, 0.35, 0, 0.46, 0.56, 0.27, torso);
+  add(EG.box, vest, 0, 0.38, 0, 0.5, 0.42, 0.33, torso);
+  add(EG.box, vest, 0, 0.38, -0.22, 0.34, 0.4, 0.14, torso);
+  add(EG.box, band, 0.26, 0.5, 0, 0.06, 0.12, 0.24, torso); add(EG.box, band, -0.26, 0.5, 0, 0.06, 0.12, 0.24, torso);
+  const head = add(EG.sph, SOLD.skin, 0, 0.75, 0.01, 0.12, 0.13, 0.12, torso);
+  const helmet = add(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), helm, 0, 0.77, 0, 0.145, 0.15, 0.15, torso);
+  const gog = add(EG.box, SOLD.goggle, 0, 0.76, 0.11, 0.18, 0.05, 0.04, torso);
+  const hb = add(new THREE.CylinderGeometry(1, 1, 1, 14, 1, true), band, 0, 0.8, 0, 0.152, 0.045, 0.152, torso); hb.material = band;
+  add(EG.box, band, 0, 0.5, 0.17, 0.3, 0.06, 0.01, torso); add(EG.box, band, 0, 0.5, -0.29, 0.3, 0.06, 0.01, torso);
+  [head, helmet, gog, hb].forEach((m) => (m.userData.head = true));
+  for (const s of [-1, 1]) {
+    const sh = new THREE.Group(); sh.rotation.order = 'YXZ'; sh.position.set(0.3 * s, 0.58, 0); sh.rotation.set(-1.05, -s * 0.35, 0); torso.add(sh);
+    add(EG.box, uni, 0, -0.17, 0, 0.13, 0.34, 0.14, sh);
+    const el = new THREE.Group(); el.position.set(0, -0.34, 0); el.rotation.x = -0.5; sh.add(el);
+    add(EG.box, uni, 0, -0.16, 0, 0.11, 0.32, 0.12, el); add(EG.box, SOLD.boot, 0, -0.34, 0, 0.09, 0.1, 0.1, el);
+  }
+  add(EG.box, SOLD.gun, 0.06, 0.42, 0.45, 0.06, 0.09, 0.75, torso); add(EG.box, SOLD.gun, 0.06, 0.32, 0.4, 0.04, 0.16, 0.07, torso);
+  const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.5); flash.position.set(0.06, 0.44, 0.9); flash.visible = false; torso.add(flash);
+  const meshes = []; g.traverse((o) => { if (o.isMesh) { o.userData.player = id; meshes.push(o); } });
+  return { g, legs, knees, torso, flash, meshes, mats: [uni, vest, helm, band] };
+}
+function nameTag(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d'); g.font = 'bold 34px Segoe UI, Arial'; g.textAlign = 'center';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(text, 128, 44); g.fillStyle = '#' + new THREE.Color(color).getHexString(); g.fillText(text, 128, 44);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true })); s.scale.set(1.6, 0.4, 1); s.position.y = 2.2;
+  return s;
+}
+function mkPlayer(id, name) {
+  return { id, name, team: 0, kills: 0, deaths: 0, score: 0, hp: 100, maxHp: 100, armor: 0, dead: false, respT: 0, lastHurt: -99, regenBonus: 0, regenMul: 1, vamp: 0,
+    pos: new V3(), vel: new V3(), yaw: 0, pitch: 0, wi: 1, flags: 0, buf: [], model: null, tag: null, flashT: 0, lastSt: 0, phase: 0 };
+}
+function playerColor(pl) { return NET.gm === 'tdm' ? TEAMC[pl.team] : PCOL[pl.id % PCOL.length]; }
+function ensureModel(pl) {
+  if (pl.id === NET.id) return;
+  const key = NET.gm + ':' + pl.team;
+  if (pl.model && pl.modelKey === key) return;
+  if (pl.model) scene.remove(pl.model.g);
+  pl.model = buildSoldier(pl.id, playerColor(pl), NET.gm === 'tdm' ? TEAMC[pl.team] : null); pl.modelKey = key;
+  pl.tag = nameTag(pl.name, playerColor(pl)); pl.model.g.add(pl.tag);
+  pl.model.g.visible = false; scene.add(pl.model.g);
+  rebuildShootables();
+}
+function dropModel(pl) { if (pl.model) { scene.remove(pl.model.g); pl.model = null; rebuildShootables(); } }
+function remoteMeshes() { const out = []; for (const pl of NET.players.values()) if (pl.model && pl.id !== NET.id) out.push(...pl.model.meshes); return out; }
+
+/* ---------- cíle pro ufouny (všichni živí hráči) ---------- */
+function netTargets() {
+  const out = [];
+  if (!P.dead && (G.state !== 'menu')) out.push({ id: NET.id, pos: P.pos, vel: P.vel, eye: P.eye, crouch: P.crouch, local: true });
+  if (isHost()) for (const pl of NET.players.values()) {
+    if (pl.id === NET.id || pl.dead || !pl.lastSt) continue;
+    out.push({ id: pl.id, pos: pl.pos, vel: pl.vel, eye: (pl.flags & 1) ? 1.05 : 1.65, crouch: !!(pl.flags & 1), local: false });
+  }
+  return out;
+}
+
+/* ---------- spojení ---------- */
+function wsSend(o) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); }
+function bcast(m, ex) { if (isHost()) wsSend({ t: 'all', m, ex }); }
+function toClient(id, m) { if (isHost() && id !== NET.id) wsSend({ t: 'to', id, m }); }
+function connectWs(url, role) {
+  return new Promise((resolve, reject) => {
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) { reject(new Error('Neplatná adresa')); return; }
+    NET.ws = ws; let done = false;
+    const to = setTimeout(() => { if (!done) { done = true; try { ws.close(); } catch (e) { /* nic */ } reject(new Error('Hostitel neodpovídá')); } }, 5000);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', role, name: NET.name, ver: VERSION, plat: TOUCH.on ? 'mobil' : 'PC' }));
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!done) {
+        if (m.t === 'relay') { done = true; clearTimeout(to); NET.id = m.id; resolve(m); return; }
+        if (m.t === 'err') { done = true; clearTimeout(to); reject(new Error({ host: 'Na serveru už hra běží', nohost: 'Na této adrese neběží žádná hra', full: 'Hra je plná (8 hráčů)' }[m.e] || m.e)); return; }
+      }
+      try { isHost() ? onHostMsg(m) : onClientMsg(m); } catch (e) { console.error(e); }
+    };
+    ws.onerror = () => { if (!done) { done = true; clearTimeout(to); reject(new Error('Nelze se připojit')); } };
+    ws.onclose = () => { if (done && NET.ws === ws) onDisconnect(); };
+  });
+}
+async function hostGame() {
+  const nat = Native();
+  let url;
+  NET.ips = [];
+  if (nat && nat.canHost) {
+    try { const r = await nat.startHost(NET.port); NET.ips = r.ips || []; } catch (e) { mpError('Server nelze spustit: ' + (e.message || e)); return; }
+    url = 'ws://127.0.0.1:' + NET.port;
+  } else {
+    const ip = $('mpIp').value.trim();
+    if (!ip) { mpError('V prohlížeči nejde server spustit. Spusť dedikovaný server (node electron/relay.js), zadej jeho IP a stiskni ZALOŽIT.'); return; }
+    url = 'ws://' + (ip.includes(':') ? ip : ip + ':' + NET.port); NET.ips = [ip];
+  }
+  try {
+    NET.mode = 'host';
+    await connectWs(url, 'host');
+  } catch (e) { NET.mode = 'sp'; if (nat && nat.canHost) nat.stopHost(); mpError(e.message); return; }
+  NET.players.clear();
+  const me = mkPlayer(NET.id, NET.name); NET.players.set(NET.id, me);
+  NET.inMatch = false; NET.ended = false;
+  sendInfo();
+  showLobby();
+}
+async function joinGame(ip, port) {
+  NET.mode = 'client';
+  try { await connectWs('ws://' + ip + ':' + (port || NET.port), 'client'); }
+  catch (e) { NET.mode = 'sp'; mpError(e.message); return; }
+  $('lobWait').textContent = 'Připojeno, čekám na hostitele…';
+  showLobby();
+}
+function leaveMP(msg) {
+  const wasHost = isHost();
+  const ws = NET.ws; NET.ws = null;
+  if (ws) try { ws.close(); } catch (e) { /* nic */ }
+  if (wasHost) { const nat = Native(); if (nat && nat.canHost) nat.stopHost(); }
+  for (const pl of NET.players.values()) dropModel(pl);
+  NET.players.clear(); NET.mode = 'sp'; NET.inMatch = false; P.dead = false;
+  enemies.forEach((e) => scene.remove(e.g)); enemies.length = 0;
+  G.state = 'menu'; document.exitPointerLock(); $('hud').classList.add('hidden'); $('board').classList.add('hidden');
+  loadMap(settings.map); applyQuality(); syncBtns();
+  showOverlay('mp'); showMpMain();
+  if (msg) mpError(msg);
+}
+function onDisconnect() { if (isMP()) leaveMP('Spojení s hostitelem bylo ukončeno.'); }
+function sendInfo() {
+  wsSend({ t: 'info', info: { name: NET.name, map: MAPS[NET.map].name, mode: MODES[NET.gm], state: NET.inMatch ? 'hraje se' : 'lobby' } });
+}
+
+/* ---------- lobby ---------- */
+function playerList() { return [...NET.players.values()].map((p) => [p.id, p.name, p.team, p.kills, p.deaths, p.score, p.dead ? 1 : 0, p.ping || 0]); }
+function balanceTeam() { let a = 0, b = 0; for (const p of NET.players.values()) p.team ? b++ : a++; return a <= b ? 0 : 1; }
+function onHostMsg(m) {
+  if (m.t === 'join') {
+    const pl = mkPlayer(m.id, m.name); pl.team = balanceTeam(); pl.plat = m.plat;
+    NET.players.set(m.id, pl);
+    toClient(m.id, { t: 'w', id: m.id, gm: NET.gm, map: NET.map, limit: NET.limit, diff: settings.difficulty, ver: VERSION });
+    bcast({ t: 'pl', l: playerList() });
+    addKillFeed(`➕ ${m.name} se připojil (${m.plat || '?'})`, false);
+    if (m.ver !== VERSION) addKillFeed(`⚠ ${m.name} má jinou verzi hry (${m.ver})`, true);
+    if (NET.inMatch) { ensureModel(pl); toClient(m.id, startMsg()); spawnPlayer(pl, true); }
+    renderLobby(); sendInfo();
+  } else if (m.t === 'leave') {
+    const pl = NET.players.get(m.id);
+    if (pl) { addKillFeed(`➖ ${pl.name} odešel`, false); dropModel(pl); NET.players.delete(m.id); }
+    if (NET.upPending) NET.upPending.delete(m.id);
+    bcast({ t: 'pl', l: playerList() }); renderLobby(); sendInfo();
+  } else if (m.t === 'c') onFromClient(m.from, m.m);
+}
+function onFromClient(from, m) {
+  const pl = NET.players.get(from); if (!pl) return;
+  switch (m.t) {
+    case 'st': {
+      const now = performance.now() / 1000;
+      if (pl.lastSt) { const dt = Math.max(0.016, now - pl.lastSt); pl.vel.set((m.p[0] - pl.pos.x) / dt, 0, (m.p[2] - pl.pos.z) / dt); }
+      pl.pos.set(m.p[0], m.p[1], m.p[2]); pl.yaw = m.y; pl.pitch = m.pi; pl.wi = m.w; pl.flags = (m.f & ~2) | (pl.dead ? 2 : 0); pl.lastSt = now;
+      pl.buf.push([now, m.p[0], m.p[1], m.p[2], m.y, m.pi, m.f]); if (pl.buf.length > 30) pl.buf.shift();
+      break;
+    }
+    case 'team': if (!NET.inMatch && NET.gm === 'tdm') { pl.team = 1 - pl.team; bcast({ t: 'pl', l: playerList() }); renderLobby(); } break;
+    case 'sh': bcast({ t: 'sh', i: from, o: m.o, e: m.e, w: m.w }, from); remoteShot(from, m.o, m.e, m.w); break;
+    case 'hit': {
+      if (pl.dead) break;
+      const pt = new V3(...m.p);
+      if (m.k === 'e') { const e = enemies.find((x) => x.eid === m.i && !x.dead); if (e) hurtEnemy(e, Math.min(m.d, 400), !!m.h, pt, pt.clone().sub(pl.pos).normalize(), { by: from }); }
+      else applyDamage(m.i, Math.min(m.d, 300), pl.pos.clone(), from, !!m.h, pt);
+      break;
+    }
+    case 'pj': {
+      if (pl.dead) break;
+      const w = W.find((x) => x.id === m.w);
+      const base = { pos: new V3(...m.p), vel: new V3(...m.v), by: from, owner: 'player' };
+      if (m.k === 'grenade') spawnProjectile({ ...base, kind: 'grenade', grav: 18, fuse: 2.0, splash: 230 * (m.m || 1), splashR: 7.5, life: 10 });
+      else if (m.k === 'rocket' && w) spawnProjectile({ ...base, kind: 'rocket', dmg: w.dmg * (m.m || 1), splash: w.splash * (m.m || 1), splashR: w.splashR, life: 5 });
+      else if (w) spawnProjectile({ ...base, kind: 'plasma', dmg: w.dmg * (m.m || 1), splash: w.splash * (m.m || 1), splashR: w.splashR, size: 0.07, color: COL.plasma, life: 3 });
+      break;
+    }
+    case 'fall': applyDamage(from, Math.min(m.a, 200), null, from); break;
+    case 'air': if (MAP.id === 'base' && Math.hypot(pl.pos.x - AIR.x, pl.pos.z - AIR.z) < 3) triggerAirstrike(); break;
+    case 'upd': {
+      const u = m.u;
+      if (u === 'hp') { pl.maxHp += 25; pl.hp = pl.maxHp; } else if (u === 'armor') pl.armor = 100;
+      else if (u === 'regen') { pl.regenBonus += 25; pl.regenMul *= 1.5; } else if (u === 'vamp') pl.vamp += 5;
+      if (NET.upPending) NET.upPending.delete(from);
+      break;
+    }
+  }
+}
+function onClientMsg(m) {
+  switch (m.t) {
+    case 'w': NET.gm = m.gm; NET.map = m.map; NET.limit = m.limit; NET.diff = m.diff; if (m.ver !== VERSION) mpError(`Pozor: hostitel má verzi ${m.ver}, ty ${VERSION}.`); renderLobby(); break;
+    case 'pl': syncPlayerList(m.l); renderLobby(); break;
+    case 'start': startMatchLocal(m); break;
+    case 'lobby': NET.inMatch = false; G.state = 'menu'; document.exitPointerLock(); $('hud').classList.add('hidden'); showLobby(); break;
+    case 's': applySnapshot(m); break;
+    case 'sb': NET.board = m.b; NET.teamScore = m.ts; NET.timeLeft = m.tm; syncBoardToPlayers(m.b); break;
+    case 'sh': remoteShot(m.i, m.o, m.e, m.w); break;
+    case 'pj': spawnProjectile({ kind: m.k, owner: m.o === 'e' ? 'enemy' : 'player', pos: new V3(...m.p), vel: new V3(...m.v), size: m.s, grav: m.g || 0, fuse: m.f, color: COL[m.c] || COL.plasma, vis: true, splash: 0, life: m.k === 'grenade' ? (m.f || 2) : 6 });
+      if (m.o === 'e') { const p = new V3(...m.p), d = p.distanceTo(camera.position); SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, -Math.sin(relAngle(p.x, p.z)) * 0.8, m.k !== 'bolt'); }
+      else if (m.k === 'rocket' || m.k === 'plasma') { const p = new V3(...m.p), d = p.distanceTo(camera.position); if (d > 2) SFX.shot(m.k, clamp(1 - d / 120, 0.05, 1) * 0.8, -Math.sin(relAngle(p.x, p.z)) * 0.8); }
+      break;
+    case 'ex': { const p = new V3(...m.p); explosionFX(p, m.r, m.k); const d = p.distanceTo(camera.position), rel = relAngle(p.x, p.z);
+      if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), -Math.sin(rel) * 0.7); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), -Math.sin(rel) * 0.7);
+      P.shake = Math.max(P.shake, clamp(1.6 - d / (m.r * 4), 0, 1.4)); break; }
+    case 'dm': dmgFlashT = 0.12; SFX.hurt(); P.shake = Math.max(P.shake, 0.4); if (m.f) damageIndicator(m.f[0], m.f[1]); break;
+    case 'die': localDeath(m.by); break;
+    case 'rs': respawnLocal(m.p, m.y, !!m.f); break;
+    case 'kf': addKillFeed(m.h, !!m.hs); break;
+    case 'kp': onNetKill(m.pts, m.n, !!m.h, !!m.g); break;
+    case 'eh': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) { const pt = new V3(...m.p); burst(pt, null, COL.blood, m.h ? 14 : 7, 3.5, 0.05, 9.8, 0.6); e.mats.forEach((mm) => { if (mm.emissive) { mm.emissive.setHex(0xffffff); mm.emissiveIntensity = 0.6; } }); e.hitT = 0.07; } break; }
+    case 'ek': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) enemyDeathFX(e, !!m.h, !!m.g, new V3(...m.f)); break; }
+    case 'ph': { const pt = new V3(...m.p); burst(pt, null, new THREE.Color(0x8a0a0a), 8, 3, 0.05, 9.8, 0.5); break; }
+    case 'bm': doBeamSpawn(m.x, m.z, m.k, 1.8); break;
+    case 'pu': spawnPickup(m.k, m.x, m.z, m.i); break;
+    case 'pr': { const i = pickups.findIndex((p) => p.pid === m.i); if (i >= 0) { scene.remove(pickups[i].mesh); pickups.splice(i, 1); } break; }
+    case 'got': gotPickup(m.k); break;
+    case 'cs': showCenter(m.a, m.b, m.d || 2.5); if (m.w) SFX.wave(); if (m.r) SFX.bossRoar(); break;
+    case 'upg': openUpgrades(); break;
+    case 'air': if (m.s === 'siren') { AIR.state = 'siren'; AIR.t = 10; showCenter('LETECKÝ ÚDER ZA 10 s', 'ukryj se pod střechou!', 3); } break;
+    case 'end': showResults(m); break;
+    case 'kick': leaveMP('Hostitel tě odpojil.'); break;
+  }
+}
+function syncPlayerList(l) {
+  const seen = new Set();
+  for (const [id, name, team, k, d, s, dead] of l) {
+    seen.add(id);
+    let pl = NET.players.get(id);
+    if (!pl) { pl = mkPlayer(id, name); NET.players.set(id, pl); }
+    pl.name = name; pl.team = team; pl.kills = k; pl.deaths = d; pl.score = s; pl.dead = !!dead;
+    if (NET.inMatch) ensureModel(pl);
+  }
+  for (const [id, pl] of NET.players) if (!seen.has(id)) { dropModel(pl); NET.players.delete(id); }
+}
+function syncBoardToPlayers(b) { for (const [id, name, team, k, d, s, dead] of b) { const pl = NET.players.get(id); if (pl) { pl.kills = k; pl.deaths = d; pl.score = s; pl.team = team; } } }
+
+/* ---------- start zápasu ---------- */
+function startMsg() { return { t: 'start', map: NET.map, gm: NET.gm, limit: NET.limit, diff: settings.difficulty, tl: NET.timeLimit }; }
+function hostStartMatch() {
+  if (!isHost()) return;
+  NET.inMatch = true; NET.ended = false; NET.matchT = 0; NET.teamScore = [0, 0]; NET.pickT = 3; NET.eidN = 1; NET.pidN = 1; NET.upPending = null;
+  for (const pl of NET.players.values()) { pl.kills = pl.deaths = pl.score = 0; pl.dead = false; pl.maxHp = 100; pl.hp = 100; pl.armor = 0; pl.regenBonus = 0; pl.regenMul = 1; pl.vamp = 0; }
+  bcast(startMsg());
+  startMatchLocal(startMsg());
+  for (const pl of NET.players.values()) spawnPlayer(pl, true);
+  sendInfo();
+}
+function startMatchLocal(m) {
+  NET.gm = m.gm; NET.map = m.map; NET.limit = m.limit; NET.timeLimit = m.tl || 600; NET.inMatch = true; NET.ended = false;
+  if (isClient()) { NET.diff = m.diff; }
+  SFX.init();
+  loadMap(NET.map); applyQuality();
+  resetGame();
+  NET.spawns = computeSpawns();
+  if (NET.gm !== 'coop') {
+    G.interT = 0; G.list = []; G.wave = 0;
+    W[3].unlocked = W[4].unlocked = true; WS[3] = { ammo: W[3].mag, res: W[3].res, next: 0, bloom: 0 }; WS[4] = { ammo: W[4].mag, res: W[4].res, next: 0, bloom: 0 }; updateSlots();
+    showCenter(MODES[NET.gm], NET.gm === 'tdm' ? `tým ${TEAMN[NET.players.get(NET.id)?.team || 0]} · do ${NET.limit * 2} zabití` : `do ${NET.limit} zabití`, 3);
+  } else {
+    if (isClient()) { G.interT = 0; G.list = []; }
+    showCenter('KOOPERACE', `${NET.players.size} hráčů proti invazi`, 3);
+  }
+  P.dead = isClient(); // klient čeká na spawn od hostitele
+  for (const pl of NET.players.values()) { pl.buf = []; ensureModel(pl); }
+  $('mp').classList.add('hidden');
+  G.state = 'starting'; lockPointer();
+}
+
+/* ---------- spawn body ---------- */
+function computeSpawns() {
+  const A = Math.min(BOUND - 6, 70), pts = [];
+  const rr = mulberry32(99);
+  for (let k = 0; k < 1500 && pts.length < 200; k++) {
+    const x = (rr() * 2 - 1) * A, z = (rr() * 2 - 1) * A;
+    if (!spotFree(x, z, 1.4)) continue;
+    if (groundAt(x, z, 999) > H(x, z) + 0.3) continue;   // ne pod střechou / na plošině
+    pts.push([x, z]);
+  }
+  const pick = (cands, n) => { // rozprostřené body
+    const out = []; if (!cands.length) return out;
+    out.push(cands[0]);
+    while (out.length < n && out.length < cands.length) {
+      let best = null, bd = -1;
+      for (const c of cands) { let md = 1e9; for (const o of out) md = Math.min(md, Math.hypot(c[0] - o[0], c[1] - o[1])); if (md > bd) { bd = md; best = c; } }
+      out.push(best);
+    }
+    return out;
+  };
+  return { dm: pick(pts, 16), t0: pick(pts.filter((p) => p[1] < -A * 0.35), 8), t1: pick(pts.filter((p) => p[1] > A * 0.35), 8), all: pts };
+}
+function pickSpawn(pl) {
+  const S = NET.spawns || computeSpawns();
+  if (NET.gm === 'coop') { const a = R() * 6.28; return [MAP.spawn[0] + Math.cos(a) * 2.5, MAP.spawn[1] + Math.sin(a) * 2.5, MAP.spawn[2]]; }
+  let list = NET.gm === 'tdm' ? (pl.team ? S.t1 : S.t0) : S.dm;
+  if (!list || !list.length) list = S.all.length ? S.all : [[0, 0]];
+  const others = [...NET.players.values()].filter((o) => o !== pl && !o.dead && (NET.gm !== 'tdm' || o.team !== pl.team)).map((o) => (o.id === NET.id ? P.pos : o.pos));
+  let best = list[0], bd = -1;
+  for (const c of list) { let md = 1e9; for (const o of others) md = Math.min(md, Math.hypot(c[0] - o.x, c[1] - o.z)); md += R() * 6; if (md > bd) { bd = md; best = c; } }
+  const yaw = Math.atan2(best[0], best[1]); // pohled zhruba ke středu
+  return [best[0], best[1], yaw];
+}
+function spawnPlayer(pl, full) {
+  const [x, z, yaw] = pickSpawn(pl), y = H(x, z);
+  pl.dead = false; pl.hp = pl.maxHp; pl.armor = 0; pl.pos.set(x, y, z); pl.buf = []; pl.respT = 0; pl.lastHurt = -99;
+  if (pl.id === NET.id) respawnLocal([x, y, z], yaw, full);
+  else toClient(pl.id, { t: 'rs', p: [r2(x), r2(y), r2(z)], y: r2(yaw), f: full ? 1 : 0 });
+}
+function respawnLocal(p, yaw, full) {
+  P.dead = false; P.pos.set(p[0], p[1], p[2]); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = 0; P.eye = 1.65; P.hp = P.maxHp; P.armor = 0;
+  if (full && NET.gm !== 'coop') {
+    WS = W.map((w) => ({ ammo: magOf(w), res: w.res, next: 0, bloom: 0 })); P.grenades = 2; P.reloadT = 0; P.wi = 1; updateSlots();
+  }
+  camera.position.set(p[0], p[1] + 1.65, p[2]);
+}
+function localDeath(by) {
+  P.dead = true; P.hp = 0; mouse.left = false; P.reloadT = 0;
+  SFX.hurt();
+  showCenter('PADL JSI', (by ? 'zabil tě ' + by + ' · ' : '') + (NET.gm === 'coop' ? 'vrátíš se v další vlně' : 'respawn za 3 s'), 3);
+}
+
+/* ---------- poškození hráčů (počítá hostitel) ---------- */
+function teamOf(id) { const p = NET.players.get(id); return p ? p.team : -1; }
+function applyDamage(id, amt, from, by = -1, head = false, pt = null) {
+  if (!isMP()) { if (id === NET.id) damagePlayer(amt, from); return; }
+  if (!isHost()) return;
+  const pl = NET.players.get(id); if (!pl || pl.dead) return;
+  if (by >= 0 && by !== id) {
+    if (NET.gm === 'coop') return;                              // v kooperaci se hráči nezraňují
+    if (NET.gm === 'tdm' && teamOf(by) === pl.team) return;      // bez střelby do vlastních
+  }
+  if (pt) bcast({ t: 'ph', p: [r2(pt.x), r2(pt.y), r2(pt.z)] });
+  if (id === NET.id) { damagePlayer(amt, from, by, head); return; }
+  let a = amt * (by === -1 ? D().dmg : 1);
+  if (pl.armor > 0) { const ab = Math.min(pl.armor, a * 0.6); pl.armor -= ab; a -= ab; }
+  pl.hp -= a; pl.lastHurt = G.time;
+  toClient(id, { t: 'dm', a: r2(a), f: from ? [r2(from.x), r2(from.z)] : null });
+  if (pl.hp <= 0) playerKilled(id, by, head);
+}
+function playerKilled(id, by, head) {
+  const pl = NET.players.get(id); if (!pl || pl.dead) return;
+  pl.dead = true; pl.hp = 0; pl.deaths++; pl.respT = NET.gm === 'coop' ? -1 : 3;
+  const killer = by >= 0 ? NET.players.get(by) : null;
+  let html;
+  if (killer && by !== id) {
+    const pts = 100 + (head ? 50 : 0);
+    killer.kills++; killer.score += pts; if (NET.gm === 'tdm') NET.teamScore[killer.team]++;
+    html = `<span style="color:#${new THREE.Color(playerColor(killer)).getHexString()}">${killer.name}</span> ☠ <span style="color:#${new THREE.Color(playerColor(pl)).getHexString()}">${pl.name}</span>${head ? ' · HLAVA' : ''}`;
+    if (by === NET.id) onNetKill(pts, pl.name, head, false); else toClient(by, { t: 'kp', pts, n: pl.name, h: head ? 1 : 0 });
+  } else if (by === id) { pl.score -= 50; html = `${pl.name} se zabil sám`; }
+  else html = `👽 ufouni ☠ ${pl.name}`;
+  bcast({ t: 'kf', h: html, hs: head ? 1 : 0 }); addKillFeed(html, head);
+  if (id === NET.id) localDeath(killer && by !== id ? killer.name : '');
+  else toClient(id, { t: 'die', by: killer && by !== id ? killer.name : '' });
+  checkMatchEnd();
+}
+function onNetKill(pts, name, head, gib) {
+  G.kills++; G.score += pts;
+  G.streak = G.time - G.streakT < 3 ? G.streak + 1 : 1; G.streakT = G.time;
+  if (G.streak >= 2) { const t = STREAKS[Math.min(G.streak, STREAKS.length - 1)]; $('streak').innerHTML = `${t}<small>+${pts}</small>`; $('streak').classList.remove('pop'); void $('streak').offsetWidth; $('streak').classList.add('pop'); streakT = 1.6; SFX.streak(); }
+  hitMarker(true, head); SFX.kill(head);
+}
+function checkMatchEnd() {
+  if (!isHost() || NET.ended) return;
+  if (NET.gm === 'dm') { const top = [...NET.players.values()].sort((a, b) => b.kills - a.kills)[0]; if (top && top.kills >= NET.limit) endMatch(`VYHRÁL ${top.name}`); }
+  else if (NET.gm === 'tdm') { const L = NET.limit * 2; if (NET.teamScore[0] >= L) endMatch('VYHRÁLI ČERVENÍ'); else if (NET.teamScore[1] >= L) endMatch('VYHRÁLI MODŘÍ'); }
+  else if ([...NET.players.values()].every((p) => p.dead)) endMatch(`INVAZE ZVÍTĚZILA · vlna ${G.wave}`);
+}
+function endMatch(title) {
+  NET.ended = true;
+  const m = { t: 'end', title, b: playerList(), ts: NET.teamScore, gm: NET.gm, wave: G.wave };
+  bcast(m); showResults(m);
+}
+function showResults(m) {
+  G.state = 'dead'; clearInput(); document.exitPointerLock();
+  const rows = m.b.slice().sort((a, b) => b[5] - a[5]).map((r) => `<tr><td style="color:#${new THREE.Color(m.gm === 'tdm' ? TEAMC[r[2]] : PCOL[r[0] % 8]).getHexString()}">${r[1]}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td></tr>`).join('');
+  $('goStats').innerHTML = `<b style="font-size:26px">${m.title}</b>${m.gm === 'tdm' ? `<br>ČERVENÍ ${m.ts[0]} : ${m.ts[1]} MODŘÍ` : ''}<table class="sbt"><tr><th>Hráč</th><th>Zabití</th><th>Smrti</th><th>Body</th></tr>${rows}</table>`;
+  $('goTitle').textContent = 'KONEC ZÁPASU';
+  $('btnRestart').textContent = 'ZNOVU'; $('btnRestart').classList.toggle('hidden', !isHost());
+  $('btnMenu').textContent = isHost() ? 'DO LOBBY' : 'ODPOJIT';
+  setTimeout(() => { showOverlay('gameover'); $('hud').classList.add('hidden'); }, 1200);
+}
+
+/* ---------- výstřely ostatních ---------- */
+function netShot(o, e) {
+  if (!isMP()) return;
+  const msg = { t: 'sh', o: [r2(o.x), r2(o.y), r2(o.z)], e: [r2(e.x), r2(e.y), r2(e.z)], w: P.wi };
+  if (isHost()) bcast({ ...msg, i: NET.id }); else wsSend(msg);
+}
+function remoteShot(id, o, e, wi) {
+  const pl = NET.players.get(id); if (!pl) return;
+  const w = W[wi] || W[1];
+  let from = new V3(...o);
+  if (pl.model) { pl.model.flash.visible = true; pl.flashT = 0.06; pl.model.flash.getWorldPosition(from); }
+  tracer(from, new V3(...e), w.id === 'plasma' ? 0x80ffe0 : 0xfff0b0);
+  const d = from.distanceTo(camera.position);
+  if (w.type === 'hit') SFX.shot(w.sound, clamp(1 - d / 150, 0.05, 1) * 0.85, -Math.sin(relAngle(from.x, from.z)) * 0.8);
+}
+function damageIndicator(x, z) {
+  const el = document.createElement('div'); el.className = 'dmgInd';
+  el.style.transform = `rotate(${-relAngle(x, z)}rad)`; $('dmgRing').appendChild(el);
+  setTimeout(() => (el.style.opacity = '0'), 350); setTimeout(() => el.remove(), 1400);
+}
+
+/* ---------- snapshoty ---------- */
+function hostSnapshot() {
+  const pl = [];
+  for (const p of NET.players.values()) {
+    if (p.id === NET.id) pl.push([p.id, r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r2(P.yaw), r2(P.pitch), P.wi, (P.crouch ? 1 : 0) | (P.dead ? 2 : 0), Math.ceil(P.hp), Math.ceil(P.armor)]);
+    else pl.push([p.id, r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch), p.wi, (p.flags & 1) | (p.dead ? 2 : 0), Math.ceil(p.hp), Math.ceil(p.armor)]);
+  }
+  const m = { t: 's', pl };
+  if (NET.gm === 'coop') {
+    m.en = enemies.filter((e) => !e.dead).map((e) => [e.eid, ETYPES.indexOf(e.type), r2(e.g.position.x), r2(e.g.position.y), r2(e.g.position.z), r2(e.g.rotation.y), e.spawnT > 0 ? 1 : 0]);
+    m.w = [G.wave, aliveCount() + G.list.length, Math.ceil(G.interT), G.clearT > 0 ? 1 : 0, G.boss ? r2(Math.max(0, G.boss.hp / G.boss.maxHp)) : -1];
+  }
+  if (MAP.id === 'base') m.a = [['ready', 'siren', 'strike', 'cooldown'].indexOf(AIR.state), r2(AIR.t), Math.ceil(AIR.cd)];
+  bcast(m);
+}
+function applySnapshot(m) {
+  const now = performance.now() / 1000;
+  for (const [id, x, y, z, yaw, pitch, wi, f, hp, ar] of m.pl) {
+    if (id === NET.id) { if (!P.dead) { P.hp = hp; P.armor = ar; } continue; }
+    const pl = NET.players.get(id); if (!pl) continue;
+    pl.dead = !!(f & 2); pl.flags = f; pl.wi = wi;
+    pl.buf.push([now, x, y, z, yaw, pitch, f]); if (pl.buf.length > 30) pl.buf.shift();
+    pl.pos.set(x, y, z);
+  }
+  if (m.en) {
+    const seen = new Set();
+    for (const [eid, tc, x, y, z, ry, sp] of m.en) {
+      seen.add(eid);
+      let e = enemies.find((q) => q.eid === eid);
+      if (!e) { e = createEnemy(ETYPES[tc], x, z); e.eid = eid; e.remote = true; e.nb = []; e.g.position.y = y; if (!sp) { e.spawnT = 0.01; } }
+      if (e.dead) continue;
+      e.nb.push([now, x, y, z, ry]); if (e.nb.length > 20) e.nb.shift(); e.seenAt = now;
+    }
+    for (const e of enemies) if (e.remote && !e.dead && !seen.has(e.eid) && now - (e.seenAt || now) > 1.5) { scene.remove(e.g); e.remove = true; }
+  }
+  if (m.w) { NET.wv = m.w; G.wave = m.w[0]; G.interT = m.w[2]; }
+  if (m.a && MAP.id === 'base') {
+    const st = ['ready', 'siren', 'strike', 'cooldown'][m.a[0]];
+    if (st === 'strike' && AIR.state !== 'strike') { AIR.state = 'strike'; AIR.t = 4; if (!AIR.jets.length) for (let i = 0; i < 3; i++) AIR.jets.push(buildJet()); AIR.jets.forEach((j, i) => { j.visible = true; j.position.set(-25 + i * 25, 55 + i * 4, 180 + i * 12); j.userData.v = 140; }); SFX.jet(); }
+    AIR.state = st; if (st === 'siren') AIR.t = m.a[1]; AIR.cd = m.a[2];
+  }
+}
+function lerpBuf(buf, t) {
+  if (!buf.length) return null;
+  if (t <= buf[0][0]) return buf[0];
+  for (let i = buf.length - 1; i > 0; i--) {
+    const a = buf[i - 1], b = buf[i];
+    if (t >= a[0] && t <= b[0]) { const k = (t - a[0]) / Math.max(1e-4, b[0] - a[0]); return a.map((v, j) => (j === 4 ? lerpAngle(v, b[j], k) : j === 6 ? b[j] : v + (b[j] - v) * k)); }
+  }
+  return buf[buf.length - 1];
+}
+function updateRemotePlayers(dt) {
+  const t = performance.now() / 1000 - 0.1;
+  for (const pl of NET.players.values()) {
+    if (pl.id === NET.id || !pl.model) continue;
+    const s = lerpBuf(pl.buf, t), g = pl.model.g;
+    if (!s) { g.visible = false; continue; }
+    g.visible = true;
+    const ox = g.position.x, oz = g.position.z;
+    g.position.set(s[1], s[2], s[3]);
+    g.rotation.y = s[4] + Math.PI;
+    const crouch = s[6] & 1, dead = pl.dead;
+    pl.model.torso.rotation.x = clamp(-s[5], -0.6, 0.6) * 0.5;
+    g.scale.set(1, crouch ? 0.72 : 1, 1);
+    g.rotation.x += ((dead ? -Math.PI / 2 * 0.95 : 0) - g.rotation.x) * damp(8, dt);
+    const sp = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, 1e-4), amp = Math.min(sp / 3, 1);
+    pl.phase += sp * dt * 2.4;
+    for (let i = 0; i < 2; i++) { const o = i ? Math.PI : 0; pl.model.legs[i].rotation.x = Math.sin(pl.phase + o) * 0.55 * amp; pl.model.knees[i].rotation.x = Math.max(0, Math.sin(pl.phase + o + 1.6)) * 0.9 * amp; }
+    if (pl.flashT > 0) { pl.flashT -= dt; if (pl.flashT <= 0) pl.model.flash.visible = false; }
+    pl.tag.visible = !dead && g.position.distanceTo(camera.position) < 70;
+  }
+}
+function updateRemoteEnemies(dt) {
+  const t = performance.now() / 1000 - 0.1;
+  for (const e of enemies) {
+    if (!e.remote) continue;
+    if (e.dead) { updateDeath(e, dt); continue; }
+    if (e.spawnT > 0) { e.spawnT -= dt; const k = 1 - Math.max(0, e.spawnT) / 0.8; e.g.scale.set(e.T.scale * (0.3 + 0.7 * k), e.T.scale * k, e.T.scale * (0.3 + 0.7 * k)); if (e.spawnT <= 0) { e.g.scale.setScalar(e.T.scale); rebuildShootables(); } }
+    const s = lerpBuf(e.nb.map((q) => [q[0], q[1], q[2], q[3], q[4], 0, 0]), t); if (!s) continue;
+    const ox = e.g.position.x, oz = e.g.position.z;
+    e.g.position.set(s[1], s[2], s[3]); e.g.rotation.y = s[4];
+    if (e.hitT > 0) { e.hitT -= dt; if (e.hitT <= 0) e.mats.forEach((m) => (m.emissiveIntensity = 0)); }
+    if (e.type === 'drone') { e.saucer.rotation.y += dt * 4; continue; }
+    animateWalk(e, Math.hypot(e.g.position.x - ox, e.g.position.z - oz) / Math.max(dt, 1e-4), dt);
+  }
+  for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].remove) enemies.splice(i, 1);
+}
+
+/* ---------- hlavní síťový krok ---------- */
+function netTick(dt) {
+  if (!isMP()) return;
+  updateRemotePlayers(dt);
+  if (isClient()) {
+    updateRemoteEnemies(dt);
+    NET.sendT -= dt;
+    if (NET.sendT <= 0 && NET.inMatch) {
+      NET.sendT = 0.05;
+      wsSend({ t: 'st', p: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], y: r2(P.yaw), pi: r2(P.pitch), w: P.wi, f: (P.crouch ? 1 : 0) | (P.dead ? 2 : 0) });
+    }
+    return;
+  }
+  // hostitel
+  NET.infoT -= dt; if (NET.infoT <= 0) { NET.infoT = 2; sendInfo(); }
+  if (!NET.inMatch) return;
+  NET.matchT += dt;
+  for (const pl of NET.players.values()) {
+    if (pl.id === NET.id) { if (P.dead && NET.gm !== 'coop' && pl.respT > 0) { pl.respT -= dt; if (pl.respT <= 0 && !NET.ended) spawnPlayer(pl, true); } continue; }
+    if (pl.dead) { if (pl.respT > 0) { pl.respT -= dt; if (pl.respT <= 0 && !NET.ended) spawnPlayer(pl, true); } continue; }
+    const cap = Math.min(pl.maxHp, D().regen + pl.regenBonus);
+    if (G.time - pl.lastHurt > 5 && pl.hp < cap) pl.hp = Math.min(cap, pl.hp + D().regenRate * pl.regenMul * dt);
+  }
+  const me = NET.players.get(NET.id); if (me) { me.dead = P.dead; me.hp = P.hp; }
+  if (NET.gm !== 'coop') {
+    if (NET.matchT >= NET.timeLimit && !NET.ended) {
+      const top = NET.gm === 'tdm' ? (NET.teamScore[0] === NET.teamScore[1] ? 'REMÍZA' : NET.teamScore[0] > NET.teamScore[1] ? 'VYHRÁLI ČERVENÍ' : 'VYHRÁLI MODŘÍ') : `VYHRÁL ${[...NET.players.values()].sort((a, b) => b.kills - a.kills)[0].name}`;
+      endMatch('ČAS VYPRŠEL · ' + top);
+    }
+    NET.pickT -= dt;
+    if (NET.pickT <= 0) {
+      NET.pickT = 10;
+      if (pickups.length < 10 && NET.spawns && NET.spawns.all.length) { const [x, z] = pick(NET.spawns.all); spawnPickup(pick(['health', 'health', 'ammo', 'ammo', 'armor', 'grenade']), x, z); }
+    }
+  } else if (NET.upPending) {
+    NET.upT -= dt;
+    if (!NET.upPending.size || NET.upT <= 0) { NET.upPending = null; G.interT = 6; }
+  }
+  NET.snapT -= dt; if (NET.snapT <= 0) { NET.snapT = 0.05; hostSnapshot(); }
+  NET.boardT -= dt; if (NET.boardT <= 0) { NET.boardT = 1; NET.board = playerList(); bcast({ t: 'sb', b: NET.board, ts: NET.teamScore, tm: Math.max(0, Math.ceil(NET.timeLimit - NET.matchT)) }); NET.timeLeft = Math.max(0, Math.ceil(NET.timeLimit - NET.matchT)); }
+}
+
+/* ---------- UI: multiplayer menu, lobby, tabulka ---------- */
+const LIMITS = [10, 20, 30, 50];
+function showMpMain() {
+  $('mpMain').classList.remove('hidden'); $('mpLobby').classList.add('hidden');
+  $('mpName').value = NET.name;
+  const nat = Native();
+  $('mpHostNote').textContent = nat && nat.canHost ? `Hru uvidí ostatní ve stejné Wi-Fi/LAN (port ${NET.port}). Hostitel počítá celou hru – během zápasu nedávej aplikaci do pozadí.` : 'V prohlížeči nelze server spustit – zadej vpravo IP dedikovaného serveru (node electron/relay.js) a stiskni ZALOŽIT. Kartu hostitele nenechávej na pozadí.';
+  syncMpBtns();
+}
+function syncMpBtns() {
+  $('mpMode').textContent = 'Režim: ' + MODES[NET.gm];
+  $('mpMap').textContent = 'Mapa: ' + MAPS[NET.map].name;
+  $('mpLimit').textContent = NET.gm === 'coop' ? 'Obtížnost: ' + D().name : 'Limit: ' + (NET.gm === 'tdm' ? NET.limit * 2 + ' zabití týmu' : NET.limit + ' zabití');
+}
+function renderHosts() {
+  const box = $('mpList');
+  if (!NET.hosts.length) { box.innerHTML = `<div class="note">${Native() ? 'Hledám hry v síti…' : 'Automatické hledání funguje v aplikaci pro PC a Android. Zadej IP ručně.'}</div>`; return; }
+  box.innerHTML = '';
+  for (const h of NET.hosts) {
+    const d = document.createElement('div'); d.className = 'hostItem';
+    d.innerHTML = `<b>${h.name || 'Hra'}</b> · ${h.mode || ''}<br><small>${h.map || ''} · ${h.players || 1}/${h.max || 8} · ${h.state || ''} · ${h.ip}</small>`;
+    d.onclick = () => joinGame(h.ip, h.port);
+    box.appendChild(d);
+  }
+}
+function showLobby() {
+  showOverlay('mp'); $('mpMain').classList.add('hidden'); $('mpLobby').classList.remove('hidden');
+  renderLobby();
+}
+function renderLobby() {
+  if (!isMP()) return;
+  $('lobInfo').textContent = `${MODES[NET.gm]} · ${MAPS[NET.map] ? MAPS[NET.map].name : NET.map}` + (NET.gm === 'coop' ? '' : ` · do ${NET.gm === 'tdm' ? NET.limit * 2 : NET.limit} zabití`);
+  $('lobIps').innerHTML = isHost() ? `Ostatní se připojí přes <b>Multiplayer → Připojit</b>, hra se jim zobrazí sama.<br>IP adresa pro ruční připojení: <b>${NET.ips.join(', ') || '?'}</b>` : '';
+  const pl = [...NET.players.values()];
+  $('lobPlayers').innerHTML = (NET.gm === 'tdm' ? [0, 1] : [null]).map((tm) => `<div class="lobTeam">${tm === null ? '' : `<h3 style="color:#${new THREE.Color(TEAMC[tm]).getHexString()}">${TEAMN[tm]}</h3>`}${pl.filter((p) => tm === null || p.team === tm).map((p) => `<div class="lobP" style="border-color:#${new THREE.Color(playerColor(p)).getHexString()}">${p.name}${p.id === NET.id ? ' (ty)' : ''}${p.id === 0 ? ' ★' : ''}</div>`).join('')}</div>`).join('');
+  $('lobStart').classList.toggle('hidden', !isHost());
+  $('lobTeam').classList.toggle('hidden', NET.gm !== 'tdm');
+  $('lobWait').textContent = isHost() ? `${pl.length}/8 hráčů` : `${pl.length}/8 hráčů · čeká se, až hostitel spustí hru`;
+}
+function renderBoard() {
+  const b = (isHost() ? playerList() : NET.board).slice().sort((x, y) => y[5] - x[5]);
+  const tl = NET.timeLeft != null ? `${Math.floor(NET.timeLeft / 60)}:${String(NET.timeLeft % 60).padStart(2, '0')}` : '';
+  $('board').innerHTML = `<div class="bTitle">${MODES[NET.gm]} · ${MAPS[NET.map].name}${NET.gm !== 'coop' ? ' · ' + tl : ' · vlna ' + G.wave}</div>` +
+    (NET.gm === 'tdm' ? `<div class="bTeams"><span style="color:#e86050">ČERVENÍ ${NET.teamScore[0]}</span> : <span style="color:#5a9af0">${NET.teamScore[1]} MODŘÍ</span></div>` : '') +
+    `<table class="sbt"><tr><th>Hráč</th><th>Zabití</th><th>Smrti</th><th>Body</th></tr>${b.map((r) => `<tr class="${r[0] === NET.id ? 'me' : ''}"><td style="color:#${new THREE.Color(NET.gm === 'tdm' ? TEAMC[r[2]] : PCOL[r[0] % 8]).getHexString()}">${r[6] ? '☠ ' : ''}${r[1]}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td></tr>`).join('')}</table>`;
+}
+function mpError(t) { $('mpErr').textContent = t; $('mpErr').classList.remove('hidden'); setTimeout(() => $('mpErr').classList.add('hidden'), 6000); }
+{
+  const nat = Native();
+  if (nat && nat.onHosts) nat.onHosts((h) => { NET.hosts = h || []; if (!$('mp').classList.contains('hidden')) renderHosts(); });
+  $('btnMP').onclick = () => { SFX.init(); showOverlay('mp'); showMpMain(); renderHosts(); };
+  $('mpBack').onclick = () => showOverlay('menu');
+  $('mpName').oninput = () => { NET.name = $('mpName').value.trim().slice(0, 16) || 'Hráč'; try { localStorage.setItem('mujdoom_name', NET.name); } catch (e) { /* nic */ } };
+  $('mpMode').onclick = () => { const k = Object.keys(MODES); NET.gm = k[(k.indexOf(NET.gm) + 1) % k.length]; syncMpBtns(); };
+  $('mpMap').onclick = () => { const k = Object.keys(MAPS); NET.map = k[(k.indexOf(NET.map) + 1) % k.length]; syncMpBtns(); };
+  $('mpLimit').onclick = () => {
+    if (NET.gm === 'coop') { settings.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(settings.difficulty) + 1) % DIFF_ORDER.length]; saveSettings(); syncBtns(); }
+    else NET.limit = LIMITS[(LIMITS.indexOf(NET.limit) + 1) % LIMITS.length];
+    syncMpBtns();
+  };
+  $('mpHost').onclick = () => hostGame();
+  $('mpJoin').onclick = () => { const v = $('mpIp').value.trim(); if (!v) { mpError('Zadej IP adresu hostitele.'); return; } const [ip, port] = v.split(':'); joinGame(ip, port ? +port : NET.port); };
+  $('lobStart').onclick = () => hostStartMatch();
+  $('lobLeave').onclick = () => leaveMP();
+  $('lobTeam').onclick = () => { if (isHost()) { const me = NET.players.get(NET.id); me.team = 1 - me.team; bcast({ t: 'pl', l: playerList() }); renderLobby(); } else wsSend({ t: 'team' }); };
+  addEventListener('keydown', (e) => { if (e.code === 'Tab' && isMP() && NET.inMatch) { e.preventDefault(); renderBoard(); $('board').classList.remove('hidden'); } });
+  addEventListener('keyup', (e) => { if (e.code === 'Tab') $('board').classList.add('hidden'); });
 }

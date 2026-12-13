@@ -5,7 +5,11 @@
   "backgroundColor": "#000000",
   "android": {
     "backgroundColor": "#000000",
-    "allowMixedContent": false,
+    "allowMixedContent": true,
     "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
   }
 }

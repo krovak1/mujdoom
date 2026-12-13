@@ -15,25 +15,29 @@ function playerEye(out = new V3()) { return out.set(P.pos.x, P.pos.y + P.eye, P.
 function relAngle(x, z) { return Math.atan2(-(x - P.pos.x), -(z - P.pos.z)) - P.yaw; }
 
 /* ---------- poškození hráče ---------- */
-function damagePlayer(amount, from) {
-  if (G.state !== 'playing') return;
-  let a = amount * D().dmg;
+function damagePlayer(amount, from, by = -1, head = false) {
+  if (isClient()) { if (!P.dead && by === -1 && !from) wsSend({ t: 'fall', a: r2(amount) }); return; }
+  if (G.state !== 'playing' && !(isMP() && NET.inMatch)) return;
+  if (P.dead) return;
+  let a = amount * (by === -1 ? D().dmg : 1);
   if (P.armor > 0) { const ab = Math.min(P.armor, a * 0.6); P.armor -= ab; a -= ab; }
   P.hp -= a; P.lastHurt = G.time; P.shake = Math.max(P.shake, 0.4);
   dmgFlashT = 0.12; SFX.hurt();
-  if (from) {
-    const el = document.createElement('div'); el.className = 'dmgInd';
-    el.style.transform = `rotate(${-relAngle(from.x, from.z)}rad)`;
-    $('dmgRing').appendChild(el);
-    setTimeout(() => (el.style.opacity = '0'), 350); setTimeout(() => el.remove(), 1400);
-  }
-  if (P.hp <= 0) { P.hp = 0; gameOver(); }
+  if (from) damageIndicator(from.x, from.z);
+  if (P.hp <= 0) { P.hp = 0; if (isMP()) playerKilled(NET.id, by, head); else gameOver(); }
 }
 function hitMarker(killed, head) { const hm = $('hitmarker'); hm.classList.toggle('kill', killed); hm.classList.toggle('head', head && !killed); hitT = killed ? 0.3 : 0.15; }
 
 /* ---------- zabití, série ---------- */
 const STREAKS = ['', '', 'DVOJITÉ ZABITÍ', 'TROJITÉ ZABITÍ', 'ČTYŘNÁSOBNÉ', 'MASAKR!', 'NEZASTAVITELNÝ!', 'BŮH VÁLKY!'];
-function onKill(e, head, gib) {
+function onKill(e, head, gib, by) {
+  if (isHost() && by !== undefined && by !== NET.id) { // zabil to vzdálený hráč
+    const pl = NET.players.get(by);
+    const pts = Math.round((e.T.score + (head ? 50 : 0) + (gib ? 25 : 0)) * D().score);
+    if (pl) { pl.kills++; pl.score += pts; if (pl.vamp) pl.hp = Math.min(pl.maxHp, pl.hp + pl.vamp); toClient(by, { t: 'kp', pts, n: e.T.name, h: head ? 1 : 0, g: gib ? 1 : 0 }); }
+    dropLoot(e); return;
+  }
+  const me = NET.players.get(NET.id);
   G.kills++;
   G.streak = G.time - G.streakT < 3 ? G.streak + 1 : 1; G.streakT = G.time;
   const mult = 1 + Math.min(G.streak - 1, 10) * 0.1;
@@ -46,6 +50,10 @@ function onKill(e, head, gib) {
     streakT = 1.6; SFX.streak(); G.score += 50 * G.streak;
   }
   if (P.vamp) P.hp = Math.min(P.maxHp, P.hp + P.vamp);
+  if (me) { me.kills++; me.score += pts; }
+  dropLoot(e);
+}
+function dropLoot(e) {
   const x = e.g.position.x, z = e.g.position.z;
   if (e.type === 'boss') { spawnPickup('health', x + 1.5, z); spawnPickup('armor', x - 1.5, z); spawnPickup('ammo', x, z + 1.5); spawnPickup('grenade', x, z - 1.5); }
   else {
@@ -68,12 +76,20 @@ const pickupDefs = {
   armor: { geo: new THREE.BoxGeometry(0.5, 0.5, 0.15), mat: new THREE.MeshStandardMaterial({ map: armorTex, roughness: 0.4, metalness: 0.3, emissive: 0x001133 }), col: 0x60a0ff },
   grenade: { geo: new THREE.BoxGeometry(0.4, 0.4, 0.4), mat: new THREE.MeshStandardMaterial({ map: grenTex, roughness: 0.6, emissive: 0x111100 }), col: 0xffa040 },
 };
-function spawnPickup(type, x, z) {
+function spawnPickup(type, x, z, pid) {
   const d = pickupDefs[type], m = new THREE.Mesh(d.geo, d.mat);
   m.castShadow = true; m.position.set(x, H(x, z) + 0.5, z); scene.add(m);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: d.col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 }));
   glow.scale.setScalar(1.6); m.add(glow);
-  pickups.push({ type, mesh: m, x, z, t: rand(0, 6), life: 35 });
+  const p = { type, mesh: m, x, z, t: rand(0, 6), life: isMP() && NET.gm !== 'coop' ? 60 : 35, pid: pid ?? NET.pidN++ };
+  pickups.push(p);
+  if (isHost()) bcast({ t: 'pu', i: p.pid, k: type, x: r2(x), z: r2(z) });
+}
+function gotPickup(k) {
+  if (k === 'ammo') { W.forEach((w, i) => { if (w.unlocked && WS[i].res < maxResOf(w)) WS[i].res = Math.min(maxResOf(w), WS[i].res + Math.max(2, Math.ceil(magOf(w) * 1.5))); }); pickupMsg('+ MUNICE'); }
+  else if (k === 'grenade') { P.grenades = Math.min(P.maxGrenades, P.grenades + 1); pickupMsg('+1 GRANÁT'); }
+  else if (k === 'health') pickupMsg('+35 ZDRAVÍ'); else if (k === 'armor') pickupMsg('+50 VESTA');
+  SFX.pickup();
 }
 function pickupMsg(t) { $('pickupMsg').textContent = t; $('pickupMsg').style.opacity = 1; pickupT = 1.5; }
 function updatePickups(dt) {
@@ -84,7 +100,16 @@ function updatePickups(dt) {
     p.mesh.position.y = H(p.x, p.z) + 0.6 + Math.sin(p.t * 3) * 0.1;
     p.mesh.visible = p.life > 5 || Math.sin(p.t * 20) > 0;
     let take = false;
-    if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 1.5 && Math.abs(P.pos.y - H(p.x, p.z)) < 2.2) {
+    if (isClient()) continue;
+    if (isMP()) { // vzdálení hráči
+      for (const pl of NET.players.values()) {
+        if (pl.id === NET.id || pl.dead || Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z) > 1.5 || Math.abs(pl.pos.y - H(p.x, p.z)) > 2.2) continue;
+        if (p.type === 'health') { if (pl.hp >= pl.maxHp) continue; pl.hp = Math.min(pl.maxHp, pl.hp + 35); }
+        else if (p.type === 'armor') { if (pl.armor >= 100) continue; pl.armor = Math.min(100, pl.armor + 50); }
+        toClient(pl.id, { t: 'got', k: p.type }); take = true; break;
+      }
+    }
+    if (!take && !P.dead && Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 1.5 && Math.abs(P.pos.y - H(p.x, p.z)) < 2.2) {
       if (p.type === 'health' && P.hp < P.maxHp) { P.hp = Math.min(P.maxHp, P.hp + 35); pickupMsg('+35 ZDRAVÍ'); take = true; }
       else if (p.type === 'armor' && P.armor < 100) { P.armor = Math.min(100, P.armor + 50); pickupMsg('+50 VESTA'); take = true; }
       else if (p.type === 'grenade' && P.grenades < P.maxGrenades) { P.grenades++; pickupMsg('+1 GRANÁT'); take = true; }
@@ -93,8 +118,8 @@ function updatePickups(dt) {
         if (take) pickupMsg('+ MUNICE');
       }
     }
-    if (take) SFX.pickup();
-    if (take || p.life <= 0) { scene.remove(p.mesh); p.mesh.children.forEach((c) => c.material && c.material.dispose()); pickups.splice(i, 1); }
+    if (take && !isMP()) SFX.pickup(); else if (take && pickupT === 1.5) SFX.pickup();
+    if (take || p.life <= 0) { if (isHost()) bcast({ t: 'pr', i: p.pid }); scene.remove(p.mesh); p.mesh.children.forEach((c) => c.material && c.material.dispose()); pickups.splice(i, 1); }
   }
 }
 
@@ -106,7 +131,8 @@ function showCenter(text, sub = '', dur = 2.5) {
   $('centerMsg').style.opacity = 1; centerT = dur;
 }
 function buildWave(n) {
-  const list = [], count = Math.max(3, Math.round((5 + n * 2.2) * D().count));
+  const np = isMP() ? NET.players.size : 1;
+  const list = [], count = Math.max(3, Math.round((5 + n * 2.2) * D().count * (1 + 0.5 * (np - 1))));
   let brutes = 0;
   for (let i = 0; i < count; i++) {
     const r = R();
@@ -124,11 +150,23 @@ function startWave() {
   G.list = buildWave(G.wave);
   showCenter(`VLNA ${G.wave}`, G.wave % 5 === 0 ? 'VLÁDCE SE BLÍŽÍ' : `${G.list.length} ufounů`, 2.8);
   SFX.wave();
+  if (isHost()) {
+    bcast({ t: 'cs', a: `VLNA ${G.wave}`, b: G.wave % 5 === 0 ? 'VLÁDCE SE BLÍŽÍ' : `${G.list.length} ufounů`, w: 1, d: 2.8 });
+    for (const pl of NET.players.values()) if (pl.dead) spawnPlayer(pl, false);   // padlí se vrací
+  }
 }
 function aliveCount() { return enemies.filter((e) => !e.dead).length + spawnQueue.length + scouts.filter((s) => s.task && !s.task.spawned).length; }
 function updateWaves(dt) {
   if (G.interT > 0) { G.interT -= dt; if (G.interT <= 0) startWave(); return; }
-  if (G.clearT > 0) { G.clearT -= dt; if (G.clearT <= 0) openUpgrades(); return; }
+  if (G.clearT > 0) {
+    G.clearT -= dt;
+    if (G.clearT <= 0) {
+      if (isHost()) { NET.upPending = new Set(NET.players.keys()); NET.upT = 25; bcast({ t: 'upg' }); if (!P.dead || true) openUpgrades(); }
+      else openUpgrades();
+    }
+    return;
+  }
+  if (NET.upPending) return;
   G.spawnT -= dt;
   const alive = aliveCount();
   if (G.list.length && alive < Math.max(3, Math.round(Math.min(6 + G.wave, 16) * D().alive)) && G.spawnT <= 0) {
@@ -139,6 +177,7 @@ function updateWaves(dt) {
     const bonus = G.wave * 250; G.score += bonus;
     W.forEach((w, k) => { if (w.unlocked) WS[k].res = Math.min(maxResOf(w), WS[k].res + magOf(w)); });
     showCenter(`VLNA ${G.wave} ODRAŽENA`, `bonus +${bonus} · doplněna munice`, 2.5);
+    if (isHost()) bcast({ t: 'cs', a: `VLNA ${G.wave} ODRAŽENA`, b: 'vyber si vylepšení', d: 2.5 });
     G.clearT = 2.2;
   }
 }
@@ -169,6 +208,7 @@ function openUpgrades() {
     box.appendChild(c);
   });
   G.offer = offer;
+  if (isMP() && G.state !== 'playing' && G.state !== 'paused') return;
   G.state = 'upgrade'; clearInput();
   document.exitPointerLock();
   showOverlay('upgrade');
@@ -179,7 +219,9 @@ function chooseUpgrade(u) {
   if (u.weapon !== undefined) unlockWeapon(u.weapon); else u.apply();
   G.upgradesTaken++;
   addKillFeed(`⬆ ${u.name}`, false);
-  G.interT = 6;
+  if (isClient()) wsSend({ t: 'upd', u: u.id });
+  else if (isHost()) { if (NET.upPending) NET.upPending.delete(NET.id); }
+  else G.interT = 6;
   G.state = 'starting'; showOverlay(null);
   lockPointer();
 }
@@ -224,6 +266,7 @@ function clearInput() { for (const k in keys) keys[k] = false; mouse.left = mous
    UPDATE HRÁČE / ZBRANĚ / KAMERY
    ===================================================================== */
 function updatePlayer(dt) {
+  if (P.dead) { P.eye += (0.35 - P.eye) * damp(3, dt); P.vel.set(0, 0, 0); P.recoilP *= 0.9; P.shake *= 0.9; return; }
   let fx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), fz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
   if (TOUCH.on && (TOUCH.mx || TOUCH.mz)) { fx = TOUCH.mx; fz = TOUCH.mz; }
@@ -252,7 +295,7 @@ function updatePlayer(dt) {
     if (Math.floor(prev / Math.PI) !== Math.floor(P.bob / Math.PI)) SFX.step(P.sprinting ? 0.35 : P.crouch ? 0.08 : 0.2);
   }
   const cap = Math.min(P.maxHp, D().regen + P.regenBonus), rate = D().regenRate * P.regenMul;
-  if (G.time - P.lastHurt > 5 && P.hp < cap) P.hp = Math.min(cap, P.hp + rate * dt);
+  if (!isClient() && G.time - P.lastHurt > 5 && P.hp < cap) P.hp = Math.min(cap, P.hp + rate * dt);
   P.recoilP *= 1 - damp(7, dt); P.recoilY *= 1 - damp(7, dt); P.shake *= 1 - damp(8, dt);
   if (P.throwT > 0) P.throwT -= dt;
   if (P.meleeT > 0) P.meleeT -= dt;
@@ -339,9 +382,16 @@ function updateSlots() {
 function updateHUD() {
   const w = W[P.wi], s = WS[P.wi];
   setT('score', G.score); setT('kills', G.kills);
-  setT('waveTitle', G.wave ? `VLNA ${G.wave}` : 'PŘIPRAV SE');
-  const left = aliveCount() + G.list.length;
-  setT('enemyCount', G.interT > 0 ? `další vlna za ${Math.ceil(G.interT)} s` : `Ufounů: ${left}`);
+  if (isMP() && NET.gm !== 'coop') {
+    const tl = NET.timeLeft != null ? `${Math.floor(NET.timeLeft / 60)}:${String(NET.timeLeft % 60).padStart(2, '0')}` : '';
+    setT('waveTitle', NET.gm === 'tdm' ? `ČERVENÍ ${NET.teamScore[0]} : ${NET.teamScore[1]} MODŘÍ` : 'DEATHMATCH');
+    const me = NET.players.get(NET.id);
+    setT('enemyCount', `${me ? me.kills : 0} zabití · cíl ${NET.gm === 'tdm' ? NET.limit * 2 : NET.limit} · ${tl}`);
+  } else {
+    setT('waveTitle', G.wave ? `VLNA ${G.wave}` : 'PŘIPRAV SE');
+    const left = isClient() && NET.wv ? NET.wv[1] : aliveCount() + G.list.length;
+    setT('enemyCount', G.interT > 0 ? `další vlna za ${Math.ceil(G.interT)} s` : `Ufounů: ${left}` + (isMP() ? ` · hráčů ${[...NET.players.values()].filter((p) => !p.dead).length}/${NET.players.size}` : ''));
+  }
   const hp = Math.ceil(P.hp);
   setT('hpText', `${hp} / ${P.maxHp}`);
   $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%';
@@ -360,9 +410,10 @@ function updateHUD() {
   $('vignette').style.opacity = clamp((P.maxHp * 0.4 - P.hp) / (P.maxHp * 0.4), 0, 1) * (0.75 + 0.25 * Math.sin(G.time * 6));
   setT('usePrompt', AIR.near ? (AIR.state === 'ready' ? (TOUCH.on ? 'ťukni na ☢ – LETECKÝ ÚDER' : '[E] SPUSTIT LETECKÝ ÚDER') : AIR.state === 'cooldown' ? `letecký úder se dobíjí – ${Math.ceil(AIR.cd)} s` : 'LETECKÝ ÚDER PROBÍHÁ') : AIR.state === 'siren' ? `☢ LETECKÝ ÚDER ZA ${Math.ceil(AIR.t)} s – UKRYJ SE` : '');
   $('usePrompt').classList.toggle('alarm', AIR.state === 'siren');
-  const b = G.boss;
-  $('bossBar').classList.toggle('hidden', !b);
-  if (b) $('bossFill').style.width = Math.max(0, b.hp / b.maxHp * 100) + '%';
+  const bf = isClient() ? (NET.wv && NET.wv[4] >= 0 ? NET.wv[4] : null) : G.boss ? Math.max(0, G.boss.hp / G.boss.maxHp) : null;
+  $('bossBar').classList.toggle('hidden', bf === null);
+  if (bf !== null) $('bossFill').style.width = bf * 100 + '%';
+  $('deadMsg').classList.toggle('hidden', !P.dead);
 }
 const mm = $('minimap'), mctx = mm.getContext('2d');
 const MMC = { grey: '#7dff9a', hunter: '#ff4060', drone: '#40d0ff', brute: '#ffa040', boss: '#d070ff' };
@@ -386,6 +437,12 @@ function drawMinimap() {
     const d = Math.hypot(x, y); if (d > 92) { x *= 92 / d; y *= 92 / d; }
     mctx.fillStyle = MMC[e.type]; mctx.beginPath(); mctx.arc(x, y, e.type === 'boss' ? 6 : e.type === 'brute' ? 4.5 : 3.2, 0, 7); mctx.fill();
   }
+  if (isMP()) for (const pl of NET.players.values()) {
+    if (pl.id === NET.id || pl.dead || !pl.model) continue;
+    let x = (pl.model.g.position.x - P.pos.x) * S, y = (pl.model.g.position.z - P.pos.z) * S;
+    const d = Math.hypot(x, y); if (d > 92) { x *= 92 / d; y *= 92 / d; }
+    mctx.fillStyle = '#' + new THREE.Color(playerColor(pl)).getHexString(); mctx.beginPath(); mctx.moveTo(x, y - 5); mctx.lineTo(x + 4, y + 4); mctx.lineTo(x - 4, y + 4); mctx.closePath(); mctx.fill();
+  }
   for (const q of spawnQueue) { const x = (q.x - P.pos.x) * S, y = (q.z - P.pos.z) * S; mctx.strokeStyle = '#2aff9a'; mctx.beginPath(); mctx.arc(x, y, 6, 0, 7); mctx.stroke(); }
   mctx.restore();
   mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(100, 92); mctx.lineTo(106, 106); mctx.lineTo(100, 103); mctx.lineTo(94, 106); mctx.closePath(); mctx.fill();
@@ -408,6 +465,7 @@ function resetGame() {
   P.pos.set(MAP.spawn[0], H(MAP.spawn[0], MAP.spawn[1]), MAP.spawn[1]); P.vel.set(0, 0, 0);
   W[3].unlocked = false; W[4].unlocked = false;
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
+  P.dead = false; NET.upPending = null;
   Object.assign(G, { wave: 0, list: [], spawnT: 0, interT: 3, clearT: 0, score: 0, kills: 0, time: 0, streak: 0, streakT: -9, slowmo: 0, boss: null, upgradesTaken: 0 });
   rebuildShootables(); resetAirstrike();
   $('killfeed').innerHTML = '';
@@ -424,7 +482,7 @@ function lockPointer() {
 }
 function lockFailed() { if (G.state === 'starting') { G.state = 'paused'; showOverlay('pause'); } }
 document.addEventListener('pointerlockerror', lockFailed);
-function showOverlay(id) { ['menu', 'pause', 'gameover', 'upgrade'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
+function showOverlay(id) { $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (locked) { if (G.state === 'paused' || G.state === 'starting') { G.state = 'playing'; showOverlay(null); $('hud').classList.remove('hidden'); } }
@@ -432,9 +490,9 @@ document.addEventListener('pointerlockchange', () => {
 });
 $('btnStart').onclick = () => { SFX.init(); resetGame(); G.state = 'starting'; lockPointer(); };
 $('btnResume').onclick = () => { SFX.init(); G.state = 'starting'; lockPointer(); };
-$('btnRestart').onclick = () => { SFX.init(); resetGame(); G.state = 'starting'; lockPointer(); };
-$('btnMenu').onclick = () => { G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
-$('btnQuit').onclick = () => { G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
+$('btnRestart').onclick = () => { SFX.init(); if (isMP()) { if (isHost()) hostStartMatch(); return; } resetGame(); G.state = 'starting'; lockPointer(); };
+$('btnMenu').onclick = () => { if (isMP()) { if (isHost()) { NET.inMatch = false; bcast({ t: 'lobby' }); G.state = 'menu'; $('hud').classList.add('hidden'); enemies.forEach((e) => scene.remove(e.g)); enemies.length = 0; showLobby(); } else leaveMP(); return; } G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
+$('btnQuit').onclick = () => { if (isMP()) { leaveMP(); return; } G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
 function applyQuality() {
   const hi = HIGH();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, hi ? 1.5 : 1));
@@ -464,6 +522,7 @@ function gameOver() {
   G.state = 'dead'; clearInput();
   const record = G.score > G.best;
   if (record) { G.best = G.score; try { localStorage.setItem('mujdoom_best2', G.best); } catch (e) { /* nic */ } }
+  $('goTitle').textContent = 'UNESLI TĚ'; $('btnRestart').classList.remove('hidden'); $('btnRestart').textContent = 'ZNOVU'; $('btnMenu').textContent = 'MENU';
   $('goStats').innerHTML = `Mapa: <b>${MAP.name}</b> · Obtížnost: <b>${D().name}</b><br>Přežité vlny: <b>${Math.max(0, G.wave - 1)}</b><br>Zabití ufouni: <b>${G.kills}</b><br>Skóre: <b>${G.score}</b>${record ? '<br><b class="rec">NOVÝ REKORD!</b>' : `<br>Rekord: ${G.best}`}`;
   document.exitPointerLock();
   setTimeout(() => { if (G.state === 'dead') { showOverlay('gameover'); $('hud').classList.add('hidden'); } }, 1400);
@@ -490,29 +549,37 @@ function loop(now) {
   if (G.slowmo > 0) { G.slowmo -= realDt; dt *= G.slowmo > 0.5 ? 0.3 : 0.3 + (0.5 - G.slowmo) * 1.4; }
   worldT += dt;
   const playing = G.state === 'playing';
-  if (playing || G.state === 'dead') {
-    if (playing) {
+  const mp = isMP() && NET.inMatch && G.state !== 'menu';
+  if (playing || G.state === 'dead' || mp) {
+    if (playing || mp) {
       G.time += dt;
-      updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateAirstrike(dt);
-      if (P.hp < 30) { heartT -= dt; if (heartT <= 0) { heartT = 0.9; SFX.heartbeat(); } }
-    }
-    if (G.state === 'dead') { P.eye += (0.3 - P.eye) * damp(3, dt); updateProjectiles(dt); }
+      if (playing) { updatePlayer(dt); updateWeapon(dt); } else if (P.dead) updatePlayer(dt);
+      if (!isClient()) {
+        updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt);
+        if (!isMP() || NET.gm === 'coop') updateWaves(dt);
+        updatePickups(dt); updateAirstrike(dt);
+      } else { updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); }
+      if (P.hp < 30 && !P.dead) { heartT -= dt; if (heartT <= 0) { heartT = 0.9; SFX.heartbeat(); } }
+      if (mp) netTick(dt);
+    } else if (isMP()) netTick(dt);
+    if (G.state === 'dead' && !mp) { P.eye += (0.3 - P.eye) * damp(3, dt); updateProjectiles(dt); }
     updateFX(dt);
     updateCamera();
     updateViewmodel(dt);
   } else if (G.state === 'menu' || G.state === 'starting' && !G.wave && !G.time) {
+    if (isMP()) netTick(realDt);
     menuT += realDt * 0.035;
     camera.position.set(Math.sin(menuT) * 50, H(0, 0) + 12, Math.cos(menuT) * 50);
     camera.lookAt(10, 25, -30);
     updateFX(realDt); updateSpawns(realDt);
   }
   updateWorld(dt, worldT);
-  SFX.updateMusic(G.state === 'menu' ? 0.18 : playing ? (G.interT > 0 || G.clearT > 0 ? 0.12 : 0.32) : 0.08);
+  SFX.updateMusic(G.state === 'menu' ? 0.18 : playing || mp ? (isMP() && NET.gm !== 'coop' ? 0.2 : G.interT > 0 || G.clearT > 0 ? 0.12 : 0.32) : 0.08);
   if (dmgFlashT > 0) { dmgFlashT -= realDt; $('dmgFlash').style.opacity = 1; } else $('dmgFlash').style.opacity = 0;
   if (hitT > 0) { hitT -= realDt; $('hitmarker').style.opacity = 1; } else $('hitmarker').style.opacity = 0;
   if (centerT > 0) { centerT -= realDt; if (centerT <= 0) $('centerMsg').style.opacity = 0; }
   if (pickupT > 0) { pickupT -= realDt; if (pickupT <= 0) $('pickupMsg').style.opacity = 0; }
-  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } const u = document.querySelector('#touch [data-b="use"]'); if (u) u.classList.toggle('hidden', !(AIR.near && AIR.state === 'ready')); }
+  if (TOUCH.on) { const show = G.state === 'playing'; if (show !== touchShown) { touchShown = show; $('touch').classList.toggle('hidden', !show); } const u = document.querySelector('#touch [data-b="use"]'); if (u) u.classList.toggle('hidden', !(AIR.near && AIR.state === 'ready')); const bb = document.querySelector('#touch [data-b="board"]'); if (bb) bb.classList.toggle('hidden', !isMP()); }
   if (streakT > 0) { streakT -= realDt; if (streakT <= 0) $('streak').classList.remove('pop'); }
 
   sky.position.copy(camera.position);
@@ -531,6 +598,6 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
-  G.time += dt; updatePlayer(dt); updateWeapon(dt); updateEnemies(dt); updateProjectiles(dt); updateSpawns(dt); updateWaves(dt); updatePickups(dt); updateAirstrike(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
+  G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt };
+window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; } };

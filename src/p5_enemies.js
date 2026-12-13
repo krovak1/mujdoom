@@ -14,6 +14,7 @@ let shootables = staticShootables.slice();
 function rebuildShootables() {
   shootables = staticShootables.slice();
   for (const e of enemies) if (!e.dead && e.spawnT <= 0) shootables.push(...e.meshes);
+  if (typeof NET !== 'undefined' && isMP()) shootables.push(...remoteMeshes());
 }
 
 /* ---------- modely ---------- */
@@ -165,7 +166,8 @@ function createEnemy(type, x, z) {
   else if (type === 'drone') modelDrone(e);
   else modelBrute(e, type === 'boss');
   const hpScale = 1 + (G.wave - 1) * 0.06;
-  e.hp = e.maxHp = T.hp * hpScale * D().hp * (type === 'boss' ? 1 + Math.floor(G.wave / 5 - 1) * 0.35 : 1);
+  e.eid = NET.eidN++;
+  e.hp = e.maxHp = T.hp * hpScale * D().hp * (isHost() ? 1 + 0.3 * (NET.players.size - 1) : 1) * (type === 'boss' ? 1 + Math.floor(G.wave / 5 - 1) * 0.35 : 1);
   g.scale.setScalar(0.01);
   g.position.set(x, H(x, z) + (T.fly ? e.flyH : 0), z);
   g.rotation.y = Math.atan2(P.pos.x - x, P.pos.z - z);
@@ -183,13 +185,14 @@ for (let i = 0; i < 3; i++) {
 }
 const spawnQueue = [];
 function findSpawnSpot() {
+  const tgs = netTargets(), base = tgs.length ? pick(tgs).pos : P.pos;
   const small = BOUND < 120;
   for (let k = 0; k < 120; k++) {
     const a = rand(0, Math.PI * 2), d = small ? rand(25, 90) : rand(40, 110);
-    const x = P.pos.x + Math.cos(a) * d, z = P.pos.z + Math.sin(a) * d;
-    if (spotFree(x, z, 1.6)) return [x, z];
+    const x = base.x + Math.cos(a) * d, z = base.z + Math.sin(a) * d;
+    if (spotFree(x, z, 1.6) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
   }
-  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && Math.hypot(x - P.pos.x, z - P.pos.z) > 15) return [x, z]; }
+  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
   return [0, 0];
 }
 function requestSpawn(type) {
@@ -199,6 +202,7 @@ function requestSpawn(type) {
   else spawnQueue.push({ x, z, type, t: type === 'boss' ? 2.5 : 1.8, beamed: false });
 }
 function doBeamSpawn(x, z, type, dur) {
+  if (isHost()) bcast({ t: 'bm', x: r2(x), z: r2(z), k: type });
   beamAt(x, z, dur, type === 'boss' ? 0xc070ff : 0x2aff9a);
   const d = Math.hypot(x - P.pos.x, z - P.pos.z);
   SFX.beam(clamp(1.3 - d / 100, 0.15, 1.3), -Math.sin(relAngle(x, z)) * 0.7);
@@ -234,29 +238,31 @@ function updateSpawns(dt) {
 
 /* ---------- útoky ---------- */
 function enemyBolt(e, from, spec, spreadMul = 1, aimAt) {
-  const target = aimAt ? aimAt.clone() : tmpA.set(P.pos.x, P.pos.y + P.eye * 0.75, P.pos.z).clone();
+  const tg = e.tg || { pos: P.pos, vel: P.vel, eye: P.eye, crouch: P.crouch };
+  const target = aimAt ? aimAt.clone() : new V3(tg.pos.x, tg.pos.y + tg.eye * 0.75, tg.pos.z);
   const spd = spec.speed * D().proj;
   const dist = from.distanceTo(target), t = dist / spd;
-  target.x += P.vel.x * t * 0.6; target.z += P.vel.z * t * 0.6;
-  const inacc = D().inacc * (1 - e.T.acc) * (0.5 + dist / 40) * spreadMul * (P.crouch ? 1.2 : 1) * (Math.hypot(P.vel.x, P.vel.z) > 6 ? 1.3 : 1);
+  target.x += tg.vel.x * t * 0.6; target.z += tg.vel.z * t * 0.6;
+  const inacc = D().inacc * (1 - e.T.acc) * (0.5 + dist / 40) * spreadMul * (tg.crouch ? 1.2 : 1) * (Math.hypot(tg.vel.x, tg.vel.z) > 6 ? 1.3 : 1);
   target.add(tmpB.set(rand(-1, 1), rand(-0.6, 0.8), rand(-1, 1)).multiplyScalar(inacc * 1.6));
   const vel = target.sub(from).normalize().multiplyScalar(spd);
   const color = spec.kind === 'heavy' ? COL.fire : spec.kind === 'boss' ? COL.purple : COL.beam;
-  spawnProjectile({ kind: spec.kind, owner: 'enemy', pos: from.clone(), vel, dmg: spec.dmg, splash: spec.splash || 0, splashR: spec.splashR || 0, size: spec.size, color, from: e.g.position.clone(), life: 5 });
+  spawnProjectile({ kind: spec.kind, owner: 'enemy', pos: from.clone(), vel: vel.clone(), dmg: spec.dmg, splash: spec.splash || 0, splashR: spec.splashR || 0, size: spec.size, color, from: e.g.position.clone(), life: 5 });
   emit(glowSys, from, tmpB.set(0, 0, 0), spec.size * 8, 0.1, 0.12, color);
   const d = from.distanceTo(camera.position);
   SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, -Math.sin(relAngle(from.x, from.z)) * 0.8, spec.kind !== 'bolt');
 }
 function enemyMeleeHit(e, dmg) {
-  damagePlayer(dmg, e.g.position);
-  P.vel.add(tmpA.set(P.pos.x - e.g.position.x, 0, P.pos.z - e.g.position.z).normalize().multiplyScalar(6)); P.vel.y += 2;
+  const tg = e.tg; if (!tg) return;
+  applyDamage(tg.id, dmg, e.g.position.clone(), -1);
+  if (tg.local) { P.vel.add(tmpA.set(P.pos.x - e.g.position.x, 0, P.pos.z - e.g.position.z).normalize().multiplyScalar(6)); P.vel.y += 2; }
 }
 function bossAttack(e, dist) {
   e.bossT -= 1;
   const phase = e.bossPhase++ % 4;
   const from = e.muzzles[phase % 2].getWorldPosition(new V3());
   if (phase === 0 || phase === 2) { // vějíř
-    const base = tmpC.set(P.pos.x, P.pos.y + 1, P.pos.z);
+    const tp = (e.tg || { pos: P.pos }).pos, base = tmpC.set(tp.x, tp.y + 1, tp.z);
     for (let i = -4; i <= 4; i++) {
       const dir = base.clone().sub(from); const ang = i * 0.09;
       const c = Math.cos(ang), s = Math.sin(ang); const x = dir.x * c - dir.z * s; dir.z = dir.x * s + dir.z * c; dir.x = x;
@@ -301,32 +307,36 @@ function buildNav() {
     const x = (i + 0.5) * cell - NAV.half, z = (j + 0.5) * cell - NAV.half;
     if (Math.abs(x) > BOUND - 0.5 || Math.abs(z) > BOUND - 0.5) NAV.blocked[i * n + j] = 1;
   }
-  NAV.pcell = -1; NAV.t = 0;
+  NAV.pcell = -1; NAV.pkey = ''; NAV.t = 0;
 }
 const navCell = (x, z) => { const i = Math.floor((x + NAV.half) / NAV.cell), j = Math.floor((z + NAV.half) / NAV.cell); return i < 0 || j < 0 || i >= NAV.n || j >= NAV.n ? -1 : i * NAV.n + j; };
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-function updateFlow() {
-  const n = NAV.n, B = NAV.blocked, D = NAV.dist, Q = NAV.queue;
-  let start = navCell(P.pos.x, P.pos.z);
-  if (start < 0) return;
-  if (B[start]) { // hráč na bedně apod. → nejbližší volná buňka
-    const si = Math.floor(start / n), sj = start % n; let best = -1;
-    for (let rr = 1; rr < 6 && best < 0; rr++) for (let di = -rr; di <= rr && best < 0; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) { best = i * n + j; break; } }
-    if (best < 0) return; start = best;
-  }
-  if (start === NAV.pcell) return;
-  NAV.pcell = start;
-  D.fill(-1); D[start] = 0;
-  let qh = 0, qt = 0; Q[qt++] = start;
+function freeCellNear(c) {
+  const n = NAV.n, B = NAV.blocked;
+  if (c < 0) return -1; if (!B[c]) return c;
+  const si = Math.floor(c / n), sj = c % n;
+  for (let rr = 1; rr < 6; rr++) for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) return i * n + j; }
+  return -1;
+}
+function updateFlow() { // BFS ze všech živých hráčů zároveň → každý ufoun jde k nejbližšímu
+  const n = NAV.n, B = NAV.blocked, Dd = NAV.dist, Q = NAV.queue;
+  const starts = [...new Set(netTargets().map((t) => freeCellNear(navCell(t.pos.x, t.pos.z))).filter((c) => c >= 0))];
+  if (!starts.length) return;
+  const key = starts.join(',');
+  if (key === NAV.pkey) return;
+  NAV.pkey = key;
+  Dd.fill(-1);
+  let qh = 0, qt = 0;
+  for (const c of starts) { Dd[c] = 0; Q[qt++] = c; }
   while (qh < qt) {
-    const c = Q[qh++], ci = (c / n) | 0, cj = c - ci * n, nd = D[c] + 1;
+    const c = Q[qh++], ci = (c / n) | 0, cj = c - ci * n, nd = Dd[c] + 1;
     for (let k = 0; k < 8; k++) {
       const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
       if (i < 0 || j < 0 || i >= n || j >= n) continue;
       const id = i * n + j;
-      if (B[id] || D[id] >= 0) continue;
-      if (k >= 4 && (B[ci * n + j] || B[i * n + cj])) continue; // žádné řezání rohů
-      D[id] = nd; Q[qt++] = id;
+      if (B[id] || Dd[id] >= 0) continue;
+      if (k >= 4 && (B[ci * n + j] || B[i * n + cj])) continue;
+      Dd[id] = nd; Q[qt++] = id;
     }
   }
 }
@@ -349,7 +359,7 @@ const _flow = new V3();
 
 /* ---------- AI ---------- */
 function updateEnemies(dt) {
-  const pe = playerEye(new V3()), pd = new V3();
+  const pe = new V3(), pd = new V3(), TG = netTargets();
   let bossAlive = null;
   if (navDirty) buildNav();
   NAV.t -= dt; if (NAV.t <= 0) { NAV.t = 0.35; updateFlow(); }
@@ -365,7 +375,14 @@ function updateEnemies(dt) {
       if (e.spawnT <= 0) { e.g.scale.setScalar(T.scale); rebuildShootables(); SFX.screech(0.5, -Math.sin(relAngle(gp.x, gp.z)) * 0.7, e.type === 'brute' || e.type === 'boss' ? 0.5 : 1); }
       continue;
     }
-    pd.set(P.pos.x - gp.x, 0, P.pos.z - gp.z);
+    // cíl = nejbližší živý hráč
+    let tg = null, bd = 1e9;
+    for (const t of TG) { const d = (t.pos.x - gp.x) ** 2 + (t.pos.z - gp.z) ** 2; if (d < bd) { bd = d; tg = t; } }
+    if (!tg) { e.hasLos = false; e.burstLeft = 0; animateWalk(e, 0, dt); continue; }
+    if (e.tg && e.tg.id !== tg.id) e.losT = 0;
+    e.tg = tg;
+    pe.set(tg.pos.x, tg.pos.y + tg.eye, tg.pos.z);
+    pd.set(tg.pos.x - gp.x, 0, tg.pos.z - gp.z);
     const dist = pd.length() || 1e-3; pd.divideScalar(dist);
     e.losT -= dt;
     if (e.losT <= 0) {
@@ -390,7 +407,7 @@ function updateEnemies(dt) {
       mx = bx - bz * zig; mz = bz + bx * zig;
       if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, -Math.sin(relAngle(gp.x, gp.z)) * 0.7, 1.3); }
       if (e.air) spd = e.leapV;
-      if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(P.pos.y - gp.y) < 1.8) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
+      if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(tg.pos.y - gp.y) < 1.8) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
       if (dist < 1.2) spd = 0;
     } else {
       if (!e.hasLos || dist > e.prefer) {
@@ -430,7 +447,7 @@ function updateEnemies(dt) {
       if (e.burstLeft <= 0 && G.time >= e.nextShot) e.burstLeft = T.burst;
       if (e.burstLeft > 0 && G.time >= e.nextShot) {
         enemyBolt(e, e.muzzle.getWorldPosition(new V3()), T.bolt);
-        if (G.state !== 'playing') return;
+        if (G.state === 'dead' && !isMP()) return;
         e.burstLeft--;
         e.nextShot = G.time + (e.burstLeft > 0 ? T.gap : rand(T.pause[0], T.pause[1]) * D().pause);
       }
@@ -443,8 +460,9 @@ function updateEnemies(dt) {
 function updateDrone(e, dt, dist, pd) {
   const gp = e.g.position;
   e.orbit += dt * 0.5;
-  const tx = P.pos.x + Math.cos(e.orbit) * e.orbitR, tz = P.pos.z + Math.sin(e.orbit) * e.orbitR;
-  const ty = Math.max(H(tx, tz), P.pos.y) + e.flyH + Math.sin(G.time * 2 + e.phase) * 0.6;
+  const tp = e.tg.pos;
+  const tx = tp.x + Math.cos(e.orbit) * e.orbitR, tz = tp.z + Math.sin(e.orbit) * e.orbitR;
+  const ty = Math.max(H(tx, tz), tp.y) + e.flyH + Math.sin(G.time * 2 + e.phase) * 0.6;
   tmpA.set(tx - gp.x, ty - gp.y, tz - gp.z);
   const d = tmpA.length();
   if (d > 0.1) gp.addScaledVector(tmpA.normalize(), Math.min(d, e.T.speed * dt * (e.flinchT > 0 ? 0.3 : 1)));
@@ -481,7 +499,16 @@ function animateWalk(e, sp, dt) {
 /* ---------- zásah a smrt ---------- */
 function hurtEnemy(e, dmg, head, point, dir, o = {}) {
   if (e.dead) return false;
+  if (isClient()) { // klient jen hlásí zásah hostiteli
+    e.mats.forEach((m) => { if (m.emissive) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.6; } }); e.hitT = 0.07;
+    burst(point, dir.clone().negate(), COL.blood, head ? 16 : 8, 3.5, 0.05, 9.8, 0.6);
+    damageNumber(point, dmg, head);
+    wsSend({ t: 'hit', k: 'e', i: e.eid, d: r2(dmg), h: head ? 1 : 0, p: [r2(point.x), r2(point.y), r2(point.z)] });
+    SFX.hit(head);
+    return false;
+  }
   e.hp -= dmg;
+  if (isHost()) bcast({ t: 'eh', i: e.eid, p: [r2(point.x), r2(point.y), r2(point.z)], h: head ? 1 : 0 }, o.by);
   e.mats.forEach((m) => { if (m.emissive) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.6; } }); e.hitT = 0.07;
   e.flinchT = Math.max(e.flinchT, e.type === 'boss' ? 0.05 : 0.15);
   if (e.seenT <= 0) e.seenT = G.time - 0.3;
@@ -492,26 +519,30 @@ function hurtEnemy(e, dmg, head, point, dir, o = {}) {
   if (e.type !== 'boss' && e.type !== 'brute') e.knock.addScaledVector(tmpA.set(dir.x, 0, dir.z).normalize(), o.explosive ? 10 : 1.2);
   if (e.hp <= 0) {
     const gib = o.explosive || (o.shotgun && R() < 0.6) || e.hp < -e.maxHp * 0.6 || e.type === 'drone';
-    killEnemy(e, head, gib, o.from || point);
+    killEnemy(e, head, gib, o.from || point, o.by);
     return true;
   }
   if (!o.explosive && !head) SFX.hit(false); else if (head) SFX.hit(true);
   return false;
 }
-function killEnemy(e, head, gib, from) {
+function killEnemy(e, head, gib, from, by) {
+  if (isHost()) bcast({ t: 'ek', i: e.eid, h: head ? 1 : 0, g: gib ? 1 : 0, f: [r2(from.x), r2(from.y), r2(from.z)] });
+  enemyDeathFX(e, head, gib, from, by === undefined || by === NET.id);
+  onKill(e, head, gib, by);
+}
+function enemyDeathFX(e, head, gib, from, mine = false) {
   e.dead = true; e.deadT = 0;
   e.mats.forEach((m) => { m.emissiveIntensity = 0; });
   rebuildShootables();
   const rel = relAngle(e.g.position.x, e.g.position.z), d = e.g.position.distanceTo(P.pos);
   SFX.alienDie(clamp(1.2 - d / 90, 0.15, 1), -Math.sin(rel) * 0.7, e.type === 'brute' || e.type === 'boss' ? 0.45 : e.type === 'hunter' ? 1.4 : 1);
-  SFX.kill(head);
-  onKill(e, head, gib);
+  if (mine) SFX.kill(head);
   if (e.type === 'boss') { bossDeath(e); return; }
   if (e.type === 'drone') { e.droneFall = true; e.vy = 0; return; }
   if (gib) { e.gibbed = true; gibEnemy(e, from, 9); e.remove = true; scene.remove(e.g); }
 }
 function bossDeath(e) {
-  G.slowmo = 2.2;
+  if (!isMP()) G.slowmo = 2.2;
   const c = e.g.position.clone();
   for (let i = 0; i < 6; i++) setTimeout(() => explosionFX(c.clone().add(tmpA.set(rand(-2, 2), rand(1, 5), rand(-2, 2))), 4, i % 2 ? 'fire' : 'plasma'), i * 180);
   setTimeout(() => { if (!e.remove) { gibEnemy(e, c, 14); e.remove = true; scene.remove(e.g); SFX.explosion(1.3); } }, 1100);
@@ -523,8 +554,8 @@ function updateDeath(e, dt) {
     e.vy -= 15 * dt; gp.y += e.vy * dt; e.g.rotation.x += dt * 4; e.g.rotation.z += dt * 7;
     if (R() < 0.5) emit(smokeSys, gp, tmpB.set(0, 1, 0), 0.4, 1.5, 1.2, COL.smoke, { a: 0.7, fade: 1 });
     if (gp.y <= H(gp.x, gp.z) + 0.3) {
-      e.droneFall = false; explosionFX(gp, 2.5, 'fire'); SFX.explosion(clamp(1 - gp.distanceTo(P.pos) / 80, 0.1, 0.8));
-      if (gp.distanceTo(P.pos) < 3) damagePlayer(15, gp.clone());
+      e.droneFall = false;
+      if (!e.remote) explodeAt(gp.clone(), 3, 15, 'enemy', 'fire');
       gibEnemy(e, gp.clone().add(tmpA.set(0, -1, 0)), 6); e.remove = true; scene.remove(e.g);
     }
     return;

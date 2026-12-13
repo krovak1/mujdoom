@@ -150,14 +150,22 @@ function buildJet() {
 }
 function triggerAirstrike() {
   if (AIR.state !== 'ready') return;
+  if (isClient()) { wsSend({ t: 'air' }); return; }
+  if (isHost()) bcast({ t: 'air', s: 'siren' });
   AIR.state = 'siren'; AIR.t = 10; AIR.sirenT = 0;
   showCenter('LETECKÝ ÚDER ZA 10 s', 'ukryj se pod střechou!', 3);
   addKillFeed('📡 Letecký úder vyžádán', false);
 }
 function updateAirstrike(dt) {
   if (!MAP || MAP.id !== 'base') { AIR.near = false; return; }
-  AIR.near = Math.hypot(P.pos.x - AIR.x, P.pos.z - AIR.z) < 2.4;
-  if (AIR.near && AIR.state === 'ready' && keys.KeyE) triggerAirstrike();
+  AIR.near = !P.dead && Math.hypot(P.pos.x - AIR.x, P.pos.z - AIR.z) < 2.4;
+  if (AIR.near && AIR.state === 'ready' && keys.KeyE) { keys.KeyE = false; triggerAirstrike(); }
+  if (isClient()) { // stav řídí hostitel – tady jen vizuál
+    if (AIR.lamp) AIR.lamp.color.setHex(AIR.state === 'ready' ? 0x30ff60 : (Math.sin(G.time * 12) > 0 ? 0xff2020 : 0x400000));
+    if (AIR.state === 'siren') { AIR.sirenT -= dt; if (AIR.sirenT <= 0) { AIR.sirenT = 1; SFX.siren(); } }
+    for (const j of AIR.jets) if (j.visible) { j.position.z -= j.userData.v * dt; if (j.position.z < -250) j.visible = false; }
+    return;
+  }
   if (AIR.lamp) AIR.lamp.color.setHex(AIR.state === 'ready' ? 0x30ff60 : (Math.sin(G.time * 12) > 0 ? 0xff2020 : 0x400000));
   if (AIR.state === 'siren') {
     AIR.t -= dt; AIR.sirenT -= dt;

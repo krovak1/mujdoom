@@ -42,6 +42,7 @@
   <div id="reloadMsg"></div>
   <div id="pickupMsg"></div>
   <div id="usePrompt"></div>
+  <div id="deadMsg" class="hidden">PADL JSI</div>
 </div>
 
 <div id="vignette"></div>
@@ -52,6 +53,7 @@
     <h1>MUJ<span>DOOM</span></h1>
     <div class="sub">INVAZE · PARK POD MATEŘSKOU LODÍ</div>
     <button class="btn" id="btnStart">HRÁT</button>
+    <button class="btn" id="btnMP">MULTIPLAYER</button>
     <div class="set"><button class="btn small mapBtn"></button></div>
     <div class="touchHelp">LEVÁ STRANA: pohyb (vytlač joystick nahoru až za okraj = sprint) · PRAVÁ STRANA: rozhlížení tažením · 🔥 střelba (táhni prstem i při střelbě) · ◎ míření · ⤒ skok · ⤓ přikrčení · R přebít · ⇄ zbraň (nebo ťukni na slot) · 💣 granát · 👊 úder · 🔦 baterka</div>
     <div class="controls">
@@ -78,6 +80,7 @@
 <div id="pause" class="overlay hidden">
   <div class="card">
     <h1 style="font-size:56px">PAUZA</h1>
+    <div class="note hidden" id="pauseMP">Multiplayer – hra mezitím běží dál.</div>
     <button class="btn" id="btnResume">POKRAČOVAT</button>
     <div class="set">Citlivost myši <input type="range" min="0.3" max="2.5" step="0.05" class="sens"></div>
     <div class="set">Hlasitost <input type="range" min="0" max="1" step="0.05" class="vol"></div>
@@ -96,9 +99,47 @@
   </div>
 </div>
 
+<div id="mp" class="overlay hidden">
+  <div class="card wide">
+    <h1 style="font-size:46px">MULTI<span>PLAYER</span></h1>
+    <div class="sub">LAN · až 8 hráčů · PC, Android i prohlížeč dohromady</div>
+    <div id="mpErr" class="mpErr hidden"></div>
+    <div id="mpMain">
+      <div class="set">Přezdívka <input id="mpName" maxlength="16" class="txt"></div>
+      <div class="mpCols">
+        <div class="mpCol">
+          <h3>ZALOŽIT HRU</h3>
+          <button class="btn small" id="mpMode"></button>
+          <button class="btn small" id="mpMap"></button>
+          <button class="btn small" id="mpLimit"></button>
+          <div class="note" id="mpHostNote"></div>
+          <button class="btn" id="mpHost">ZALOŽIT</button>
+        </div>
+        <div class="mpCol">
+          <h3>PŘIPOJIT SE</h3>
+          <div id="mpList"></div>
+          <div class="set"><input id="mpIp" class="txt" placeholder="IP adresa, např. 192.168.1.20"> <button class="btn small" id="mpJoin">PŘIPOJIT</button></div>
+        </div>
+      </div>
+      <button class="btn small" id="mpBack">ZPĚT</button>
+    </div>
+    <div id="mpLobby" class="hidden">
+      <div class="sub" id="lobInfo"></div>
+      <div class="note" id="lobIps"></div>
+      <div id="lobPlayers"></div>
+      <div class="note" id="lobWait"></div>
+      <button class="btn small" id="lobTeam">ZMĚNIT TÝM</button>
+      <button class="btn" id="lobStart">START HRY</button>
+      <div><button class="btn small" id="lobLeave">ODEJÍT</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="board" class="hidden"></div>
+
 <div id="gameover" class="overlay hidden">
   <div class="card">
-    <h1 style="font-size:60px;color:#ff4a3a">UNESLI TĚ</h1>
+    <h1 style="font-size:60px;color:#ff4a3a" id="goTitle">UNESLI TĚ</h1>
     <div class="stats" id="goStats"></div>
     <button class="btn" id="btnRestart">ZNOVU</button>
     <div><button class="btn small" id="btnMenu">MENU</button></div>

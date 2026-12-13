@@ -50,6 +50,19 @@ Volí se v hlavním menu tlačítkem **Mapa**.
 
 Ufouni hledají cestu k hráči po navigační mřížce (obcházejí domy, chodí uličkami a oblouky).
 
+## Multiplayer po LAN (od 1.4.0)
+Až **8 hráčů** ve stejné Wi-Fi/síti, křížově **PC ↔ Android ↔ prohlížeč**. Hlavní menu → **Multiplayer**.
+- **Režimy:** Deathmatch · Týmový deathmatch (červení × modří) · **Kooperace proti INVAZI** (vlny ufounů pro všechny hráče, síla vln roste s počtem hráčů, vylepšení si volí každý zvlášť)
+- **Založit hru může kdokoliv** v aplikaci pro PC (exe/deb/rpm/AppImage) nebo Android. Ostatní hru uvidí v seznamu automaticky (UDP broadcast), nebo se připojí zadáním IP.
+- Volí se mapa, režim a limit zabití; DM/TDM má časový limit 10 min. **Tab** = tabulka skóre.
+- Webová verze server spustit neumí – připojí se k hostiteli nebo k dedikovanému serveru:
+  ```
+  npm install && node electron/relay.js        # port 27777
+  ```
+  (pak ve hře zadej IP serveru a stiskni ZALOŽIT – první připojený hráč je hostitel).
+- Porty: **TCP 27777** (hra), **UDP 27778** (vyhledávání). Na Windows při prvním založení povol aplikaci ve firewallu, na Fedoře `sudo firewall-cmd --add-port=27777/tcp --add-port=27778/udp`.
+- Hostitel počítá celou hru – během zápasu nedávej jeho okno/aplikaci do pozadí.
+
 ## Co ve hře je
 - **Ufouni:** Šedivec (plazmová pistole), Lovec (rychlý, skáče a kouše), Dron (létá a krouží), Kolos (těžký kanón, dupnutí) a **VLÁDCE** – boss každou 5. vlnu
 - **Zbraně:** pistole P226, M4A1 s kolimátorem, brokovnice M870, ukořistěná plazmová puška, raketomet RL-4, granáty, úder pažbou

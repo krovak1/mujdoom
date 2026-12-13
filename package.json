@@ -1,7 +1,7 @@
 {
   "name": "mujdoom",
   "productName": "MUJDOOM",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "MUJDOOM: INVAZE – FPS střílečka s ufouny (Three.js)",
   "author": {
     "name": "Marek Chromý",
@@ -102,6 +102,7 @@
   "dependencies": {
     "@capacitor/android": "^6.2.4",
     "@capacitor/app": "^6.0.3",
-    "@capacitor/core": "^6.2.4"
+    "@capacitor/core": "^6.2.4",
+    "ws": "^8.23.2"
   }
 }

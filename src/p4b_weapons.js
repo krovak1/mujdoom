@@ -36,6 +36,7 @@ const projMats = {
 };
 const rocketGeo = (() => { const c = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 10); c.rotateX(Math.PI / 2); return c; })();
 const grenadeGeo = new THREE.SphereGeometry(0.07, 10, 8);
+function colKey(c) { for (const k in COL) if (COL[k] === c) return k; return 'plasma'; }
 function spawnProjectile(o) {
   let mesh;
   if (o.kind === 'rocket') mesh = new THREE.Mesh(rocketGeo, VM.olive);
@@ -43,11 +44,14 @@ function spawnProjectile(o) {
   else { mesh = new THREE.Mesh(projGeo, projMats[o.kind] || projMats.bolt); mesh.scale.setScalar(o.size || 0.12); }
   mesh.position.copy(o.pos); scene.add(mesh);
   const p = { life: 6, grav: 0, splash: 0, splashR: 0, ...o, mesh, pos: mesh.position, vel: o.vel.clone(), prev: new V3(), color: o.color || COL.plasma, trailT: 0 };
+  if (p.by === undefined && p.owner === 'player') p.by = NET.id;
   projectiles.push(p);
+  if (isHost() && NET.inMatch && !o.vis) bcast({ t: 'pj', k: o.kind, o: o.owner === 'enemy' ? 'e' : 'p', p: [r2(o.pos.x), r2(o.pos.y), r2(o.pos.z)], v: [r2(o.vel.x), r2(o.vel.y), r2(o.vel.z)], s: o.size, g: o.grav || 0, f: o.fuse, c: colKey(p.color) });
   return p;
 }
 function removeProjectile(i) { scene.remove(projectiles[i].mesh); projectiles.splice(i, 1); }
 function updateProjectiles(dt) {
+  const TG = isClient() ? [] : netTargets();
   const pc = tmpC.set(P.pos.x, P.pos.y + P.eye * 0.6, P.pos.z);
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
@@ -75,28 +79,46 @@ function updateProjectiles(dt) {
         if (p.vel.length() > 2.5) SFX.clink();
       }
       p.mesh.rotation.x += dt * 10;
-      if (p.fuse <= 0) { explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire'); removeProjectile(i); continue; }
-    } else if (p.owner === 'enemy') {
+      if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by); removeProjectile(i); continue; }
+      continue;
+    }
+    if (p.vis) { // jen vizuální kopie u klienta – zásahy počítá hostitel
+      const near = p.owner === 'enemy' && segPointDist2(p.prev, p.pos, pc) < 0.5;
+      if (p.owner === 'enemy' && !near && segPointDist2(p.prev, p.pos, pc) < 9 && !p.whizzed) { p.whizzed = true; SFX.whiz(-Math.sin(relAngle(p.pos.x, p.pos.z)) * 0.8); }
+      if (near || pointInSolid(p.pos) || p.life <= 0) {
+        if (!p.splash) for (let k = 0; k < 6; k++) emit(glowSys, p.pos, tmpB.set(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).multiplyScalar(4), 0.3, 0.05, 0.25, p.color, { drag: 3 });
+        removeProjectile(i);
+      }
+      continue;
+    }
+    if (p.owner === 'enemy') {
       const rr = 0.5 + (p.size || 0.12);
-      if (G.state === 'playing' && segPointDist2(p.prev, p.pos, pc) < rr * rr) {
-        hit = true;
-        if (!p.splash) damagePlayer(p.dmg, p.from);
-      } else if (segPointDist2(p.prev, p.pos, pc) < 9 && !p.whizzed) { p.whizzed = true; SFX.whiz(-Math.sin(relAngle(p.pos.x, p.pos.z)) * 0.8); }
+      for (const tg of TG) {
+        const c = tmpD.set(tg.pos.x, tg.pos.y + tg.eye * 0.6, tg.pos.z);
+        if (segPointDist2(p.prev, p.pos, c) < rr * rr) { hit = true; if (!p.splash) applyDamage(tg.id, p.dmg, p.from, -1); break; }
+      }
+      if (!hit && segPointDist2(p.prev, p.pos, pc) < 9 && !p.whizzed && !P.dead) { p.whizzed = true; SFX.whiz(-Math.sin(relAngle(p.pos.x, p.pos.z)) * 0.8); }
     } else {
+      const mul = p.by === NET.id ? P.mods.dmg : 1;
       for (const e of enemies) {
         if (e.dead) continue;
         const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
         const rr = e.T.rad * e.T.scale + (p.kind === 'rocket' ? 0.15 : 0.1);
         if (segPointDist2(p.prev, p.pos, c) < rr * rr) {
           hit = true;
-          if (p.dmg) hurtEnemy(e, p.dmg * P.mods.dmg, false, p.pos.clone(), p.vel.clone().normalize(), { from: p.prev, explosive: p.kind === 'rocket' });
+          if (p.dmg) hurtEnemy(e, p.dmg * mul, false, p.pos.clone(), p.vel.clone().normalize(), { from: p.prev, explosive: p.kind === 'rocket', by: p.by });
           break;
         }
       }
+      if (!hit && isMP() && NET.gm !== 'coop') for (const tg of TG) {
+        if (tg.id === p.by) continue;
+        const c = tmpD.set(tg.pos.x, tg.pos.y + tg.eye * 0.55, tg.pos.z);
+        if (segPointDist2(p.prev, p.pos, c) < 0.55 * 0.55) { hit = true; if (p.dmg) applyDamage(tg.id, p.dmg * mul, p.prev.clone(), p.by, false, p.pos.clone()); break; }
+      }
     }
-    if (!hit && p.kind !== 'grenade' && pointInSolid(p.pos)) hit = true;
+    if (!hit && pointInSolid(p.pos)) hit = true;
     if (hit || p.life <= 0) {
-      if (p.splash) explodeAt(p.pos, p.splashR, p.splash, p.owner, p.kind === 'rocket' ? 'fire' : 'plasma', p.from);
+      if (p.splash) explodeAt(p.pos, p.splashR, p.splash, p.owner, p.kind === 'rocket' ? 'fire' : 'plasma', p.from, p.by);
       else {
         for (let k = 0; k < 8; k++) emit(glowSys, p.pos, tmpB.set(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).multiplyScalar(4), 0.35, 0.05, 0.3, p.color, { drag: 3 });
         emit(glowSys, p.pos, tmpB.set(0, 0, 0), 1.2, 0.2, 0.15, p.color);
@@ -108,27 +130,36 @@ function updateProjectiles(dt) {
 }
 
 /* ---------- exploze s poškozením ---------- */
-function explodeAt(pos, radius, dmg, owner, kind, from) {
+function explodeAt(pos, radius, dmg, owner, kind, from, by) {
   explosionFX(pos, radius, kind);
   const dist = pos.distanceTo(camera.position), rel = relAngle(pos.x, pos.z);
   if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), -Math.sin(rel) * 0.7);
   else SFX.plasmaImpact(clamp(1 - dist / 60, 0.1, 1), -Math.sin(rel) * 0.7);
   P.shake = Math.max(P.shake, clamp(1.6 - dist / (radius * 4), 0, 1.4));
+  if (isClient()) return;                       // poškození počítá hostitel
+  if (isHost()) bcast({ t: 'ex', p: [r2(pos.x), r2(pos.y), r2(pos.z)], r: radius, k: kind });
+  if (by === undefined && owner === 'player') by = NET.id;
   if (owner === 'player' || owner === 'strike') {
+    const mul = owner === 'player' && by === NET.id ? P.mods.dmg : 1;
     for (const e of enemies) {
       if (owner === 'strike' && inShelter(e.g.position)) continue;
       if (e.dead) continue;
       const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
       const d = c.distanceTo(pos);
-      if (d < radius + e.T.rad) hurtEnemy(e, dmg * P.mods.dmg * clamp(1 - d / (radius + e.T.rad), 0.25, 1), false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone() });
+      if (d < radius + e.T.rad) hurtEnemy(e, dmg * mul * clamp(1 - d / (radius + e.T.rad), 0.25, 1), false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone(), by: owner === 'player' ? by : undefined });
     }
   }
-  const pd = tmpB.set(P.pos.x, P.pos.y + 0.9, P.pos.z).distanceTo(pos);
-  if (pd < radius && !(owner === 'strike' && inShelter(tmpC.set(P.pos.x, P.pos.y + 1, P.pos.z)))) {
+  for (const tg of netTargets()) {
+    const pd = tmpB.set(tg.pos.x, tg.pos.y + 0.9, tg.pos.z).distanceTo(pos);
+    if (pd >= radius || (owner === 'strike' && inShelter(tmpC.set(tg.pos.x, tg.pos.y + 1, tg.pos.z)))) continue;
     const f = clamp(1 - pd / radius, 0.2, 1);
-    damagePlayer(dmg * f * (owner === 'player' ? 0.25 : owner === 'strike' ? 0.8 : 1), from || pos);
-    const push = tmpC.set(P.pos.x - pos.x, 0, P.pos.z - pos.z).normalize().multiplyScalar(8 * f);
-    P.vel.x += push.x; P.vel.z += push.z; P.vel.y += 3 * f;
+    const self = owner === 'player' && tg.id === by;
+    const k = owner === 'player' ? (self ? 0.25 : 1) : owner === 'strike' ? 0.8 : 1;
+    applyDamage(tg.id, dmg * f * k, from || pos, owner === 'player' ? by : -1);
+    if (tg.local) {
+      const push = tmpC.set(P.pos.x - pos.x, 0, P.pos.z - pos.z).normalize().multiplyScalar(8 * f);
+      P.vel.x += push.x; P.vel.z += push.z; P.vel.y += 3 * f;
+    }
   }
 }
 
@@ -159,7 +190,7 @@ function cycleWeapon(dir) {
 }
 function tryFire() {
   const w = W[P.wi], s = WS[P.wi];
-  if (P.switchT > 0 || P.reloadT > 0 || P.throwT > 0 || P.meleeT > 0 || G.time < s.next) return false;
+  if (P.dead || P.switchT > 0 || P.reloadT > 0 || P.throwT > 0 || P.meleeT > 0 || G.time < s.next) return false;
   if (s.ammo <= 0) { SFX.empty(); s.next = G.time + 0.3; if (s.res > 0) startReload(); return true; }
   s.ammo--; s.next = G.time + 60 / w.rpm;
   camera.updateMatrixWorld();
@@ -175,10 +206,13 @@ function tryFire() {
     const target = h ? h.point : origin.clone().addScaledVector(_f, 300);
     const start = w.id === 'rocket' ? origin.clone().addScaledVector(_u, -0.08).addScaledVector(_f, 0.6) : muzzleW;
     const d2 = target.clone().sub(start).normalize().lerp(dir, 0.5).normalize();
-    if (w.id === 'rocket') {
+    if (isClient()) wsSend({ t: 'pj', k: w.id === 'rocket' ? 'rocket' : 'plasma', w: w.id, m: r2(P.mods.dmg), p: [r2(start.x), r2(start.y), r2(start.z)], v: d2.multiplyScalar(w.speed).toArray().map(r2) });
+    else if (w.id === 'rocket') {
       spawnProjectile({ kind: 'rocket', owner: 'player', pos: start, vel: d2.multiplyScalar(w.speed), dmg: w.dmg, splash: w.splash, splashR: w.splashR, life: 5 });
+    }
+    if (w.id === 'rocket') {
       for (let k = 0; k < 10; k++) emit(smokeSys, origin.clone().addScaledVector(_f, -0.6).addScaledVector(_r, 0.15), tmpB.copy(_f).multiplyScalar(-rand(3, 8)).add(tmpC.set(rand(-1, 1), rand(0, 1), rand(-1, 1))), 0.5, 2.5, 1.5, COL.smokeLight, { a: 0.6, fade: 1, drag: 2 });
-    } else {
+    } else if (!isClient()) {
       spawnProjectile({ kind: 'plasma', owner: 'player', pos: start, vel: d2.multiplyScalar(w.speed), dmg: w.dmg, splash: w.splash, splashR: w.splashR, size: 0.07, color: COL.plasma, life: 3 });
     }
   }
@@ -193,30 +227,50 @@ function tryFire() {
   alertNoise();
   return true;
 }
+function hitPlayer(pid, dmg, head, point, origin) {
+  const pl = NET.players.get(pid);
+  if (!pl || pl.dead) return false;
+  if (NET.gm === 'coop' || (NET.gm === 'tdm' && pl.team === teamOf(NET.id))) return false;
+  burst(point, null, new THREE.Color(0x8a0a0a), head ? 12 : 6, 3, 0.05, 9.8, 0.5);
+  damageNumber(point, dmg, head);
+  if (isHost()) applyDamage(pid, dmg, origin, NET.id, head, point);
+  else wsSend({ t: 'hit', k: 'p', i: pid, d: r2(dmg), h: head ? 1 : 0, p: [r2(point.x), r2(point.y), r2(point.z)] });
+  SFX.hit(head);
+  return true;
+}
 function fireHitscan(w, origin, muzzleW) {
   const spread = currentSpread();
-  let hitAny = false, killed = false, head = false;
+  let hitAny = false, killed = false, head = false, firstEnd = null;
   for (let i = 0; i < w.pellets; i++) {
     const r = spread * Math.sqrt(R()), th = R() * Math.PI * 2;
     const dir = _f.clone().addScaledVector(_r, Math.cos(th) * r).addScaledVector(_u, Math.sin(th) * r).normalize();
     ray.set(origin, dir); ray.far = w.range;
     const hits = ray.intersectObjects(shootables, false);
     const showTracer = i === 0 || R() < 0.3;
-    if (hits.length) {
-      const h = hits[0], e = h.object.userData.enemy;
+    let h = null;
+    for (const c of hits) { const pid = c.object.userData.player; if (pid !== undefined) { const pl = NET.players.get(pid); if (!pl || pl.dead || !c.object.parent || !pl.model || !pl.model.g.visible) continue; } h = c; break; }
+    if (h) {
+      const e = h.object.userData.enemy, pid = h.object.userData.player;
+      const isHead = !!h.object.userData.head;
+      const [n, f, mn] = w.falloff;
+      const fall = h.distance <= n ? 1 : h.distance >= f ? mn : 1 - (1 - mn) * (h.distance - n) / (f - n);
+      const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : 1) * P.mods.dmg;
       if (e) {
         if (!e.dead) {
-          const isHead = !!h.object.userData.head;
-          const [n, f, mn] = w.falloff;
-          const fall = h.distance <= n ? 1 : h.distance >= f ? mn : 1 - (1 - mn) * (h.distance - n) / (f - n);
-          const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : 1) * P.mods.dmg;
           hitAny = true; if (isHead) head = true;
-          if (hurtEnemy(e, dmg, isHead, h.point, dir, { from: origin, shotgun: w.id === 'shotgun' && h.distance < 6 })) killed = true;
+          if (hurtEnemy(e, dmg, isHead, h.point, dir, { from: origin, shotgun: w.id === 'shotgun' && h.distance < 6, by: NET.id })) killed = true;
         }
-      } else impact(h);
+      } else if (pid !== undefined) { if (hitPlayer(pid, dmg, isHead, h.point, origin)) { hitAny = true; if (isHead) head = true; } }
+      else impact(h);
       if (showTracer) tracer(muzzleW, h.point);
-    } else if (showTracer) tracer(muzzleW, origin.clone().addScaledVector(dir, w.range));
+      if (i === 0) firstEnd = h.point.clone();
+    } else {
+      const end = origin.clone().addScaledVector(dir, w.range);
+      if (showTracer) tracer(muzzleW, end);
+      if (i === 0) firstEnd = end;
+    }
   }
+  if (firstEnd) netShot(muzzleW, firstEnd);
   if (hitAny) hitMarker(killed, head);
 }
 function impact(h) {
@@ -230,17 +284,23 @@ function impact(h) {
 
 /* ---------- granát ---------- */
 function throwGrenade() {
+  if (P.dead) return;
   if (P.grenades <= 0 || P.throwT > 0 || P.meleeT > 0) return;
   P.grenades--; P.throwT = 0.6; P.reloadT = 0;
   camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(_r, _u, _f); _f.negate();
   const pos = camera.getWorldPosition(new V3()).addScaledVector(_f, 0.5).addScaledVector(_r, 0.15);
   const vel = _f.clone().multiplyScalar(19).add(tmpA.set(0, 4, 0)).add(tmpB.set(P.vel.x, 0, P.vel.z));
-  setTimeout(() => { if (G.state === 'playing' || G.state === 'paused') spawnProjectile({ kind: 'grenade', owner: 'player', pos, vel, grav: 18, fuse: 2.0, splash: 230, splashR: 7.5, life: 10 }); }, 120);
+  setTimeout(() => {
+    if (G.state !== 'playing' && G.state !== 'paused') return;
+    if (isClient()) wsSend({ t: 'pj', k: 'grenade', m: r2(P.mods.dmg), p: pos.toArray().map(r2), v: vel.toArray().map(r2) });
+    else spawnProjectile({ kind: 'grenade', owner: 'player', pos, vel, grav: 18, fuse: 2.0, splash: 230, splashR: 7.5, life: 10 });
+  }, 120);
   SFX.throwG();
 }
 
 /* ---------- útok na blízko ---------- */
 function melee() {
+  if (P.dead) return;
   if (P.meleeT > 0 || P.throwT > 0) return;
   P.meleeT = 0.55; P.reloadT = 0; SFX.melee();
   setTimeout(() => {
@@ -255,8 +315,14 @@ function melee() {
         hurtEnemy(e, 75 * P.mods.dmg, false, c.clone(), _f.clone(), { from: camera.position.clone(), melee: true });
         e.knock.copy(_f).multiplyScalar(7); e.knock.y = 0;
         hitMarker(e.dead, false);
-        break;
+        return;
       }
+    }
+    if (isMP()) for (const pl of NET.players.values()) {
+      if (pl.id === NET.id || pl.dead || !pl.model) continue;
+      const c = tmpA.copy(pl.model.g.position); c.y += 1;
+      const d = tmpB.copy(c).sub(camera.position); const dist = d.length();
+      if (dist < 2.8 && d.normalize().dot(_f) > 0.4) { if (hitPlayer(pl.id, 75 * P.mods.dmg, false, c.clone(), camera.position.clone())) { SFX.meleeHit(); hitMarker(false, false); } return; }
     }
   }, 110);
 }
