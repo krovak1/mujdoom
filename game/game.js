@@ -42,7 +42,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '1.6.1';
+const VERSION = '1.7.0';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -53,7 +53,7 @@ try { NET.name = localStorage.getItem('mujdoom_name') || 'Hráč' + Math.floor(R
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /* ---------------- nastavení ---------------- */
-const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true, map: 'park', botDiff: 'normal' };
+const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true, map: 'park', botDiff: 'normal', skin: 'std' };
 try {
   const s = JSON.parse(localStorage.getItem('mujdoom_settings') || '{}');
   Object.assign(settings, s);
@@ -87,6 +87,19 @@ function Hpark(x, z) {
    ===================================================================== */
 const SFX = (() => {
   let ctx = null, master, sfx, music, noiseBuf, nextNote = 0, step = 0, musicLevel = 0;
+  let verb, verbG, echo, echoFb, echoLp, echoG, send, envId = 'park';
+  const ENV = { // délka dozvuku, hlasitost dozvuku, zpoždění ozvěny, zpětná vazba ozvěny, hlasitost ozvěny
+    park: [1.3, 0.22, 0.42, 0.18, 0.10],     // otevřený park v noci – měkký dozvuk
+    desert: [1.0, 0.32, 0.16, 0.28, 0.16],   // ulice mezi domy – krátké odrazy
+    base: [2.4, 0.3, 0.55, 0.38, 0.22],      // kaňon – dlouhá ozvěna od skal
+  };
+  function setEnv(id) {
+    envId = id; if (!ctx) return;
+    const [len, vg, ed, fb, eg] = ENV[id] || ENV.park;
+    const n = Math.floor(ctx.sampleRate * len), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (R() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < 80 ? i / 80 : 1); }
+    verb.buffer = ir; verbG.gain.value = vg; echo.delayTime.value = ed; echoFb.gain.value = fb; echoG.gain.value = eg;
+  }
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -94,6 +107,13 @@ const SFX = (() => {
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     master.connect(comp); comp.connect(ctx.destination);
     sfx = ctx.createGain(); sfx.connect(master);
+    // dozvuk (konvoluce) + ozvěna od skal/budov – sdílená sběrnice pro výstřely a výbuchy
+    verb = ctx.createConvolver(); verbG = ctx.createGain(); verbG.gain.value = 0.35; verb.connect(verbG); verbG.connect(master);
+    echo = ctx.createDelay(1.5); echoFb = ctx.createGain(); echoLp = ctx.createBiquadFilter(); echoLp.type = 'lowpass'; echoLp.frequency.value = 1400;
+    echoG = ctx.createGain(); echoG.gain.value = 0;
+    echo.connect(echoLp); echoLp.connect(echoFb); echoFb.connect(echo); echoLp.connect(echoG); echoG.connect(master);
+    send = ctx.createGain(); send.connect(verb); send.connect(echo);
+    setEnv(envId);
     music = ctx.createGain(); music.gain.value = 0; music.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -113,10 +133,11 @@ const SFX = (() => {
     nextNote = ctx.currentTime + 0.1;
   }
   const now = () => (ctx ? ctx.currentTime : 0);
-  function out(vol, pan, dest) {
+  function out(vol, pan, dest, wet = 0) {
     const g = ctx.createGain(); g.gain.value = vol;
     if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(dest || sfx); }
     else g.connect(dest || sfx);
+    if (wet > 0 && send) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(send); }
     return g;
   }
   function noise(dur, freq, vol, o = {}) {
@@ -127,7 +148,7 @@ const SFX = (() => {
     if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + (o.attack || 0.003)); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(f); f.connect(g); g.connect(out(vol, o.pan, o.dest));
+    src.connect(f); f.connect(g); g.connect(out(vol, o.pan, o.dest, o.wet));
     src.start(t, R()); src.stop(t + dur + 0.05);
   }
   function tone(f1, f2, dur, vol, o = {}) {
@@ -139,7 +160,7 @@ const SFX = (() => {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + (o.attack || 0.004)); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     let node = osc;
     if (o.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; osc.connect(f); node = f; }
-    node.connect(g); g.connect(out(1, o.pan, o.dest)); osc.start(t); osc.stop(t + dur + 0.05);
+    node.connect(g); g.connect(out(1, o.pan, o.dest, o.wet)); osc.start(t); osc.stop(t + dur + 0.05);
   }
   // hudba – jednoduchý temný synth loop
   const BASS = [55, 0, 55, 0, 65.4, 0, 55, 0, 49, 0, 49, 0, 43.65, 0, 49, 58.3];
@@ -164,11 +185,39 @@ const SFX = (() => {
     init, updateMusic,
     setVolume(v) { if (master) master.gain.value = v; },
     shot(kind, vol = 1, pan = 0) {
-      if (kind === 'pistol') { noise(0.16, 3200, 0.9 * vol, { pan }); tone(190, 50, 0.1, 0.55 * vol, { pan }); noise(0.5, 700, 0.15 * vol, { pan }); }
-      else if (kind === 'rifle') { noise(0.2, 2300, 1.0 * vol, { pan }); tone(150, 40, 0.13, 0.65 * vol, { pan }); noise(0.6, 650, 0.22 * vol, { pan }); }
-      else if (kind === 'shotgun') { noise(0.4, 1300, 1.25 * vol, { pan }); tone(110, 30, 0.28, 0.9 * vol, { pan }); noise(1.0, 420, 0.35 * vol, { pan }); }
-      else if (kind === 'plasma') { tone(1500, 220, 0.18, 0.35 * vol, { type: 'square', lp: 3000, pan }); tone(800, 120, 0.25, 0.4 * vol, { type: 'sawtooth', lp: 1500, pan }); noise(0.1, 4000, 0.3 * vol, { type: 'highpass', pan }); }
-      else if (kind === 'rocket') { noise(0.7, 900, 1.0 * vol, { pan, f2: 300 }); tone(90, 40, 0.4, 0.6 * vol, { pan }); }
+      // vrstvy: prásknutí (crack) + úder (body) + sub + mechanika + dozvuk; vzdálené výstřely tlumené
+      const far = clamp(1 - vol, 0, 1), lp = 1 - far * 0.75, v = (a, b) => rand(a, b), wet = 0.55 + far * 0.6;
+      if (kind === 'pistol') {
+        noise(0.03, 5200 * lp, 0.75 * vol, { type: 'highpass', pan, wet });
+        noise(0.14, 2600 * lp * v(0.9, 1.1), 0.85 * vol, { pan, f2: 500, wet });
+        tone(170 * v(0.95, 1.05), 45, 0.12, 0.6 * vol, { pan });
+        if (vol > 0.6) noise(0.025, 3200, 0.18, { type: 'bandpass', q: 4, delay: 0.045 });           // závěr
+      } else if (kind === 'rifle') {
+        noise(0.025, 6000 * lp, 0.8 * vol, { type: 'highpass', pan, wet });
+        noise(0.17, 2100 * lp * v(0.92, 1.08), 1.0 * vol, { pan, f2: 380, wet });
+        tone(135 * v(0.95, 1.05), 38, 0.14, 0.7 * vol, { pan });
+        noise(0.5, 520 * lp, 0.16 * vol, { pan, wet: wet * 0.5 });
+        if (vol > 0.6) noise(0.02, 3800, 0.14, { type: 'bandpass', q: 5, delay: 0.03 });
+      } else if (kind === 'shotgun') {
+        noise(0.04, 4200 * lp, 0.9 * vol, { type: 'highpass', pan, wet });
+        noise(0.42, 1250 * lp * v(0.93, 1.07), 1.3 * vol, { pan, f2: 180, wet });
+        tone(95 * v(0.95, 1.05), 28, 0.3, 1.0 * vol, { pan });
+        noise(1.1, 380 * lp, 0.32 * vol, { pan, wet: wet * 0.6 });
+      } else if (kind === 'plasma') {
+        tone(1700 * v(0.95, 1.05), 200, 0.16, 0.34 * vol, { type: 'square', lp: 3200 * lp, pan, wet });
+        tone(820, 110, 0.24, 0.38 * vol, { type: 'sawtooth', lp: 1500 * lp, pan, wet });
+        tone(2600, 5200, 0.07, 0.12 * vol, { type: 'triangle', pan });
+        tone(70, 40, 0.18, 0.5 * vol, { pan });
+        noise(0.09, 4200, 0.25 * vol, { type: 'highpass', pan });
+      } else if (kind === 'rocket') {
+        noise(0.06, 3000 * lp, 0.7 * vol, { type: 'highpass', pan, wet });
+        noise(0.9, 1100 * lp, 1.0 * vol, { pan, f2: 260, wet, attack: 0.02 });
+        tone(85, 35, 0.45, 0.7 * vol, { pan });
+        noise(1.3, 2400, 0.22 * vol, { type: 'bandpass', q: 1.5, pan, f2: 700, delay: 0.05 });     // sykot motoru
+      }
+      // nábojnice dopadající na zem (jen vlastní střelba)
+      if (vol > 0.95 && (kind === 'pistol' || kind === 'rifle') && R() < 0.75) { const d = v(0.35, 0.6); tone(v(3000, 4200), v(2600, 3600), 0.05, 0.05, { type: 'triangle', delay: d }); if (R() < 0.6) tone(v(3200, 4400), v(2800, 3800), 0.04, 0.03, { type: 'triangle', delay: d + v(0.06, 0.12) }); }
+      if (vol > 0.95 && kind === 'shotgun') noise(0.05, 900, 0.12, { type: 'bandpass', q: 2, delay: v(0.6, 0.8) });
     },
     alienShot(vol, pan, big) {
       if (big) { tone(400, 60, 0.45, 0.6 * vol, { type: 'sawtooth', lp: 900, pan }); noise(0.35, 600, 0.5 * vol, { pan }); }
@@ -180,14 +229,26 @@ const SFX = (() => {
     },
     alienDie(vol, pan, pitch = 1) { tone(700 * pitch, 80 * pitch, 0.6, 0.3 * vol, { type: 'sawtooth', lp: 1500, pan }); noise(0.3, 900, 0.3 * vol, { pan }); },
     explosion(vol = 1, pan = 0) {
-      noise(1.6, 1400, 1.4 * vol, { pan, f2: 120 }); tone(90, 25, 0.9, 1.2 * vol, { pan });
+      noise(1.6, 1400, 1.4 * vol, { pan, f2: 120, wet: 0.8 }); tone(90, 25, 0.9, 1.2 * vol, { pan });
       noise(0.08, 5000, 0.6 * vol, { pan, type: 'highpass' }); noise(2.5, 300, 0.4 * vol, { pan, delay: 0.1 });
     },
     whiz(pan) { noise(0.14, 4500, 0.35, { pan, type: 'bandpass', q: 3 }); },
     plasmaImpact(vol = 1, pan = 0) { noise(0.2, 2500, 0.4 * vol, { pan, f2: 400 }); tone(600, 100, 0.15, 0.2 * vol, { pan, type: 'triangle' }); },
-    empty() { noise(0.04, 2500, 0.4, { type: 'highpass' }); },
-    reload(t) { noise(0.05, 2000, 0.4, { type: 'highpass', delay: 0.1 }); noise(0.06, 1500, 0.5, { type: 'highpass', delay: t * 0.45 }); noise(0.07, 2500, 0.55, { type: 'highpass', delay: t * 0.85 }); },
-    pump() { noise(0.06, 1200, 0.5, { type: 'highpass', delay: 0.12 }); noise(0.07, 1800, 0.5, { type: 'highpass', delay: 0.28 }); },
+    empty() { noise(0.018, 3400, 0.5, { type: 'bandpass', q: 6 }); tone(1900, 1500, 0.03, 0.08, { type: 'square', lp: 3000 }); },
+    reload(t, kind = 'rifle') {
+      const clk = (d, f = 2200, vv = 0.5) => { noise(0.03, f, vv, { type: 'bandpass', q: 5, delay: d }); tone(f * 0.4, f * 0.3, 0.03, vv * 0.25, { type: 'square', lp: 2500, delay: d }); };
+      if (kind === 'shotgun') { const n = Math.max(2, Math.round(t / 0.5)); for (let i = 0; i < n; i++) { noise(0.06, 900, 0.45, { type: 'bandpass', q: 2, delay: 0.15 + i * (t * 0.8 / n) }); clk(0.2 + i * (t * 0.8 / n), 1800, 0.3); } }
+      else if (kind === 'plasma') { tone(300, 1400, t * 0.6, 0.12, { type: 'sawtooth', lp: 1800, delay: 0.1 }); clk(t * 0.8, 2600, 0.5); tone(1200, 2400, 0.12, 0.15, { type: 'triangle', delay: t * 0.85 }); }
+      else if (kind === 'rocket') { noise(0.2, 600, 0.4, { delay: 0.1 }); noise(0.25, 1100, 0.35, { type: 'bandpass', delay: t * 0.55 }); clk(t * 0.85, 1500, 0.6); }
+      else { // pistole / puška: zásobník ven, dovnitř, závěr
+        noise(0.05, 1400, 0.45, { type: 'bandpass', q: 3, delay: 0.1 }); tone(220, 160, 0.05, 0.2, { delay: 0.1 });
+        clk(t * 0.5, 2000, 0.55); noise(0.04, 700, 0.35, { delay: t * 0.5 });
+        clk(t * 0.85, 2800, 0.65); noise(0.03, 5000, 0.3, { type: 'highpass', delay: t * 0.86 });
+      }
+    },
+    pump() { noise(0.07, 1100, 0.55, { type: 'bandpass', q: 2, delay: 0.12 }); tone(300, 200, 0.05, 0.15, { delay: 0.12 }); noise(0.06, 1900, 0.55, { type: 'bandpass', q: 3, delay: 0.3 }); tone(500, 380, 0.04, 0.15, { delay: 0.3 }); },
+    setEnv,
+    tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); master.connect(d); return d.stream; }, // pro nahrávání ukázek
     hit(head) { if (head) tone(1900, 2500, 0.1, 0.22, { type: 'triangle' }); else tone(1300, 1200, 0.05, 0.16, { type: 'square' }); },
     kill(head) { tone(700, 1400, 0.14, 0.2, { type: 'triangle' }); if (head) tone(1400, 2800, 0.18, 0.18, { type: 'triangle', delay: 0.05 }); },
     hurt() { noise(0.25, 500, 0.7); tone(95, 55, 0.2, 0.35); },
@@ -199,7 +260,7 @@ const SFX = (() => {
     swap() { noise(0.05, 1800, 0.35, { type: 'highpass' }); noise(0.05, 1200, 0.3, { type: 'highpass', delay: 0.15 }); },
     beam(vol, pan) { tone(150, 900, 1.3, 0.12 * vol, { type: 'sine', pan, attack: 0.3 }); tone(152, 905, 1.3, 0.08 * vol, { type: 'triangle', pan, attack: 0.3 }); },
     clink() { tone(2400, 2200, 0.08, 0.15, { type: 'triangle' }); },
-    throwG() { noise(0.15, 900, 0.3, { type: 'bandpass' }); },
+    throwG() { tone(3800, 3500, 0.06, 0.08, { type: 'triangle' }); noise(0.03, 3000, 0.25, { type: 'bandpass', q: 4, delay: 0.05 }); noise(0.18, 900, 0.3, { type: 'bandpass', delay: 0.1 }); },
     melee() { noise(0.12, 700, 0.45, { type: 'bandpass' }); },
     meleeHit() { tone(160, 60, 0.12, 0.5); noise(0.1, 1500, 0.5); },
     flashlight() { noise(0.02, 3000, 0.3, { type: 'highpass' }); },
@@ -854,6 +915,8 @@ function updateWorld(dt, t) {
     f.t += dt; const on = Math.sin(f.t * 23) + Math.sin(f.t * 7.3) > -0.6 ? 1 : 0.1;
     f.mat.emissiveIntensity = 3 * on; f.pool.material.opacity = 0.22 * on;
   }
+  for (const f of worldAnims) f(dt, t);
+  updateAmbient(dt, t);
 }
 
 /* =====================================================================
@@ -1238,8 +1301,10 @@ function loadMap(id) {
   colliders.length = 0; solidMeshes.length = 0; mapMarks.length = 0; crystals.length = 0; flickerLamps.length = 0; fireEmitters.length = 0;
   curH = MAP.h; BOUND = MAP.bound;
   srnd = mulberry32({ park: 20261212, desert: 4242, base: 777 }[id] || 1);
+  worldAnims.length = 0; EXTRA_POS.length = 0;
   MAP.gen();
   if (MAP.detail) MAP.detail();
+  SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);
   navDirty = true;
@@ -1850,6 +1915,229 @@ function baseDetail() {
   scatter(tuftDryG, grassMat, freePts(hi ? 500 : 200, 0.4, (x, z) => ({ x, z, y: H(x, z) - 0.02, s: sr(0.6, 1.1), ry: sr(0, 6), c: _scC.setHSL(sr(0.1, 0.13), sr(0.3, 0.45), sr(0.4, 0.55)).clone() }), 56));
 }
 MAPS.park.detail = parkDetail; MAPS.desert.detail = desertDetail; MAPS.base.detail = baseDetail;
+
+/* =====================================================================
+   DALŠÍ VĚCI DO MAP + ATMOSFÉRA (světlušky, prach, fontána, tržiště,
+   heliport s vrtulníkem, radar, větrný rukáv)
+   ===================================================================== */
+let worldAnims = []; // (dt, t) => void, mažou se při načtení mapy
+const EXTRA_POS = []; // pozice nových objektů (pro ladění)
+
+/* ---------- okolní částice kolem hráče (opakují se v kvádru kolem kamery) ---------- */
+const AMB = { pts: null, kind: '', n: 0 };
+const ambMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { time: { value: 0 }, col: { value: new THREE.Color() }, size: { value: 1 }, blink: { value: 0 }, op: { value: 1 } },
+  vertexShader: `attribute float ph; uniform float time; uniform float size; uniform float blink; varying float vA;
+    void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
+      float b = blink > 0.5 ? smoothstep(0.3, 1.0, sin(time*1.7 + ph*6.28)*0.5+0.5) : 0.55 + 0.45*sin(time*0.7 + ph*6.28);
+      vA = b; gl_PointSize = size * (300.0 / -mv.z) * (0.6 + 0.4*b); }`,
+  fragmentShader: `uniform vec3 col; uniform float op; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(col, (1.0 - d*2.0) * vA * op); }`,
+});
+function setAmbient(kind) {
+  if (AMB.pts) { scene.remove(AMB.pts); AMB.pts.geometry.dispose(); AMB.pts = null; }
+  AMB.kind = kind; if (!kind) return;
+  const n = HIGH() ? (kind === 'fireflies' ? 260 : 700) : (kind === 'fireflies' ? 120 : 300);
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), ph = new Float32Array(n), vel = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pos[i * 3] = sr(-30, 30); pos[i * 3 + 1] = sr(0.3, kind === 'fireflies' ? 4 : 9); pos[i * 3 + 2] = sr(-30, 30); ph[i] = R(); vel[i * 3] = sr(-0.3, 0.3); vel[i * 3 + 1] = sr(-0.1, 0.1); vel[i * 3 + 2] = sr(-0.3, 0.3); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('ph', new THREE.BufferAttribute(ph, 1));
+  const p = new THREE.Points(g, ambMat); p.frustumCulled = false; p.userData.vel = vel; AMB.n = n; AMB.pts = p; scene.add(p);
+  const u = ambMat.uniforms;
+  if (kind === 'fireflies') { u.col.value.setHex(0xc8ff6a); u.size.value = 0.16; u.blink.value = 1; u.op.value = 1; ambMat.blending = THREE.AdditiveBlending; }
+  else if (kind === 'dust') { u.col.value.setHex(0xe8d2a8); u.size.value = 0.07; u.blink.value = 0; u.op.value = 0.55; ambMat.blending = THREE.NormalBlending; }
+  else if (kind === 'embers') { u.col.value.setHex(0xffb060); u.size.value = 0.06; u.blink.value = 0; u.op.value = 0.6; ambMat.blending = THREE.AdditiveBlending; }
+  ambMat.needsUpdate = true;
+}
+function updateAmbient(dt, t) {
+  const p = AMB.pts; if (!p) return;
+  ambMat.uniforms.time.value = t;
+  const pos = p.geometry.attributes.position.array, vel = p.userData.vel, cx = camera.position.x, cz = camera.position.z, cy = camera.position.y;
+  const wind = AMB.kind === 'dust' ? 2.2 : AMB.kind === 'embers' ? 0.6 : 0;
+  for (let i = 0; i < AMB.n; i++) {
+    const k = i * 3;
+    if (AMB.kind === 'fireflies') { vel[k] += sr(-1, 1) * dt; vel[k + 1] += sr(-0.6, 0.6) * dt; vel[k + 2] += sr(-1, 1) * dt; vel[k] *= 0.99; vel[k + 1] *= 0.98; vel[k + 2] *= 0.99; }
+    pos[k] += (vel[k] + wind) * dt; pos[k + 1] += (vel[k + 1] + (AMB.kind === 'embers' ? 0.25 : 0)) * dt; pos[k + 2] += (vel[k + 2] + wind * 0.4) * dt;
+    // obal kolem kamery
+    if (pos[k] - cx > 30) pos[k] -= 60; else if (pos[k] - cx < -30) pos[k] += 60;
+    if (pos[k + 2] - cz > 30) pos[k + 2] -= 60; else if (pos[k + 2] - cz < -30) pos[k + 2] += 60;
+    const gy = H(pos[k], pos[k + 2]), top = AMB.kind === 'fireflies' ? 4 : 10;
+    if (pos[k + 1] < gy + 0.2) pos[k + 1] = gy + top; else if (pos[k + 1] > Math.max(gy, cy) + top) pos[k + 1] = gy + 0.3;
+  }
+  p.geometry.attributes.position.needsUpdate = true;
+}
+
+/* ---------- PARK: fontána, dětské hřiště, světlušky ---------- */
+const XM = {
+  stone: new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xb8b0a0, roughness: 0.85 }),
+  water: new THREE.MeshStandardMaterial({ color: 0x2a5a78, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.75, emissive: 0x0a2030 }),
+  red: new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.5, metalness: 0.2 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.5, metalness: 0.2 }),
+  blue: new THREE.MeshStandardMaterial({ color: 0x2f6fb0, roughness: 0.5, metalness: 0.2 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x8a9098, roughness: 0.35, metalness: 0.85 }),
+  rope: new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.9 }),
+  wood: new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.85 }),
+  heli: new THREE.MeshStandardMaterial({ color: 0x4d5636, roughness: 0.55, metalness: 0.35 }),
+  heliDark: new THREE.MeshStandardMaterial({ color: 0x23261c, roughness: 0.6, metalness: 0.4 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x223040, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.6 }),
+  white: new THREE.MeshBasicMaterial({ color: 0xe8e8e0 }),
+  sock: new THREE.MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.8, side: THREE.DoubleSide }),
+};
+function fountain(x, z) {
+  EXTRA_POS.push(['fontana', x, z]);
+  const y = H(x, z), g = new THREE.Group(); g.position.set(x, y, z); world.add(g);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.3, 8, 36), XM.stone); rim.rotation.x = Math.PI / 2; rim.position.y = 0.45; rim.castShadow = rim.receiveShadow = true; g.add(rim);
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.5, 36, 1, true), XM.stone); wall.position.y = 0.25; g.add(wall);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(3.05, 36), XM.water); water.rotation.x = -Math.PI / 2; water.position.y = 0.38; g.add(water);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 1.6, 12), XM.stone); col.position.y = 0.8; col.castShadow = true; g.add(col);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 0.4, 0.35, 20), XM.stone); bowl.position.y = 1.7; bowl.castShadow = true; g.add(bowl);
+  const bw = new THREE.Mesh(new THREE.CircleGeometry(1.1, 20), XM.water); bw.rotation.x = -Math.PI / 2; bw.position.y = 1.86; g.add(bw);
+  addCircle(x, z, 3.5, y + 0.75, 'fountain'); addCircle(x, z, 0.6, y + 2, 'fountain');
+  const sm = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.75, 24), XM.stone); sm.visible = false; sm.position.set(x, y + 0.37, z); sm.userData.surf = 'stone'; world.add(sm); solidMeshes.push(sm);
+  // vodotrysk – částice
+  let tt = 0;
+  worldAnims.push((dt) => { tt += dt; if (tt < 0.05) return; tt = 0; if (camera.position.distanceTo(g.position) > 60) return;
+    for (let i = 0; i < 3; i++) emit(smokeSys, tmpA.set(x + sr(-0.08, 0.08), y + 2.0, z + sr(-0.08, 0.08)), tmpB.set(sr(-1.2, 1.2), sr(2.2, 3.2), sr(-1.2, 1.2)), 0.12, 0.7, 0.35, COL.smokeLight, { a: 0.35, grav: 9 }); });
+}
+function playground(x, z, rot) {
+  EXTRA_POS.push(['hriste', x, z]);
+  const y = H(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; world.add(g);
+  // houpačky
+  for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), XM.red); a.position.set(-3 + s * 0.0, 1.25, s * 0.9); a.rotation.x = s * 0.25; g.add(a); const b = a.clone(); b.position.x = 0; g.add(b); }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.2, 8), XM.red); top.rotation.z = Math.PI / 2; top.position.set(-1.5, 2.5, 0); g.add(top);
+  for (const sx of [-2.4, -0.6]) {
+    const sw = new THREE.Group(); sw.position.set(sx, 2.5, 0); g.add(sw);
+    for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.9, 4), XM.rope); r.position.set(s * 0.22, -0.95, 0); sw.add(r); }
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.25), XM.yellow); seat.position.y = -1.9; sw.add(seat);
+    const ph = R() * 6; worldAnims.push((dt, t) => { sw.rotation.z = Math.sin(t * 0.9 + ph) * 0.12; });
+  }
+  // skluzavka
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 1.4), XM.blue); tower.position.set(2.5, 1.6, 0); tower.castShadow = true; g.add(tower);
+  for (const [lx, lz] of [[1.85, -0.65], [3.15, -0.65], [1.85, 0.65], [3.15, 0.65]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 8), XM.steel); l.position.set(lx, 0.8, lz); g.add(l); }
+  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 3.2), XM.yellow); slide.position.set(2.5, 0.85, 2.15); slide.rotation.x = 0.52; slide.castShadow = true; g.add(slide);
+  for (let k = 0; k < 5; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.12), XM.steel); st.position.set(2.5, 0.3 * k + 0.25, -0.9 - (4 - k) * 0.18); g.add(st); }
+  // kolize (zjednodušeně)
+  const c = Math.cos(rot), sn = Math.sin(rot), P2 = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+  for (const [lx, lz, r] of [[-3, 0.9, 0.15], [-3, -0.9, 0.15], [0, 0.9, 0.15], [0, -0.9, 0.15], [2.5, 0, 0.8], [2.5, 2.2, 0.45]]) { const [px, pz] = P2(lx, lz); addCircle(px, pz, r, y + 2.6, 'play'); }
+}
+
+/* ---------- POUŠŤ: tržiště, šňůry s prádlem ---------- */
+const awnTex = (a, b) => canvasTex(64, (g, s) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? a : b; g.fillRect(i * s / 8, 0, s / 8, s); } }, 1, 1);
+const AWN = [awnTex('#c0392b', '#f2e6c8'), awnTex('#2e86c1', '#f2e6c8'), awnTex('#27ae60', '#f5e3b3'), awnTex('#d68910', '#3b2a1a')].map((t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }));
+const FRUIT = [0xd35400, 0xc0392b, 0xf1c40f, 0x27ae60, 0x8e44ad].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
+function marketStall(x, z, rot) {
+  EXTRA_POS.push(['stanek', x, z]);
+  const y = H(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; world.add(g);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 1.2), XM.wood); table.position.y = 0.85; table.castShadow = true; g.add(table);
+  for (const [lx, lz] of [[-1.2, -0.5], [1.2, -0.5], [-1.2, 0.5], [1.2, 0.5]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), XM.wood); l.position.set(lx, 0.42, lz); g.add(l); }
+  for (const [lx, lz, h] of [[-1.35, -0.75, 2.5], [1.35, -0.75, 2.5], [-1.35, 0.75, 2.1], [1.35, 0.75, 2.1]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h, 6), XM.wood); p.position.set(lx, h / 2, lz); g.add(p); }
+  const awn = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.8), AWN[Math.floor(srnd() * AWN.length)]); awn.position.set(0, 2.32, 0); awn.rotation.x = -Math.PI / 2 + 0.22; awn.castShadow = true; g.add(awn);
+  // bedýnky s ovocem
+  for (let k = 0; k < 3; k++) {
+    const cr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.45), XM.wood); cr.position.set(-0.8 + k * 0.8, 1.02, 0); g.add(cr);
+    const fm = FRUIT[Math.floor(srnd() * FRUIT.length)], fr = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 6, 5), fm, 12);
+    const m4 = new THREE.Matrix4(); for (let i = 0; i < 12; i++) fr.setMatrixAt(i, m4.makeTranslation(-0.8 + k * 0.8 + ((i % 4) - 1.5) * 0.13, 1.16 + Math.floor(i / 8) * 0.07, (Math.floor(i / 4) % 2 - 0.5) * 0.18));
+    g.add(fr);
+  }
+  const c = Math.cos(rot), sn = Math.sin(rot);
+  addBox(x, z, Math.abs(c) > 0.5 ? 1.35 : 0.65, Math.abs(c) > 0.5 ? 0.65 : 1.35, y + 1.1, 'stall');
+  const sm = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 1.2), XM.wood); sm.visible = false; sm.position.set(x, y + 0.5, z); sm.rotation.y = rot; sm.userData.surf = 'wood'; world.add(sm); solidMeshes.push(sm);
+  void sn;
+}
+const CLOTH = [0xf5f5f0, 0x3a6ea5, 0xc0392b, 0xe8c547, 0x6c8e3c, 0xd6a2c8].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide }));
+function laundryLine(x1, z1, x2, z2, h) {
+  EXTRA_POS.push(['pradlo', (x1 + x2) / 2, (z1 + z2) / 2]);
+  const y1 = H(x1, z1) + h, y2 = H(x2, z2) + h, L = Math.hypot(x2 - x1, z2 - z1);
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, L, 4), XM.rope); line.position.set((x1 + x2) / 2, (y1 + y2) / 2 - 0.15, (z1 + z2) / 2); line.rotation.z = Math.PI / 2; line.rotation.y = -Math.atan2(z2 - z1, x2 - x1); world.add(line);
+  const n = Math.floor(L / 0.9);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, px = x1 + (x2 - x1) * t, pz = z1 + (z2 - z1) * t, sag = Math.sin(t * Math.PI) * 0.3;
+    const w = sr(0.4, 0.7), hh = sr(0.5, 0.9);
+    const cl = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), CLOTH[Math.floor(srnd() * CLOTH.length)]);
+    cl.position.set(px, y1 + (y2 - y1) * t - 0.15 - sag - hh / 2, pz); cl.rotation.y = -Math.atan2(z2 - z1, x2 - x1); cl.castShadow = true; world.add(cl);
+    const ph = R() * 6; worldAnims.push((dt, tm) => { cl.rotation.x = Math.sin(tm * 2.2 + ph) * 0.18 + 0.1; });
+  }
+}
+
+/* ---------- ZÁKLADNA: heliport, vrtulník, radar, větrný rukáv ---------- */
+function helipad(x, z) {
+  const y = H(x, z);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.2, 40), XM.stone); pad.position.set(x, y + 0.08, z); pad.receiveShadow = true; world.add(pad);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 40), new THREE.MeshBasicMaterial({ color: 0xe0b020 })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.2, z); world.add(ring);
+  for (const [w, d, ox] of [[0.6, 4, -1.3], [0.6, 4, 1.3], [2.0, 0.6, 0]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d), XM.white); b.rotation.x = -Math.PI / 2; b.position.set(x + ox, y + 0.2, z); world.add(b); }
+}
+function helicopter(x, z, rot) {
+  EXTRA_POS.push(['vrtulnik', x, z]);
+  const y = H(x, z) + 0.2, g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; world.add(g);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.1, 2.6, 6, 14), XM.heli); body.rotation.z = Math.PI / 2; body.position.set(0, 1.55, 0); body.scale.set(1, 1, 0.85); g.add(body);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), XM.glass); nose.rotation.z = -Math.PI / 2; nose.position.set(2.1, 1.6, 0); nose.scale.set(0.9, 1, 0.8); g.add(nose);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 4.6, 10), XM.heli); tail.rotation.z = Math.PI / 2; tail.position.set(-4.1, 1.9, 0); g.add(tail);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.3, 0.1), XM.heli); fin.position.set(-6.2, 2.4, 0); fin.rotation.z = -0.3; g.add(fin);
+  for (const s of [-1, 1]) { const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.2, 6), XM.heliDark); sk.rotation.z = Math.PI / 2; sk.position.set(0.2, 0.12, s * 0.95); g.add(sk); for (const lx of [-0.8, 1.2]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), XM.heliDark); st.position.set(lx, 0.45, s * 0.85); st.rotation.x = s * 0.3; g.add(st); } }
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.5, 8), XM.heliDark); mast.position.set(0, 2.7, 0); g.add(mast);
+  const rotor = new THREE.Group(); rotor.position.set(0, 2.95, 0); g.add(rotor);
+  for (let k = 0; k < 4; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.04, 0.3), XM.heliDark); bl.position.x = 2.6; const arm = new THREE.Group(); arm.rotation.y = k * Math.PI / 2 + 0.3; arm.add(bl); rotor.add(arm); }
+  const tr = new THREE.Group(); tr.position.set(-6.3, 2.5, 0.12); g.add(tr);
+  for (let k = 0; k < 2; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.03), XM.heliDark); bl.rotation.z = k * Math.PI / 2; tr.add(bl); }
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  worldAnims.push((dt) => { rotor.rotation.y += dt * 0.35; }); // rotor se pomalu otáčí ve větru
+  // kolize: trup a ocas (osa podle natočení)
+  const c = Math.cos(rot), sn = Math.sin(rot), P2 = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+  for (const lx of [1.4, 0, -1.4]) { const [px, pz] = P2(lx, 0); addCircle(px, pz, 1.15, y + 2.7, 'heli'); }
+  for (const lx of [-3, -4.6, -6.1]) { const [px, pz] = P2(lx, 0); addCircle(px, pz, 0.45, y + 2.4, 'heli'); }
+  const hb = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.6, 2.1), XM.heli); hb.visible = false; hb.position.set(x, y + 1.5, z); hb.rotation.y = rot; hb.userData.surf = 'metal'; world.add(hb); solidMeshes.push(hb);
+}
+function radar(x, z) {
+  EXTRA_POS.push(['radar', x, z]);
+  const y = H(x, z);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 4, 10), XM.steel); base.position.set(x, y + 2, z); base.castShadow = true; world.add(base);
+  addCircle(x, z, 0.45, 999, 'radar');
+  const head = new THREE.Group(); head.position.set(x, y + 4.2, z); world.add(head);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(1.4, 18, 10, 0, Math.PI * 2, 0, 0.9), XM.steel); dish.material = XM.steel.clone(); dish.material.side = THREE.DoubleSide; dish.rotation.x = -Math.PI / 2 - 0.35; dish.position.z = 0.4; dish.castShadow = true; head.add(dish);
+  const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), XM.heliDark); feed.rotation.x = Math.PI / 2 - 0.35; feed.position.set(0, 0.2, 0.9); head.add(feed);
+  const blink = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, toneMapped: false })); blink.position.set(0, 0.7, 0); head.add(blink);
+  worldAnims.push((dt, t) => { head.rotation.y += dt * 0.6; blink.visible = (t % 1.2) < 0.15; });
+}
+function windsock(x, z) {
+  const y = H(x, z);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 5, 8), XM.steel); pole.position.set(x, y + 2.5, z); world.add(pole); addCircle(x, z, 0.12, 999, 'pole');
+  const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.15, 1.8, 12, 4, true), XM.sock); sock.rotation.z = Math.PI / 2; sock.position.set(x + 0.95, y + 4.8, z); sock.castShadow = true; world.add(sock);
+  worldAnims.push((dt, t) => { sock.rotation.y = Math.sin(t * 0.5) * 0.3; sock.rotation.x = Math.sin(t * 3.1) * 0.06; });
+}
+
+/* ---------- napojení na mapy ---------- */
+function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (let k = 0; k < (d ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * d, pz = z + Math.sin(k * 0.785) * d; if (spotFree(px, pz, r)) return [px, pz]; } return null; }
+{
+  const dPark = MAPS.park.detail, dDes = MAPS.desert.detail, dBase = MAPS.base.detail;
+  MAPS.park.detail = () => {
+    dPark();
+    let p = freeNear(26, -24, 4.2, 14); if (p) fountain(p[0], p[1]);
+    p = freeNear(-30, 26, 4.8, 16); if (p) playground(p[0], p[1], 0.6);
+    p = freeNear(-58, -40, 4.2, 16); if (p) fountain(p[0], p[1]);
+    setAmbient('fireflies');
+  };
+  MAPS.desert.detail = () => {
+    dDes();
+    let k = 0;
+    for (let i = 0; i < 40 && k < 7; i++) { const x = sr(-60, 60), z = sr(-60, 70); if (spotFree(x, z, 2.6)) { marketStall(x, z, Math.floor(srnd() * 4) * Math.PI / 2); k++; } }
+    // šňůry s prádlem mezi blízkými budovami
+    const walls = colliders.filter((c) => c.t === 'b' && c.top > H(c.x, c.z) + 3 && c.hw > 2 && c.hd > 2 && Math.abs(c.x) < 72 && Math.abs(c.z) < 72);
+    let n = 0;
+    for (let i = 0; i < walls.length && n < 8; i++) for (let j = i + 1; j < walls.length && n < 8; j++) {
+      const a = walls[i], b = walls[j];
+      if (Math.abs(a.z - b.z) < 2 && Math.abs(a.x - b.x) > a.hw + b.hw + 2.5 && Math.abs(a.x - b.x) < a.hw + b.hw + 7) { const s = Math.sign(b.x - a.x); laundryLine(a.x + s * a.hw, a.z, b.x - s * b.hw, b.z, 4.2); n++; }
+      else if (Math.abs(a.x - b.x) < 2 && Math.abs(a.z - b.z) > a.hd + b.hd + 2.5 && Math.abs(a.z - b.z) < a.hd + b.hd + 7) { const s = Math.sign(b.z - a.z); laundryLine(a.x, a.z + s * a.hd, b.x, b.z - s * b.hd, 4.2); n++; }
+    }
+    setAmbient('dust');
+  };
+  MAPS.base.detail = () => {
+    dBase();
+    let p = null; for (const [cx, cz] of [[-28, 0], [22, -2], [0, 28], [-22, -26], [26, 24], [0, -24]]) { p = freeNear(cx, cz, 6.5, 16); if (p) break; }
+    if (p) { helipad(p[0], p[1]); helicopter(p[0], p[1], 0.4); }
+    p = freeNear(44, 40, 1.6, 10); if (p) radar(p[0], p[1]);
+    p = freeNear(-6, -30, 0.6, 8); if (p) windsock(p[0], p[1]);
+    setAmbient('embers');
+  };
+}
 loadMap(settings.map);
 
 /* =====================================================================
@@ -2389,7 +2677,7 @@ function colKey(c) { for (const k in COL) if (COL[k] === c) return k; return 'pl
 function spawnProjectile(o) {
   let mesh;
   if (o.kind === 'rocket') mesh = new THREE.Mesh(rocketGeo, VM.olive);
-  else if (o.kind === 'grenade') mesh = new THREE.Mesh(grenadeGeo, projMats.grenade);
+  else if (o.kind === 'grenade') { mesh = makeGrenade(0.075, false); mesh.userData.spoon.visible = false; }
   else { mesh = new THREE.Mesh(projGeo, projMats[o.kind] || projMats.bolt); mesh.scale.setScalar(o.size || 0.12); }
   mesh.position.copy(o.pos); scene.add(mesh);
   const p = { life: 6, grav: 0, splash: 0, splashR: 0, ...o, mesh, pos: mesh.position, vel: o.vel.clone(), prev: new V3(), color: o.color || COL.plasma, trailT: 0 };
@@ -2427,7 +2715,8 @@ function updateProjectiles(dt) {
         else { p.vel.x *= -0.45; p.vel.z *= -0.45; p.vel.y *= 0.6; }
         if (p.vel.length() > 2.5) SFX.clink();
       }
-      p.mesh.rotation.x += dt * 10;
+      p.mesh.rotation.x += dt * 10; p.mesh.rotation.z += dt * 3;
+      { const led = p.mesh.userData.led; if (led) led.visible = Math.sin(G.time * (8 + (2 - Math.max(0, p.fuse)) * 14)) > 0; } // bliká rychleji před výbuchem
       if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by); removeProjectile(i); continue; }
       continue;
     }
@@ -2527,7 +2816,7 @@ function currentSpread() {
 function startReload() {
   const w = W[P.wi], s = WS[P.wi];
   if (P.reloadT > 0 || P.switchT > 0 || s.ammo >= magOf(w) || s.res <= 0) return;
-  P.reloadT = P.reloadMax = w.reload * P.mods.reload; SFX.reload(P.reloadT);
+  P.reloadT = P.reloadMax = w.reload * P.mods.reload; SFX.reload(P.reloadT, w.id);
 }
 function switchWeapon(n) {
   if (n === P.wi || P.switchT > 0 || !W[n] || !W[n].unlocked) return;
@@ -2587,6 +2876,7 @@ function hitPlayer(pid, dmg, head, point, origin) {
   SFX.hit(head);
   return true;
 }
+const LIMB_MUL = { enemy: 0.8, player: 0.75 }; // zásah do končetin
 function fireHitscan(w, origin, muzzleW) {
   const spread = currentSpread();
   let hitAny = false, killed = false, head = false, firstEnd = null;
@@ -2600,10 +2890,10 @@ function fireHitscan(w, origin, muzzleW) {
     for (const c of hits) { const pid = c.object.userData.player; if (pid !== undefined) { const pl = NET.players.get(pid); if (!pl || pl.dead || !c.object.parent || !pl.model || !pl.model.g.visible) continue; } h = c; break; }
     if (h) {
       const e = h.object.userData.enemy, pid = h.object.userData.player;
-      const isHead = !!h.object.userData.head;
+      const isHead = !!h.object.userData.head, isLimb = !isHead && !!h.object.userData.limb;
       const [n, f, mn] = w.falloff;
       const fall = h.distance <= n ? 1 : h.distance >= f ? mn : 1 - (1 - mn) * (h.distance - n) / (f - n);
-      const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : 1) * P.mods.dmg;
+      const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : isLimb ? (e ? LIMB_MUL.enemy : LIMB_MUL.player) : 1) * P.mods.dmg;
       if (e) {
         if (!e.dead) {
           hitAny = true; if (isHead) head = true;
@@ -2675,6 +2965,145 @@ function melee() {
     }
   }, 110);
 }
+/* =====================================================================
+   SKINY ZBRANÍ + GRANÁT
+   ===================================================================== */
+const P_DIGI = (cols, cell = 10) => (g, S, mode, rnd) => { // digitální maskování
+  if (mode === 'map') for (let i = 0; i < 1400; i++) {
+    g.fillStyle = cols[Math.floor(rnd() * cols.length)];
+    const x = Math.floor(rnd() * S / cell) * cell, y = Math.floor(rnd() * S / cell) * cell, w = cell * (1 + Math.floor(rnd() * 3)), h = cell * (1 + Math.floor(rnd() * 2));
+    g.fillRect(x, y, w, h);
+  }
+};
+const P_TIGER = (g, S, mode, rnd) => { // tygří pruhy
+  if (mode !== 'map') return;
+  g.fillStyle = '#121212';
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * S, w = 8 + rnd() * 18;
+    g.beginPath(); g.moveTo(x, 0);
+    for (let y = 0; y <= S; y += 32) g.lineTo(x + Math.sin(y * 0.02 + i) * 26 + (rnd() - 0.5) * 10, y);
+    for (let y = S; y >= 0; y -= 32) g.lineTo(x + w + Math.sin(y * 0.02 + i) * 26 + (rnd() - 0.5) * 6, y);
+    g.closePath(); g.fill();
+  }
+};
+const P_DAMASCUS = (g, S, mode, rnd) => { // vlnitá ocel
+  g.lineWidth = 2;
+  for (let i = 0; i < 90; i++) {
+    const y0 = rnd() * S, a = 6 + rnd() * 14, f = 0.01 + rnd() * 0.02, ph = rnd() * 7;
+    g.strokeStyle = mode === 'map' ? (i % 2 ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.18)') : mode === 'bump' ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.08)';
+    g.beginPath(); for (let x = 0; x <= S; x += 8) { const y = y0 + Math.sin(x * f + ph) * a; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+  }
+};
+/* klíče materiálů VM, které skin přebarví (tělo zbraní); hlavně, mířidla a drobnosti zůstávají */
+const SKIN_KEYS = ['poly', 'tan', 'mlok', 'pmag', 'olive', 'slide', 'blued', 'tanGrip', 'grip'];
+const SKINS = [
+  { id: 'std', name: 'STANDARD' },
+  { id: 'desert', name: 'POUŠŤ', mk: () => {
+    const body = surfaceSet({ seed: 41, base: '#b09a6c', rough: 0.62, scratches: 70, scratchColor: 'rgba(70,55,35,.35)', edge: '#d8c9a4', edgeWidth: 12, noiseAmt: 0.8 });
+    const steel = surfaceSet({ seed: 42, base: '#9c8862', rough: 0.45, pattern: P_BRUSHED, scratches: 60, edge: '#e0d4b4', edgeWidth: 10 });
+    return { poly: [body], tan: [body], mlok: [body], pmag: [body], olive: [body], tanGrip: [body], grip: [body], slide: [steel, 0.5], blued: [steel, 0.5] };
+  } },
+  { id: 'woodland', name: 'LES', mk: () => {
+    const c = surfaceSet({ seed: 43, base: '#4f5a33', rough: 0.7, pattern: P_CAMO(['#2d3a1e', '#6b5a37', '#1c1d16', '#556b2f', '#3d4a26']), scratches: 40, scratchColor: 'rgba(160,160,140,.3)', edge: '#8c8f7a', edgeWidth: 10 });
+    return { poly: [c], tan: [c], mlok: [c], pmag: [c], olive: [c], tanGrip: [c], slide: [c, 0.3], blued: [c, 0.3] };
+  } },
+  { id: 'winter', name: 'ZIMA', mk: () => {
+    const c = surfaceSet({ seed: 44, base: '#d8dde2', rough: 0.66, pattern: P_DIGI(['#aab3bc', '#eef2f5', '#7d8790', '#c4ccd3']), scratches: 40, scratchColor: 'rgba(60,70,80,.35)', edge: '#ffffff', edgeWidth: 8 });
+    return { poly: [c], tan: [c], mlok: [c], pmag: [c], olive: [c], tanGrip: [c], slide: [c, 0.25], blued: [c, 0.25] };
+  } },
+  { id: 'tiger', name: 'TYGR', mk: () => {
+    const c = surfaceSet({ seed: 45, base: '#d9781e', rough: 0.5, pattern: P_TIGER, scratches: 40, edge: '#f0b060', edgeWidth: 8 });
+    return { poly: [c], tan: [c], mlok: [c], pmag: [c], olive: [c], slide: [c, 0.3], blued: [c, 0.3] };
+  } },
+  { id: 'gold', name: 'ZLATO', mk: () => {
+    const gold = surfaceSet({ seed: 46, base: '#c9a13a', rough: 0.22, pattern: P_DAMASCUS, scratches: 30, scratchColor: 'rgba(255,240,190,.4)', edge: '#ffe9a8', edgeWidth: 10 });
+    const black = surfaceSet({ seed: 47, base: '#16161a', rough: 0.5, pattern: P_STIPPLE, edge: '#3a3a40', edgeWidth: 8 });
+    return { slide: [gold, 1], blued: [gold, 1], olive: [gold, 0.9], poly: [black], tan: [black], mlok: [black], pmag: [gold, 0.9], tanGrip: [black], grip: [black] };
+  } },
+  { id: 'ufo', name: 'UFO', mk: () => {
+    const c = surfaceSet({ seed: 48, base: '#2a2142', rough: 0.3, pattern: P_HEX, scratches: 20, scratchColor: 'rgba(170,140,255,.3)', edge: '#7a66c0', edgeWidth: 8,
+      emissive: (g, S, rnd) => { g.strokeStyle = '#3ff6ff'; g.lineWidth = 3; g.shadowColor = '#3ff6ff'; g.shadowBlur = 8; for (let i = 0; i < 12; i++) { let x = rnd() * S, y = rnd() * S; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { if (rnd() < 0.5) x += (rnd() - 0.5) * 120; else y += (rnd() - 0.5) * 120; g.lineTo(x, y); } g.stroke(); } } });
+    return { poly: [c, 0.5, true], tan: [c, 0.5, true], mlok: [c, 0.5, true], pmag: [c, 0.5, true], olive: [c, 0.5, true], slide: [c, 0.7, true], blued: [c, 0.7, true] };
+  } },
+];
+const SKIN_ORIG = {};
+for (const k of SKIN_KEYS) { const m = VM[k]; SKIN_ORIG[k] = { map: m.map, roughnessMap: m.roughnessMap, bumpMap: m.bumpMap, metalness: m.metalness, emissiveMap: m.emissiveMap, emissive: m.emissive.clone(), ei: m.emissiveIntensity }; }
+const SKIN_CACHE = {};
+function applySkin(id) {
+  const sk = SKINS.find((s) => s.id === id) || SKINS[0];
+  const defs = sk.mk ? (SKIN_CACHE[sk.id] || (SKIN_CACHE[sk.id] = sk.mk())) : {};
+  for (const k of SKIN_KEYS) {
+    const m = VM[k], o = SKIN_ORIG[k], d = defs[k];
+    if (d) {
+      const [set, metal = 0, glow = false] = d;
+      m.map = set.map; m.roughnessMap = set.roughnessMap; m.bumpMap = set.bumpMap; m.metalness = metal;
+      if (glow && set.emissiveMap) { m.emissiveMap = set.emissiveMap; m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.4; } else { m.emissiveMap = o.emissiveMap; m.emissive.copy(o.emissive); m.emissiveIntensity = o.ei; }
+    } else { m.map = o.map; m.roughnessMap = o.roughnessMap; m.bumpMap = o.bumpMap; m.metalness = o.metalness; m.emissiveMap = o.emissiveMap; m.emissive.copy(o.emissive); m.emissiveIntensity = o.ei; }
+    m.needsUpdate = true;
+  }
+  settings.skin = sk.id;
+}
+function skinName() { return 'SKIN ZBRANÍ: ' + (SKINS.find((s) => s.id === settings.skin) || SKINS[0]).name; }
+function nextSkin() { const i = SKINS.findIndex((s) => s.id === (settings.skin || 'std')); applySkin(SKINS[(i + 1) % SKINS.length].id); saveSettings(); document.querySelectorAll('.skin').forEach((b) => (b.textContent = skinName())); }
+document.querySelectorAll('.skin').forEach((b) => { b.textContent = skinName(); b.onclick = () => { SFX.init && SFX.init(); nextSkin(); }; });
+if (settings.skin && settings.skin !== 'std') applySkin(settings.skin);
+
+/* ---------- granát (tříštivý, ve stylu M67) ---------- */
+const fragSet = surfaceSet({ seed: 51, base: '#4a5530', rough: 0.6, scratches: 50, scratchColor: 'rgba(170,170,150,.4)', edge: '#7d8466', edgeWidth: 6, size: 256,
+  pattern: (g, S, mode) => { // rýhy tříštivého pláště
+    g.lineWidth = 5;
+    g.strokeStyle = mode === 'map' ? 'rgba(10,14,6,.55)' : mode === 'bump' ? 'rgba(0,0,0,.95)' : 'rgba(255,255,255,.25)';
+    for (let i = 0; i <= S; i += S / 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.stroke(); }
+    for (let j = 0; j <= S; j += S / 6) { g.beginPath(); g.moveTo(0, j); g.lineTo(S, j); g.stroke(); }
+  } });
+const GRN = {
+  body: new THREE.MeshStandardMaterial({ ...fragSet, bumpScale: 3, metalness: 0.35, roughness: 1 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.32, metalness: 0.95 }),
+  band: new THREE.MeshStandardMaterial({ color: 0xd9b322, roughness: 0.45, metalness: 0.2 }),
+  led: new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }),
+};
+const GRN_GEO = {
+  body: new THREE.SphereGeometry(1, 18, 14), fuse: new THREE.CylinderGeometry(0.36, 0.42, 0.5, 14), cap: new THREE.CylinderGeometry(0.3, 0.3, 0.12, 14),
+  band: new THREE.TorusGeometry(0.62, 0.07, 6, 20), ring: new THREE.TorusGeometry(0.32, 0.045, 6, 18), spoon: new THREE.BoxGeometry(0.18, 1.2, 0.07), led: new THREE.SphereGeometry(0.11, 8, 6),
+};
+function makeGrenade(r = 0.07, withPin = true) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(GRN_GEO.body, GRN.body); body.scale.set(1, 1.12, 1); g.add(body);
+  const band = new THREE.Mesh(GRN_GEO.band, GRN.band); band.rotation.x = Math.PI / 2; band.position.y = 0.72; g.add(band);
+  const fuse = new THREE.Mesh(GRN_GEO.fuse, GRN.metal); fuse.position.y = 1.25; g.add(fuse);
+  const cap = new THREE.Mesh(GRN_GEO.cap, GRN.metal); cap.position.y = 1.55; g.add(cap);
+  const spoon = new THREE.Mesh(GRN_GEO.spoon, GRN.metal); spoon.position.set(0.55, 0.75, 0); spoon.rotation.z = -0.32; g.add(spoon);
+  if (withPin) { const ring = new THREE.Mesh(GRN_GEO.ring, GRN.metal); ring.position.set(-0.5, 1.3, 0.1); ring.rotation.y = 0.5; g.add(ring); g.userData.ring = ring; }
+  const led = new THREE.Mesh(GRN_GEO.led, GRN.led); led.position.set(0, 1.25, 0.4); g.add(led); g.userData.led = led; g.userData.spoon = spoon;
+  g.scale.setScalar(r); g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+/* ruka s granátem při hodu (v prostoru kamery) */
+const throwHand = new THREE.Group(); throwHand.visible = false; weaponScene.add(throwHand);
+{
+  const fist = B(throwHand, 0.082, 0.05, 0.085, VM.glove, 0, -0.005, 0.01);          // dlaň
+  for (let k = 0; k < 4; k++) {                                                       // prsty sevřené kolem granátu
+    const fx = -0.03 + k * 0.02;
+    C(throwHand, 0.0105, 0.04, VM.glove, fx, 0.035, -0.035).rotation.set(0.5, 0, 0);
+    C(throwHand, 0.0095, 0.03, VM.glove, fx, 0.075, -0.06).rotation.set(1.3, 0, 0);
+  }
+  C(throwHand, 0.012, 0.05, VM.glove, 0.045, 0.06, 0.0).rotation.set(0.2, 0, -0.9);  // palec
+  limb(throwHand, new V3(0.01, -0.02, 0.04), new V3(0.12, -0.3, 0.4), 0.075, VM.sleeve);
+  const gr = makeGrenade(0.05); gr.position.set(0.005, 0.085, -0.035); gr.rotation.z = 0.2; throwHand.add(gr); throwHand.userData.gr = gr;
+  throwHand.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  fist.renderOrder = 1;
+}
+function updateThrowHand() {
+  const T = 0.6, t = P.throwT > 0 ? 1 - P.throwT / T : 1;
+  throwHand.visible = P.throwT > 0 && t < 0.7;
+  if (!throwHand.visible) return;
+  const gr = throwHand.userData.gr;
+  gr.visible = t < 0.22;                                      // granát odletí po ~0,13 s
+  if (gr.userData.ring) gr.userData.ring.visible = t < 0.06;  // vytažená pojistka
+  const a = t < 0.22 ? t / 0.22 : 1, b = t < 0.22 ? 0 : (t - 0.22) / 0.48;
+  throwHand.position.set(0.24 - 0.12 * a - 0.04 * b, -0.36 + 0.26 * a - 0.2 * b, -0.42 - 0.18 * a - 0.12 * b);
+  throwHand.rotation.set(-0.6 + 0.9 * a + 0.6 * b, 0.25, -0.3 + 0.3 * a);
+}
 
 /* =====================================================================
    UFOUNI
@@ -2714,6 +3143,7 @@ const alienTex = canvasTex(256, (g, s) => { // světlý mimozemský pancíř –
   g.fillStyle = 'rgba(20,22,34,.6)'; for (let y = 6; y < s; y += 64) for (let x = 6; x < s; x += 32) { g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); }
   g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; for (let i = 0; i < 60; i++) { const x = R() * s, y = R() * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R() * 14 - 7, y + R() * 6 - 3); g.stroke(); }
 }, 2, 2);
+const HITMAT_E = new THREE.MeshBasicMaterial({ visible: false });
 const alienMetal = new THREE.MeshStandardMaterial({ map: alienTex, color: 0x9a9ab0, roughness: 0.35, metalness: 0.8 });
 function part(parent, geo, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
@@ -2787,6 +3217,7 @@ function modelDrone(e) {
   s.children[0].material = shell;
   part(e.g, EG.sph, glowGreen, 0, -0.18, 0.2, 0.09, 0.09, 0.09);
   part(e.g, EG.sph, redEyeMat, 0, 0.05, 0.62, 0.08, 0.05, 0.05).userData.head = true;
+  s.children[1].userData.head = true; s.userData.under.userData.head = true; // kopule a spodní jádro = slabá místa
   e.saucer = s; e.muzzle = pivot(e.g, 0, -0.2, 0.35);
 }
 function modelBrute(e, boss) {
@@ -2814,6 +3245,8 @@ function modelBrute(e, boss) {
   const helm = part(g, EG.box, armor, 0, 2.35, 0.06, 0.34, 0.26, 0.36);
   const visor = part(g, EG.box, glow, 0, 2.34, 0.25, 0.26, 0.04, 0.01);
   [head, helm, visor].forEach((m) => (m.userData.head = true));
+  core.userData.head = true; // svítící jádro na hrudi = slabé místo
+  const hbx = part(g, EG.box, HITMAT_E, 0, 2.34, 0.2, 0.52, 0.5, 0.48); hbx.castShadow = false; hbx.userData.head = true; // hlava kryta rameny – férová zóna
   if (boss) for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.35; part(g, EG.cone, armor, Math.sin(a) * 0.18, 2.6, Math.cos(a) * 0.05 - 0.05, 0.05, 0.35, 0.05, -0.2, 0, -a).userData.head = true; }
   for (const s of [-1, 1]) {
     const sh = pivot(g, 0.68 * s, 1.95, 0); sh.rotation.order = 'YXZ';
@@ -2857,6 +3290,8 @@ function createEnemy(type, x, z) {
   g.position.set(x, H(x, z) + (T.fly ? e.flyH : 0), z);
   g.rotation.y = Math.atan2(P.pos.x - x, P.pos.z - z);
   scene.add(g);
+  for (const l of e.legs || []) l.traverse((o) => { if (o.isMesh && !o.userData.head) o.userData.limb = true; });
+  for (const a of e.arms || []) (a.sh || a).traverse((o) => { if (o.isMesh && !o.userData.head) o.userData.limb = true; });
   g.traverse((o) => { if (o.isMesh) { o.userData.enemy = e; e.meshes.push(o); } });
   enemies.push(e);
   return e;
@@ -2869,15 +3304,20 @@ for (let i = 0; i < 3; i++) {
   scouts.push({ s, task: null, idle: new V3(rand(-150, 150), rand(60, 80), rand(-150, 150)) });
 }
 const spawnQueue = [];
+let REACH = null, REACH_KEY = '';
+function spawnReach(x, z) { // jen místa, kam se dá z výchozího bodu mapy dojít (ne za skalami / zdmi)
+  if (navDirty || REACH_KEY !== MAP.id + ':' + colliders.length) { REACH = reachableCells(); REACH_KEY = MAP.id + ':' + colliders.length; }
+  const c = navCell(x, z); return c >= 0 && REACH[c] === 1;
+}
 function findSpawnSpot() {
   const tgs = netTargets(), base = tgs.length ? pick(tgs).pos : P.pos;
   const small = BOUND < 120;
   for (let k = 0; k < 120; k++) {
     const a = rand(0, Math.PI * 2), d = small ? rand(25, 90) : rand(40, 110);
     const x = base.x + Math.cos(a) * d, z = base.z + Math.sin(a) * d;
-    if (spotFree(x, z, 1.6) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
+    if (spotFree(x, z, 1.6) && spawnReach(x, z) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
   }
-  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
+  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && spawnReach(x, z) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
   return [0, 0];
 }
 function requestSpawn(type) {
@@ -3603,6 +4043,7 @@ function updateViewmodel(dt) {
   if (P.reloadT > 0) { const d = Math.sin((1 - P.reloadT / P.reloadMax) * Math.PI); rx -= 0.7 * d; rz += 0.5 * d; py -= 0.06 * d; }
   if (P.switchT > 0) { const d = P.switchT / (0.4 * P.mods.reload); py -= 0.25 * d; rx -= 0.8 * d; }
   if (P.throwT > 0) { const d = Math.sin((1 - P.throwT / 0.6) * Math.PI); py -= 0.2 * d; rz -= 0.6 * d; px -= 0.05 * d; }
+  updateThrowHand();
   if (P.meleeT > 0) { const t = 1 - P.meleeT / 0.55, d = t < 0.25 ? t / 0.25 : Math.max(0, 1 - (t - 0.25) / 0.6); pz -= 0.18 * d; ry += 0.5 * d; rz -= 0.4 * d; px -= 0.06 * d; }
   if (P.crouch) rz += 0.04 * adsK;
   vm.land *= 1 - damp(10, dt); py -= vm.land;
@@ -3854,7 +4295,7 @@ requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
+window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { EXTRA_POS, findSpawnSpot, spawnReach, SFX, updateThrowHand, throwHand, switchWeapon, applySkin, makeGrenade, throwGrenade, spotFree, shootables: () => shootables, rebuildShootables, computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
 
 /* =====================================================================
    DOTYKOVÉ OVLÁDÁNÍ (Android / mobil / tablet)
@@ -4039,9 +4480,10 @@ const CHAR = { ready: false, src: {}, scale: 1 };
 const CHAR_WEAP = ['AK', 'GrenadeLauncher', 'Knife_1', 'Knife_2', 'Pistol', 'Revolver', 'Revolver_Small', 'RocketLauncher', 'ShortCannon', 'Shotgun', 'Shovel', 'SMG', 'Sniper', 'Sniper_2'];
 const WI_GUN = ['Pistol', 'AK', 'Shotgun', 'ShortCannon', 'RocketLauncher'];
 const CHAR_MAIN = /Character_Main|Enemy_Red|Hazmat_Main/;
-const HIT_BODY = new THREE.BoxGeometry(0.62, 1.38, 0.5); HIT_BODY.translate(0, 0.69, 0);
-const HIT_HEAD = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+const HIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
+/* hlava (helma) podle skutečných rozměrů modelů v klidové póze: střed, velikost */
+const HEAD_BOX = { Soldier: [[0, 2.1, 0.22], [0.9, 0.82, 0.9]], Enemy: [[0, 1.95, 0.18], [0.9, 0.96, 0.88]], Hazmat: [[0, 1.87, 0.16], [0.92, 0.8, 0.82]] };
 (function loadChars() {
   const L = new GLTFLoader(); let n = 0;
   for (const k of ['Soldier', 'Enemy', 'Hazmat']) L.load('models/' + k + '.glb', (g) => {
@@ -4067,14 +4509,32 @@ function buildChar(id, color, teamColor) {
     if (CHAR_WEAP.includes(o.name)) { weap[o.name] = o; o.visible = false; }
     if (o.isMesh && CHAR_MAIN.test(o.material.name)) { o.material = o.material.clone(); o.material.color.set(teamColor || color); mats.push(o.material); }
   });
-  const body = new THREE.Mesh(HIT_BODY, HIT_MAT), head = new THREE.Mesh(HIT_HEAD, HIT_MAT);
-  head.position.y = 1.68; head.userData.head = true; g.add(body, head);
-  const meshes = [body, head]; meshes.forEach((m) => (m.userData.player = id));
-  const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.55); flash.visible = false; g.add(flash);
+  // zásahové zóny navázané na kosti animace: hlava, trup, pánev, ruce a nohy (končetiny)
   const mixer = new THREE.AnimationMixer(root), acts = {};
   for (const c of src.animations) acts[c.name] = mixer.clipAction(c);
+  acts.Idle_Shoot.play(); mixer.update(0); g.updateMatrixWorld(true);
+  const bone = {}; root.traverse((o) => { if (o.isBone) bone[o.name] = o; });
+  const wp = (b) => b.getWorldPosition(new V3());
+  const meshes = [];
+  const hit = (b, c, sz, q, flag) => {
+    const m = new THREE.Mesh(HIT_BOX, HIT_MAT); m.position.copy(c); if (q) m.quaternion.copy(q); m.scale.copy(sz);
+    g.add(m); m.updateMatrixWorld(true); (b || g).attach(m);
+    m.userData.player = id; if (flag) m.userData[flag] = true; meshes.push(m); return m;
+  };
+  const seg = (b, a, e, r, flag) => { const d = e.clone().sub(a), len = d.length(); if (len < 1e-3) return; hit(b, a.clone().add(e).multiplyScalar(0.5), new V3(r * 2, len + r * 0.5, r * 2), new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize()), flag); };
+  const hb = HEAD_BOX[kind];
+  hit(bone.Head, new V3(...hb[0]), new V3(...hb[1]), null, 'head');
+  hit(bone.Torso, new V3(0, 1.3, 0.06), new V3(0.8, 0.78, 0.6));
+  hit(bone.Hips, new V3(0, 0.8, 0.02), new V3(0.74, 0.42, 0.48));
+  for (const sd of ['L', 'R']) {
+    const ul = bone['UpperLeg' + sd], ll = bone['LowerLeg' + sd], ua = bone['UpperArm' + sd], la = bone['LowerArm' + sd];
+    if (ul && ll) { seg(ul, wp(ul), wp(ll), 0.16, 'limb'); const k = wp(ll); seg(ll, k, new V3(k.x, 0.05, k.z), 0.15, 'limb'); }
+    if (ua && la) { seg(ua, wp(ua), wp(la), 0.12, 'limb'); const hd = la.children.find((c) => c.isBone); seg(la, wp(la), hd ? wp(hd) : wp(la).add(new V3(0, -0.3, 0)), 0.12, 'limb'); }
+  }
+  acts.Idle_Shoot.stop();
+  const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.55); flash.visible = false; g.add(flash);
   acts.Death.setLoop(THREE.LoopOnce, 1); acts.Death.clampWhenFinished = true;
-  const m = { g, glb: true, flash, meshes, mats, mixer, acts, weap, cur: null, gun: null, body, head };
+  const m = { g, glb: true, flash, meshes, mats, mixer, acts, weap, cur: null, gun: null };
   m.play = (name, fade = 0.2) => { if (m.cur === name) return; const a = acts[name]; if (!a) return; a.reset().play(); if (m.cur) acts[m.cur].crossFadeTo(a, fade, false); m.cur = name; };
   m.setGun = (wi) => { const n = WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
   m.muzzle = (out) => { const w = weap[m.gun]; if (w) w.getWorldPosition(out); else g.getWorldPosition(out).y += 1.3; return out.add(tmpA.set(Math.sin(g.rotation.y - Math.PI), 0, Math.cos(g.rotation.y - Math.PI)).multiplyScalar(0.45)); };
@@ -4902,7 +5362,7 @@ function botFire(pl, w, t, dist) {
   let hits = 0;
   const pel = w.pellets || 1;
   for (let k = 0; k < pel; k++) if (R() < acc * (pel > 1 ? 1.3 : 1)) hits++;
-  const head = hits && R() < BDF().head;
+  const head = hits && R() < BDF().head, limb = hits && !head && R() < 0.3;
   const end = tp.clone();
   if (!hits) end.add(new V3(sr(-1.5, 1.5), sr(-0.6, 1.2), sr(-1.5, 1.5)));
   else end.add(new V3(sr(-0.15, 0.15), head ? 0.35 : sr(-0.4, 0.1), sr(-0.15, 0.15)));
@@ -4910,7 +5370,7 @@ function botFire(pl, w, t, dist) {
   remoteShot(pl.id, [from.x, from.y, from.z], [end.x, end.y, end.z], pl.wi);
   if (!hits) return;
   const fall = w.falloff ? clamp(1 - (dist - w.falloff[0]) / (w.falloff[1] - w.falloff[0]) * (1 - w.falloff[2]), w.falloff[2], 1) : 1;
-  const dmg = w.dmg * hits * fall * (head ? w.head : 1);
+  const dmg = w.dmg * hits * fall * (head ? w.head : limb ? (t.e ? LIMB_MUL.enemy : LIMB_MUL.player) : 1);
   if (t.e) hurtEnemy(t.e, dmg, head, end, end.clone().sub(from).normalize(), { by: pl.id });
   else applyDamage(t.id, dmg, from.clone(), pl.id, head, end);
 }

@@ -40,7 +40,7 @@ function colKey(c) { for (const k in COL) if (COL[k] === c) return k; return 'pl
 function spawnProjectile(o) {
   let mesh;
   if (o.kind === 'rocket') mesh = new THREE.Mesh(rocketGeo, VM.olive);
-  else if (o.kind === 'grenade') mesh = new THREE.Mesh(grenadeGeo, projMats.grenade);
+  else if (o.kind === 'grenade') { mesh = makeGrenade(0.075, false); mesh.userData.spoon.visible = false; }
   else { mesh = new THREE.Mesh(projGeo, projMats[o.kind] || projMats.bolt); mesh.scale.setScalar(o.size || 0.12); }
   mesh.position.copy(o.pos); scene.add(mesh);
   const p = { life: 6, grav: 0, splash: 0, splashR: 0, ...o, mesh, pos: mesh.position, vel: o.vel.clone(), prev: new V3(), color: o.color || COL.plasma, trailT: 0 };
@@ -78,7 +78,8 @@ function updateProjectiles(dt) {
         else { p.vel.x *= -0.45; p.vel.z *= -0.45; p.vel.y *= 0.6; }
         if (p.vel.length() > 2.5) SFX.clink();
       }
-      p.mesh.rotation.x += dt * 10;
+      p.mesh.rotation.x += dt * 10; p.mesh.rotation.z += dt * 3;
+      { const led = p.mesh.userData.led; if (led) led.visible = Math.sin(G.time * (8 + (2 - Math.max(0, p.fuse)) * 14)) > 0; } // bliká rychleji před výbuchem
       if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by); removeProjectile(i); continue; }
       continue;
     }
@@ -178,7 +179,7 @@ function currentSpread() {
 function startReload() {
   const w = W[P.wi], s = WS[P.wi];
   if (P.reloadT > 0 || P.switchT > 0 || s.ammo >= magOf(w) || s.res <= 0) return;
-  P.reloadT = P.reloadMax = w.reload * P.mods.reload; SFX.reload(P.reloadT);
+  P.reloadT = P.reloadMax = w.reload * P.mods.reload; SFX.reload(P.reloadT, w.id);
 }
 function switchWeapon(n) {
   if (n === P.wi || P.switchT > 0 || !W[n] || !W[n].unlocked) return;
@@ -238,6 +239,7 @@ function hitPlayer(pid, dmg, head, point, origin) {
   SFX.hit(head);
   return true;
 }
+const LIMB_MUL = { enemy: 0.8, player: 0.75 }; // zásah do končetin
 function fireHitscan(w, origin, muzzleW) {
   const spread = currentSpread();
   let hitAny = false, killed = false, head = false, firstEnd = null;
@@ -251,10 +253,10 @@ function fireHitscan(w, origin, muzzleW) {
     for (const c of hits) { const pid = c.object.userData.player; if (pid !== undefined) { const pl = NET.players.get(pid); if (!pl || pl.dead || !c.object.parent || !pl.model || !pl.model.g.visible) continue; } h = c; break; }
     if (h) {
       const e = h.object.userData.enemy, pid = h.object.userData.player;
-      const isHead = !!h.object.userData.head;
+      const isHead = !!h.object.userData.head, isLimb = !isHead && !!h.object.userData.limb;
       const [n, f, mn] = w.falloff;
       const fall = h.distance <= n ? 1 : h.distance >= f ? mn : 1 - (1 - mn) * (h.distance - n) / (f - n);
-      const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : 1) * P.mods.dmg;
+      const dmg = w.dmg * fall * (isHead ? w.head * P.mods.head : isLimb ? (e ? LIMB_MUL.enemy : LIMB_MUL.player) : 1) * P.mods.dmg;
       if (e) {
         if (!e.dead) {
           hitAny = true; if (isHead) head = true;

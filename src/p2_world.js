@@ -404,4 +404,6 @@ function updateWorld(dt, t) {
     f.t += dt; const on = Math.sin(f.t * 23) + Math.sin(f.t * 7.3) > -0.6 ? 1 : 0.1;
     f.mat.emissiveIntensity = 3 * on; f.pool.material.opacity = 0.22 * on;
   }
+  for (const f of worldAnims) f(dt, t);
+  updateAmbient(dt, t);
 }

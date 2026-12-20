@@ -345,4 +345,4 @@ function baseDetail() {
   scatter(tuftDryG, grassMat, freePts(hi ? 500 : 200, 0.4, (x, z) => ({ x, z, y: H(x, z) - 0.02, s: sr(0.6, 1.1), ry: sr(0, 6), c: _scC.setHSL(sr(0.1, 0.13), sr(0.3, 0.45), sr(0.4, 0.55)).clone() }), 56));
 }
 MAPS.park.detail = parkDetail; MAPS.desert.detail = desertDetail; MAPS.base.detail = baseDetail;
-loadMap(settings.map);
+

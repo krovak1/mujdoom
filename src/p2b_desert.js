@@ -381,8 +381,10 @@ function loadMap(id) {
   colliders.length = 0; solidMeshes.length = 0; mapMarks.length = 0; crystals.length = 0; flickerLamps.length = 0; fireEmitters.length = 0;
   curH = MAP.h; BOUND = MAP.bound;
   srnd = mulberry32({ park: 20261212, desert: 4242, base: 777 }[id] || 1);
+  worldAnims.length = 0; EXTRA_POS.length = 0;
   MAP.gen();
   if (MAP.detail) MAP.detail();
+  SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);
   navDirty = true;

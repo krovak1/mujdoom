@@ -37,6 +37,7 @@ const alienTex = canvasTex(256, (g, s) => { // světlý mimozemský pancíř –
   g.fillStyle = 'rgba(20,22,34,.6)'; for (let y = 6; y < s; y += 64) for (let x = 6; x < s; x += 32) { g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); }
   g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; for (let i = 0; i < 60; i++) { const x = R() * s, y = R() * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R() * 14 - 7, y + R() * 6 - 3); g.stroke(); }
 }, 2, 2);
+const HITMAT_E = new THREE.MeshBasicMaterial({ visible: false });
 const alienMetal = new THREE.MeshStandardMaterial({ map: alienTex, color: 0x9a9ab0, roughness: 0.35, metalness: 0.8 });
 function part(parent, geo, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
@@ -110,6 +111,7 @@ function modelDrone(e) {
   s.children[0].material = shell;
   part(e.g, EG.sph, glowGreen, 0, -0.18, 0.2, 0.09, 0.09, 0.09);
   part(e.g, EG.sph, redEyeMat, 0, 0.05, 0.62, 0.08, 0.05, 0.05).userData.head = true;
+  s.children[1].userData.head = true; s.userData.under.userData.head = true; // kopule a spodní jádro = slabá místa
   e.saucer = s; e.muzzle = pivot(e.g, 0, -0.2, 0.35);
 }
 function modelBrute(e, boss) {
@@ -137,6 +139,8 @@ function modelBrute(e, boss) {
   const helm = part(g, EG.box, armor, 0, 2.35, 0.06, 0.34, 0.26, 0.36);
   const visor = part(g, EG.box, glow, 0, 2.34, 0.25, 0.26, 0.04, 0.01);
   [head, helm, visor].forEach((m) => (m.userData.head = true));
+  core.userData.head = true; // svítící jádro na hrudi = slabé místo
+  const hbx = part(g, EG.box, HITMAT_E, 0, 2.34, 0.2, 0.52, 0.5, 0.48); hbx.castShadow = false; hbx.userData.head = true; // hlava kryta rameny – férová zóna
   if (boss) for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.35; part(g, EG.cone, armor, Math.sin(a) * 0.18, 2.6, Math.cos(a) * 0.05 - 0.05, 0.05, 0.35, 0.05, -0.2, 0, -a).userData.head = true; }
   for (const s of [-1, 1]) {
     const sh = pivot(g, 0.68 * s, 1.95, 0); sh.rotation.order = 'YXZ';
@@ -180,6 +184,8 @@ function createEnemy(type, x, z) {
   g.position.set(x, H(x, z) + (T.fly ? e.flyH : 0), z);
   g.rotation.y = Math.atan2(P.pos.x - x, P.pos.z - z);
   scene.add(g);
+  for (const l of e.legs || []) l.traverse((o) => { if (o.isMesh && !o.userData.head) o.userData.limb = true; });
+  for (const a of e.arms || []) (a.sh || a).traverse((o) => { if (o.isMesh && !o.userData.head) o.userData.limb = true; });
   g.traverse((o) => { if (o.isMesh) { o.userData.enemy = e; e.meshes.push(o); } });
   enemies.push(e);
   return e;
@@ -192,15 +198,20 @@ for (let i = 0; i < 3; i++) {
   scouts.push({ s, task: null, idle: new V3(rand(-150, 150), rand(60, 80), rand(-150, 150)) });
 }
 const spawnQueue = [];
+let REACH = null, REACH_KEY = '';
+function spawnReach(x, z) { // jen místa, kam se dá z výchozího bodu mapy dojít (ne za skalami / zdmi)
+  if (navDirty || REACH_KEY !== MAP.id + ':' + colliders.length) { REACH = reachableCells(); REACH_KEY = MAP.id + ':' + colliders.length; }
+  const c = navCell(x, z); return c >= 0 && REACH[c] === 1;
+}
 function findSpawnSpot() {
   const tgs = netTargets(), base = tgs.length ? pick(tgs).pos : P.pos;
   const small = BOUND < 120;
   for (let k = 0; k < 120; k++) {
     const a = rand(0, Math.PI * 2), d = small ? rand(25, 90) : rand(40, 110);
     const x = base.x + Math.cos(a) * d, z = base.z + Math.sin(a) * d;
-    if (spotFree(x, z, 1.6) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
+    if (spotFree(x, z, 1.6) && spawnReach(x, z) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
   }
-  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
+  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && spawnReach(x, z) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
   return [0, 0];
 }
 function requestSpawn(type) {

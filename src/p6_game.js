@@ -349,6 +349,7 @@ function updateViewmodel(dt) {
   if (P.reloadT > 0) { const d = Math.sin((1 - P.reloadT / P.reloadMax) * Math.PI); rx -= 0.7 * d; rz += 0.5 * d; py -= 0.06 * d; }
   if (P.switchT > 0) { const d = P.switchT / (0.4 * P.mods.reload); py -= 0.25 * d; rx -= 0.8 * d; }
   if (P.throwT > 0) { const d = Math.sin((1 - P.throwT / 0.6) * Math.PI); py -= 0.2 * d; rz -= 0.6 * d; px -= 0.05 * d; }
+  updateThrowHand();
   if (P.meleeT > 0) { const t = 1 - P.meleeT / 0.55, d = t < 0.25 ? t / 0.25 : Math.max(0, 1 - (t - 0.25) / 0.6); pz -= 0.18 * d; ry += 0.5 * d; rz -= 0.4 * d; px -= 0.06 * d; }
   if (P.crouch) rz += 0.04 * adsK;
   vm.land *= 1 - damp(10, dt); py -= vm.land;
@@ -600,4 +601,4 @@ requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
+window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { EXTRA_POS, findSpawnSpot, spawnReach, SFX, updateThrowHand, throwHand, switchWeapon, applySkin, makeGrenade, throwGrenade, spotFree, shootables: () => shootables, rebuildShootables, computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };

@@ -1,0 +1,223 @@
+/* =====================================================================
+   DALŠÍ VĚCI DO MAP + ATMOSFÉRA (světlušky, prach, fontána, tržiště,
+   heliport s vrtulníkem, radar, větrný rukáv)
+   ===================================================================== */
+let worldAnims = []; // (dt, t) => void, mažou se při načtení mapy
+const EXTRA_POS = []; // pozice nových objektů (pro ladění)
+
+/* ---------- okolní částice kolem hráče (opakují se v kvádru kolem kamery) ---------- */
+const AMB = { pts: null, kind: '', n: 0 };
+const ambMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { time: { value: 0 }, col: { value: new THREE.Color() }, size: { value: 1 }, blink: { value: 0 }, op: { value: 1 } },
+  vertexShader: `attribute float ph; uniform float time; uniform float size; uniform float blink; varying float vA;
+    void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
+      float b = blink > 0.5 ? smoothstep(0.3, 1.0, sin(time*1.7 + ph*6.28)*0.5+0.5) : 0.55 + 0.45*sin(time*0.7 + ph*6.28);
+      vA = b; gl_PointSize = size * (300.0 / -mv.z) * (0.6 + 0.4*b); }`,
+  fragmentShader: `uniform vec3 col; uniform float op; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(col, (1.0 - d*2.0) * vA * op); }`,
+});
+function setAmbient(kind) {
+  if (AMB.pts) { scene.remove(AMB.pts); AMB.pts.geometry.dispose(); AMB.pts = null; }
+  AMB.kind = kind; if (!kind) return;
+  const n = HIGH() ? (kind === 'fireflies' ? 260 : 700) : (kind === 'fireflies' ? 120 : 300);
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), ph = new Float32Array(n), vel = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pos[i * 3] = sr(-30, 30); pos[i * 3 + 1] = sr(0.3, kind === 'fireflies' ? 4 : 9); pos[i * 3 + 2] = sr(-30, 30); ph[i] = R(); vel[i * 3] = sr(-0.3, 0.3); vel[i * 3 + 1] = sr(-0.1, 0.1); vel[i * 3 + 2] = sr(-0.3, 0.3); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('ph', new THREE.BufferAttribute(ph, 1));
+  const p = new THREE.Points(g, ambMat); p.frustumCulled = false; p.userData.vel = vel; AMB.n = n; AMB.pts = p; scene.add(p);
+  const u = ambMat.uniforms;
+  if (kind === 'fireflies') { u.col.value.setHex(0xc8ff6a); u.size.value = 0.16; u.blink.value = 1; u.op.value = 1; ambMat.blending = THREE.AdditiveBlending; }
+  else if (kind === 'dust') { u.col.value.setHex(0xe8d2a8); u.size.value = 0.07; u.blink.value = 0; u.op.value = 0.55; ambMat.blending = THREE.NormalBlending; }
+  else if (kind === 'embers') { u.col.value.setHex(0xffb060); u.size.value = 0.06; u.blink.value = 0; u.op.value = 0.6; ambMat.blending = THREE.AdditiveBlending; }
+  ambMat.needsUpdate = true;
+}
+function updateAmbient(dt, t) {
+  const p = AMB.pts; if (!p) return;
+  ambMat.uniforms.time.value = t;
+  const pos = p.geometry.attributes.position.array, vel = p.userData.vel, cx = camera.position.x, cz = camera.position.z, cy = camera.position.y;
+  const wind = AMB.kind === 'dust' ? 2.2 : AMB.kind === 'embers' ? 0.6 : 0;
+  for (let i = 0; i < AMB.n; i++) {
+    const k = i * 3;
+    if (AMB.kind === 'fireflies') { vel[k] += sr(-1, 1) * dt; vel[k + 1] += sr(-0.6, 0.6) * dt; vel[k + 2] += sr(-1, 1) * dt; vel[k] *= 0.99; vel[k + 1] *= 0.98; vel[k + 2] *= 0.99; }
+    pos[k] += (vel[k] + wind) * dt; pos[k + 1] += (vel[k + 1] + (AMB.kind === 'embers' ? 0.25 : 0)) * dt; pos[k + 2] += (vel[k + 2] + wind * 0.4) * dt;
+    // obal kolem kamery
+    if (pos[k] - cx > 30) pos[k] -= 60; else if (pos[k] - cx < -30) pos[k] += 60;
+    if (pos[k + 2] - cz > 30) pos[k + 2] -= 60; else if (pos[k + 2] - cz < -30) pos[k + 2] += 60;
+    const gy = H(pos[k], pos[k + 2]), top = AMB.kind === 'fireflies' ? 4 : 10;
+    if (pos[k + 1] < gy + 0.2) pos[k + 1] = gy + top; else if (pos[k + 1] > Math.max(gy, cy) + top) pos[k + 1] = gy + 0.3;
+  }
+  p.geometry.attributes.position.needsUpdate = true;
+}
+
+/* ---------- PARK: fontána, dětské hřiště, světlušky ---------- */
+const XM = {
+  stone: new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xb8b0a0, roughness: 0.85 }),
+  water: new THREE.MeshStandardMaterial({ color: 0x2a5a78, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.75, emissive: 0x0a2030 }),
+  red: new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.5, metalness: 0.2 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.5, metalness: 0.2 }),
+  blue: new THREE.MeshStandardMaterial({ color: 0x2f6fb0, roughness: 0.5, metalness: 0.2 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x8a9098, roughness: 0.35, metalness: 0.85 }),
+  rope: new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.9 }),
+  wood: new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.85 }),
+  heli: new THREE.MeshStandardMaterial({ color: 0x4d5636, roughness: 0.55, metalness: 0.35 }),
+  heliDark: new THREE.MeshStandardMaterial({ color: 0x23261c, roughness: 0.6, metalness: 0.4 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x223040, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.6 }),
+  white: new THREE.MeshBasicMaterial({ color: 0xe8e8e0 }),
+  sock: new THREE.MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.8, side: THREE.DoubleSide }),
+};
+function fountain(x, z) {
+  EXTRA_POS.push(['fontana', x, z]);
+  const y = H(x, z), g = new THREE.Group(); g.position.set(x, y, z); world.add(g);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.3, 8, 36), XM.stone); rim.rotation.x = Math.PI / 2; rim.position.y = 0.45; rim.castShadow = rim.receiveShadow = true; g.add(rim);
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.5, 36, 1, true), XM.stone); wall.position.y = 0.25; g.add(wall);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(3.05, 36), XM.water); water.rotation.x = -Math.PI / 2; water.position.y = 0.38; g.add(water);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 1.6, 12), XM.stone); col.position.y = 0.8; col.castShadow = true; g.add(col);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 0.4, 0.35, 20), XM.stone); bowl.position.y = 1.7; bowl.castShadow = true; g.add(bowl);
+  const bw = new THREE.Mesh(new THREE.CircleGeometry(1.1, 20), XM.water); bw.rotation.x = -Math.PI / 2; bw.position.y = 1.86; g.add(bw);
+  addCircle(x, z, 3.5, y + 0.75, 'fountain'); addCircle(x, z, 0.6, y + 2, 'fountain');
+  const sm = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.75, 24), XM.stone); sm.visible = false; sm.position.set(x, y + 0.37, z); sm.userData.surf = 'stone'; world.add(sm); solidMeshes.push(sm);
+  // vodotrysk – částice
+  let tt = 0;
+  worldAnims.push((dt) => { tt += dt; if (tt < 0.05) return; tt = 0; if (camera.position.distanceTo(g.position) > 60) return;
+    for (let i = 0; i < 3; i++) emit(smokeSys, tmpA.set(x + sr(-0.08, 0.08), y + 2.0, z + sr(-0.08, 0.08)), tmpB.set(sr(-1.2, 1.2), sr(2.2, 3.2), sr(-1.2, 1.2)), 0.12, 0.7, 0.35, COL.smokeLight, { a: 0.35, grav: 9 }); });
+}
+function playground(x, z, rot) {
+  EXTRA_POS.push(['hriste', x, z]);
+  const y = H(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; world.add(g);
+  // houpačky
+  for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), XM.red); a.position.set(-3 + s * 0.0, 1.25, s * 0.9); a.rotation.x = s * 0.25; g.add(a); const b = a.clone(); b.position.x = 0; g.add(b); }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.2, 8), XM.red); top.rotation.z = Math.PI / 2; top.position.set(-1.5, 2.5, 0); g.add(top);
+  for (const sx of [-2.4, -0.6]) {
+    const sw = new THREE.Group(); sw.position.set(sx, 2.5, 0); g.add(sw);
+    for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.9, 4), XM.rope); r.position.set(s * 0.22, -0.95, 0); sw.add(r); }
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.25), XM.yellow); seat.position.y = -1.9; sw.add(seat);
+    const ph = R() * 6; worldAnims.push((dt, t) => { sw.rotation.z = Math.sin(t * 0.9 + ph) * 0.12; });
+  }
+  // skluzavka
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 1.4), XM.blue); tower.position.set(2.5, 1.6, 0); tower.castShadow = true; g.add(tower);
+  for (const [lx, lz] of [[1.85, -0.65], [3.15, -0.65], [1.85, 0.65], [3.15, 0.65]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 8), XM.steel); l.position.set(lx, 0.8, lz); g.add(l); }
+  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 3.2), XM.yellow); slide.position.set(2.5, 0.85, 2.15); slide.rotation.x = 0.52; slide.castShadow = true; g.add(slide);
+  for (let k = 0; k < 5; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.12), XM.steel); st.position.set(2.5, 0.3 * k + 0.25, -0.9 - (4 - k) * 0.18); g.add(st); }
+  // kolize (zjednodušeně)
+  const c = Math.cos(rot), sn = Math.sin(rot), P2 = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+  for (const [lx, lz, r] of [[-3, 0.9, 0.15], [-3, -0.9, 0.15], [0, 0.9, 0.15], [0, -0.9, 0.15], [2.5, 0, 0.8], [2.5, 2.2, 0.45]]) { const [px, pz] = P2(lx, lz); addCircle(px, pz, r, y + 2.6, 'play'); }
+}
+
+/* ---------- POUŠŤ: tržiště, šňůry s prádlem ---------- */
+const awnTex = (a, b) => canvasTex(64, (g, s) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? a : b; g.fillRect(i * s / 8, 0, s / 8, s); } }, 1, 1);
+const AWN = [awnTex('#c0392b', '#f2e6c8'), awnTex('#2e86c1', '#f2e6c8'), awnTex('#27ae60', '#f5e3b3'), awnTex('#d68910', '#3b2a1a')].map((t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }));
+const FRUIT = [0xd35400, 0xc0392b, 0xf1c40f, 0x27ae60, 0x8e44ad].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
+function marketStall(x, z, rot) {
+  EXTRA_POS.push(['stanek', x, z]);
+  const y = H(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; world.add(g);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 1.2), XM.wood); table.position.y = 0.85; table.castShadow = true; g.add(table);
+  for (const [lx, lz] of [[-1.2, -0.5], [1.2, -0.5], [-1.2, 0.5], [1.2, 0.5]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), XM.wood); l.position.set(lx, 0.42, lz); g.add(l); }
+  for (const [lx, lz, h] of [[-1.35, -0.75, 2.5], [1.35, -0.75, 2.5], [-1.35, 0.75, 2.1], [1.35, 0.75, 2.1]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h, 6), XM.wood); p.position.set(lx, h / 2, lz); g.add(p); }
+  const awn = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.8), AWN[Math.floor(srnd() * AWN.length)]); awn.position.set(0, 2.32, 0); awn.rotation.x = -Math.PI / 2 + 0.22; awn.castShadow = true; g.add(awn);
+  // bedýnky s ovocem
+  for (let k = 0; k < 3; k++) {
+    const cr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.45), XM.wood); cr.position.set(-0.8 + k * 0.8, 1.02, 0); g.add(cr);
+    const fm = FRUIT[Math.floor(srnd() * FRUIT.length)], fr = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 6, 5), fm, 12);
+    const m4 = new THREE.Matrix4(); for (let i = 0; i < 12; i++) fr.setMatrixAt(i, m4.makeTranslation(-0.8 + k * 0.8 + ((i % 4) - 1.5) * 0.13, 1.16 + Math.floor(i / 8) * 0.07, (Math.floor(i / 4) % 2 - 0.5) * 0.18));
+    g.add(fr);
+  }
+  const c = Math.cos(rot), sn = Math.sin(rot);
+  addBox(x, z, Math.abs(c) > 0.5 ? 1.35 : 0.65, Math.abs(c) > 0.5 ? 0.65 : 1.35, y + 1.1, 'stall');
+  const sm = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 1.2), XM.wood); sm.visible = false; sm.position.set(x, y + 0.5, z); sm.rotation.y = rot; sm.userData.surf = 'wood'; world.add(sm); solidMeshes.push(sm);
+  void sn;
+}
+const CLOTH = [0xf5f5f0, 0x3a6ea5, 0xc0392b, 0xe8c547, 0x6c8e3c, 0xd6a2c8].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide }));
+function laundryLine(x1, z1, x2, z2, h) {
+  EXTRA_POS.push(['pradlo', (x1 + x2) / 2, (z1 + z2) / 2]);
+  const y1 = H(x1, z1) + h, y2 = H(x2, z2) + h, L = Math.hypot(x2 - x1, z2 - z1);
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, L, 4), XM.rope); line.position.set((x1 + x2) / 2, (y1 + y2) / 2 - 0.15, (z1 + z2) / 2); line.rotation.z = Math.PI / 2; line.rotation.y = -Math.atan2(z2 - z1, x2 - x1); world.add(line);
+  const n = Math.floor(L / 0.9);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, px = x1 + (x2 - x1) * t, pz = z1 + (z2 - z1) * t, sag = Math.sin(t * Math.PI) * 0.3;
+    const w = sr(0.4, 0.7), hh = sr(0.5, 0.9);
+    const cl = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), CLOTH[Math.floor(srnd() * CLOTH.length)]);
+    cl.position.set(px, y1 + (y2 - y1) * t - 0.15 - sag - hh / 2, pz); cl.rotation.y = -Math.atan2(z2 - z1, x2 - x1); cl.castShadow = true; world.add(cl);
+    const ph = R() * 6; worldAnims.push((dt, tm) => { cl.rotation.x = Math.sin(tm * 2.2 + ph) * 0.18 + 0.1; });
+  }
+}
+
+/* ---------- ZÁKLADNA: heliport, vrtulník, radar, větrný rukáv ---------- */
+function helipad(x, z) {
+  const y = H(x, z);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.2, 40), XM.stone); pad.position.set(x, y + 0.08, z); pad.receiveShadow = true; world.add(pad);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 40), new THREE.MeshBasicMaterial({ color: 0xe0b020 })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.2, z); world.add(ring);
+  for (const [w, d, ox] of [[0.6, 4, -1.3], [0.6, 4, 1.3], [2.0, 0.6, 0]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d), XM.white); b.rotation.x = -Math.PI / 2; b.position.set(x + ox, y + 0.2, z); world.add(b); }
+}
+function helicopter(x, z, rot) {
+  EXTRA_POS.push(['vrtulnik', x, z]);
+  const y = H(x, z) + 0.2, g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; world.add(g);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.1, 2.6, 6, 14), XM.heli); body.rotation.z = Math.PI / 2; body.position.set(0, 1.55, 0); body.scale.set(1, 1, 0.85); g.add(body);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), XM.glass); nose.rotation.z = -Math.PI / 2; nose.position.set(2.1, 1.6, 0); nose.scale.set(0.9, 1, 0.8); g.add(nose);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 4.6, 10), XM.heli); tail.rotation.z = Math.PI / 2; tail.position.set(-4.1, 1.9, 0); g.add(tail);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.3, 0.1), XM.heli); fin.position.set(-6.2, 2.4, 0); fin.rotation.z = -0.3; g.add(fin);
+  for (const s of [-1, 1]) { const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.2, 6), XM.heliDark); sk.rotation.z = Math.PI / 2; sk.position.set(0.2, 0.12, s * 0.95); g.add(sk); for (const lx of [-0.8, 1.2]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), XM.heliDark); st.position.set(lx, 0.45, s * 0.85); st.rotation.x = s * 0.3; g.add(st); } }
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.5, 8), XM.heliDark); mast.position.set(0, 2.7, 0); g.add(mast);
+  const rotor = new THREE.Group(); rotor.position.set(0, 2.95, 0); g.add(rotor);
+  for (let k = 0; k < 4; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.04, 0.3), XM.heliDark); bl.position.x = 2.6; const arm = new THREE.Group(); arm.rotation.y = k * Math.PI / 2 + 0.3; arm.add(bl); rotor.add(arm); }
+  const tr = new THREE.Group(); tr.position.set(-6.3, 2.5, 0.12); g.add(tr);
+  for (let k = 0; k < 2; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.03), XM.heliDark); bl.rotation.z = k * Math.PI / 2; tr.add(bl); }
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  worldAnims.push((dt) => { rotor.rotation.y += dt * 0.35; }); // rotor se pomalu otáčí ve větru
+  // kolize: trup a ocas (osa podle natočení)
+  const c = Math.cos(rot), sn = Math.sin(rot), P2 = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+  for (const lx of [1.4, 0, -1.4]) { const [px, pz] = P2(lx, 0); addCircle(px, pz, 1.15, y + 2.7, 'heli'); }
+  for (const lx of [-3, -4.6, -6.1]) { const [px, pz] = P2(lx, 0); addCircle(px, pz, 0.45, y + 2.4, 'heli'); }
+  const hb = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.6, 2.1), XM.heli); hb.visible = false; hb.position.set(x, y + 1.5, z); hb.rotation.y = rot; hb.userData.surf = 'metal'; world.add(hb); solidMeshes.push(hb);
+}
+function radar(x, z) {
+  EXTRA_POS.push(['radar', x, z]);
+  const y = H(x, z);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 4, 10), XM.steel); base.position.set(x, y + 2, z); base.castShadow = true; world.add(base);
+  addCircle(x, z, 0.45, 999, 'radar');
+  const head = new THREE.Group(); head.position.set(x, y + 4.2, z); world.add(head);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(1.4, 18, 10, 0, Math.PI * 2, 0, 0.9), XM.steel); dish.material = XM.steel.clone(); dish.material.side = THREE.DoubleSide; dish.rotation.x = -Math.PI / 2 - 0.35; dish.position.z = 0.4; dish.castShadow = true; head.add(dish);
+  const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), XM.heliDark); feed.rotation.x = Math.PI / 2 - 0.35; feed.position.set(0, 0.2, 0.9); head.add(feed);
+  const blink = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, toneMapped: false })); blink.position.set(0, 0.7, 0); head.add(blink);
+  worldAnims.push((dt, t) => { head.rotation.y += dt * 0.6; blink.visible = (t % 1.2) < 0.15; });
+}
+function windsock(x, z) {
+  const y = H(x, z);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 5, 8), XM.steel); pole.position.set(x, y + 2.5, z); world.add(pole); addCircle(x, z, 0.12, 999, 'pole');
+  const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.15, 1.8, 12, 4, true), XM.sock); sock.rotation.z = Math.PI / 2; sock.position.set(x + 0.95, y + 4.8, z); sock.castShadow = true; world.add(sock);
+  worldAnims.push((dt, t) => { sock.rotation.y = Math.sin(t * 0.5) * 0.3; sock.rotation.x = Math.sin(t * 3.1) * 0.06; });
+}
+
+/* ---------- napojení na mapy ---------- */
+function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (let k = 0; k < (d ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * d, pz = z + Math.sin(k * 0.785) * d; if (spotFree(px, pz, r)) return [px, pz]; } return null; }
+{
+  const dPark = MAPS.park.detail, dDes = MAPS.desert.detail, dBase = MAPS.base.detail;
+  MAPS.park.detail = () => {
+    dPark();
+    let p = freeNear(26, -24, 4.2, 14); if (p) fountain(p[0], p[1]);
+    p = freeNear(-30, 26, 4.8, 16); if (p) playground(p[0], p[1], 0.6);
+    p = freeNear(-58, -40, 4.2, 16); if (p) fountain(p[0], p[1]);
+    setAmbient('fireflies');
+  };
+  MAPS.desert.detail = () => {
+    dDes();
+    let k = 0;
+    for (let i = 0; i < 40 && k < 7; i++) { const x = sr(-60, 60), z = sr(-60, 70); if (spotFree(x, z, 2.6)) { marketStall(x, z, Math.floor(srnd() * 4) * Math.PI / 2); k++; } }
+    // šňůry s prádlem mezi blízkými budovami
+    const walls = colliders.filter((c) => c.t === 'b' && c.top > H(c.x, c.z) + 3 && c.hw > 2 && c.hd > 2 && Math.abs(c.x) < 72 && Math.abs(c.z) < 72);
+    let n = 0;
+    for (let i = 0; i < walls.length && n < 8; i++) for (let j = i + 1; j < walls.length && n < 8; j++) {
+      const a = walls[i], b = walls[j];
+      if (Math.abs(a.z - b.z) < 2 && Math.abs(a.x - b.x) > a.hw + b.hw + 2.5 && Math.abs(a.x - b.x) < a.hw + b.hw + 7) { const s = Math.sign(b.x - a.x); laundryLine(a.x + s * a.hw, a.z, b.x - s * b.hw, b.z, 4.2); n++; }
+      else if (Math.abs(a.x - b.x) < 2 && Math.abs(a.z - b.z) > a.hd + b.hd + 2.5 && Math.abs(a.z - b.z) < a.hd + b.hd + 7) { const s = Math.sign(b.z - a.z); laundryLine(a.x, a.z + s * a.hd, b.x, b.z - s * b.hd, 4.2); n++; }
+    }
+    setAmbient('dust');
+  };
+  MAPS.base.detail = () => {
+    dBase();
+    let p = null; for (const [cx, cz] of [[-28, 0], [22, -2], [0, 28], [-22, -26], [26, 24], [0, -24]]) { p = freeNear(cx, cz, 6.5, 16); if (p) break; }
+    if (p) { helipad(p[0], p[1]); helicopter(p[0], p[1], 0.4); }
+    p = freeNear(44, 40, 1.6, 10); if (p) radar(p[0], p[1]);
+    p = freeNear(-6, -30, 0.6, 8); if (p) windsock(p[0], p[1]);
+    setAmbient('embers');
+  };
+}
+loadMap(settings.map);

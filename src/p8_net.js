@@ -30,9 +30,10 @@ const CHAR = { ready: false, src: {}, scale: 1 };
 const CHAR_WEAP = ['AK', 'GrenadeLauncher', 'Knife_1', 'Knife_2', 'Pistol', 'Revolver', 'Revolver_Small', 'RocketLauncher', 'ShortCannon', 'Shotgun', 'Shovel', 'SMG', 'Sniper', 'Sniper_2'];
 const WI_GUN = ['Pistol', 'AK', 'Shotgun', 'ShortCannon', 'RocketLauncher'];
 const CHAR_MAIN = /Character_Main|Enemy_Red|Hazmat_Main/;
-const HIT_BODY = new THREE.BoxGeometry(0.62, 1.38, 0.5); HIT_BODY.translate(0, 0.69, 0);
-const HIT_HEAD = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+const HIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
+/* hlava (helma) podle skutečných rozměrů modelů v klidové póze: střed, velikost */
+const HEAD_BOX = { Soldier: [[0, 2.1, 0.22], [0.9, 0.82, 0.9]], Enemy: [[0, 1.95, 0.18], [0.9, 0.96, 0.88]], Hazmat: [[0, 1.87, 0.16], [0.92, 0.8, 0.82]] };
 (function loadChars() {
   const L = new GLTFLoader(); let n = 0;
   for (const k of ['Soldier', 'Enemy', 'Hazmat']) L.load('models/' + k + '.glb', (g) => {
@@ -58,14 +59,32 @@ function buildChar(id, color, teamColor) {
     if (CHAR_WEAP.includes(o.name)) { weap[o.name] = o; o.visible = false; }
     if (o.isMesh && CHAR_MAIN.test(o.material.name)) { o.material = o.material.clone(); o.material.color.set(teamColor || color); mats.push(o.material); }
   });
-  const body = new THREE.Mesh(HIT_BODY, HIT_MAT), head = new THREE.Mesh(HIT_HEAD, HIT_MAT);
-  head.position.y = 1.68; head.userData.head = true; g.add(body, head);
-  const meshes = [body, head]; meshes.forEach((m) => (m.userData.player = id));
-  const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.55); flash.visible = false; g.add(flash);
+  // zásahové zóny navázané na kosti animace: hlava, trup, pánev, ruce a nohy (končetiny)
   const mixer = new THREE.AnimationMixer(root), acts = {};
   for (const c of src.animations) acts[c.name] = mixer.clipAction(c);
+  acts.Idle_Shoot.play(); mixer.update(0); g.updateMatrixWorld(true);
+  const bone = {}; root.traverse((o) => { if (o.isBone) bone[o.name] = o; });
+  const wp = (b) => b.getWorldPosition(new V3());
+  const meshes = [];
+  const hit = (b, c, sz, q, flag) => {
+    const m = new THREE.Mesh(HIT_BOX, HIT_MAT); m.position.copy(c); if (q) m.quaternion.copy(q); m.scale.copy(sz);
+    g.add(m); m.updateMatrixWorld(true); (b || g).attach(m);
+    m.userData.player = id; if (flag) m.userData[flag] = true; meshes.push(m); return m;
+  };
+  const seg = (b, a, e, r, flag) => { const d = e.clone().sub(a), len = d.length(); if (len < 1e-3) return; hit(b, a.clone().add(e).multiplyScalar(0.5), new V3(r * 2, len + r * 0.5, r * 2), new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize()), flag); };
+  const hb = HEAD_BOX[kind];
+  hit(bone.Head, new V3(...hb[0]), new V3(...hb[1]), null, 'head');
+  hit(bone.Torso, new V3(0, 1.3, 0.06), new V3(0.8, 0.78, 0.6));
+  hit(bone.Hips, new V3(0, 0.8, 0.02), new V3(0.74, 0.42, 0.48));
+  for (const sd of ['L', 'R']) {
+    const ul = bone['UpperLeg' + sd], ll = bone['LowerLeg' + sd], ua = bone['UpperArm' + sd], la = bone['LowerArm' + sd];
+    if (ul && ll) { seg(ul, wp(ul), wp(ll), 0.16, 'limb'); const k = wp(ll); seg(ll, k, new V3(k.x, 0.05, k.z), 0.15, 'limb'); }
+    if (ua && la) { seg(ua, wp(ua), wp(la), 0.12, 'limb'); const hd = la.children.find((c) => c.isBone); seg(la, wp(la), hd ? wp(hd) : wp(la).add(new V3(0, -0.3, 0)), 0.12, 'limb'); }
+  }
+  acts.Idle_Shoot.stop();
+  const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.55); flash.visible = false; g.add(flash);
   acts.Death.setLoop(THREE.LoopOnce, 1); acts.Death.clampWhenFinished = true;
-  const m = { g, glb: true, flash, meshes, mats, mixer, acts, weap, cur: null, gun: null, body, head };
+  const m = { g, glb: true, flash, meshes, mats, mixer, acts, weap, cur: null, gun: null };
   m.play = (name, fade = 0.2) => { if (m.cur === name) return; const a = acts[name]; if (!a) return; a.reset().play(); if (m.cur) acts[m.cur].crossFadeTo(a, fade, false); m.cur = name; };
   m.setGun = (wi) => { const n = WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
   m.muzzle = (out) => { const w = weap[m.gun]; if (w) w.getWorldPosition(out); else g.getWorldPosition(out).y += 1.3; return out.add(tmpA.set(Math.sin(g.rotation.y - Math.PI), 0, Math.cos(g.rotation.y - Math.PI)).multiplyScalar(0.45)); };

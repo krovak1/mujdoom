@@ -145,7 +145,7 @@ function botFire(pl, w, t, dist) {
   let hits = 0;
   const pel = w.pellets || 1;
   for (let k = 0; k < pel; k++) if (R() < acc * (pel > 1 ? 1.3 : 1)) hits++;
-  const head = hits && R() < BDF().head;
+  const head = hits && R() < BDF().head, limb = hits && !head && R() < 0.3;
   const end = tp.clone();
   if (!hits) end.add(new V3(sr(-1.5, 1.5), sr(-0.6, 1.2), sr(-1.5, 1.5)));
   else end.add(new V3(sr(-0.15, 0.15), head ? 0.35 : sr(-0.4, 0.1), sr(-0.15, 0.15)));
@@ -153,7 +153,7 @@ function botFire(pl, w, t, dist) {
   remoteShot(pl.id, [from.x, from.y, from.z], [end.x, end.y, end.z], pl.wi);
   if (!hits) return;
   const fall = w.falloff ? clamp(1 - (dist - w.falloff[0]) / (w.falloff[1] - w.falloff[0]) * (1 - w.falloff[2]), w.falloff[2], 1) : 1;
-  const dmg = w.dmg * hits * fall * (head ? w.head : 1);
+  const dmg = w.dmg * hits * fall * (head ? w.head : limb ? (t.e ? LIMB_MUL.enemy : LIMB_MUL.player) : 1);
   if (t.e) hurtEnemy(t.e, dmg, head, end, end.clone().sub(from).normalize(), { by: pl.id });
   else applyDamage(t.id, dmg, from.clone(), pl.id, head, end);
 }

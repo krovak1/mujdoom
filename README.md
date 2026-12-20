@@ -70,6 +70,14 @@ Až **8 hráčů** ve stejné Wi-Fi/síti, křížově **PC ↔ Android ↔ proh
 - Park: tráva, květiny, štěrkové cestičky, živé ploty, plot kolem parku, lavičky a koše. Poušť: okenice, parapety, nádrže a klimatizace na střechách, kamínky. Základna: hesco valy, stany, maskovací sítě, strážní věže, světlomety.
 - Osvětlení z oblohy (odlesky na kovu), světlejší pancíř ufounů.
 
+## Novinky 1.7.0
+- **Zóny zásahu:** zásahové zóny hráčů se pohybují s animací (hlava = celá helma, trup, pánev, ruce a nohy). Zásah do končetin dává 75 % poškození (u ufounů 80 %). Ufouni mají férové slabé místo na hlavě, kolos a boss navíc svítící jádro na hrudi, dron kopuli a spodní jádro.
+- **Skiny zbraní** (Nastavení → SKIN ZBRANÍ): Standard, Poušť, Les, Zima, Tygr, Zlato, UFO.
+- **Nový granát** (tříštivý, s pojistkou a blikající diodou, která zrychluje před výbuchem) a ruka s granátem při hodu.
+- **Nové zvuky zbraní:** vrstvené výstřely (prásknutí, úder, mechanika, nábojnice), dozvuk a ozvěna podle mapy (v kaňonu dlouhá ozvěna), tlumené vzdálené výstřely, vlastní zvuky přebíjení pro každou zbraň.
+- **Mapy:** park – fontány, dětské hřiště, světlušky; poušť – tržní stánky, šňůry s prádlem, poletující prach; základna – heliport s vrtulníkem, otáčející se radar, větrný rukáv, žhavé částice.
+- Ufouni se už neobjevují mimo hratelnou oblast (za stěnami kaňonu apod.).
+
 ## Licence modelů
 Postavy a rekvizity ve složce `game/models` pochází z **Toon Shooter Game Kit** od [Quaternius](https://quaternius.com) – licence **CC0 1.0** (public domain).
 
