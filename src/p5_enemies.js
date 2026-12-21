@@ -44,124 +44,6 @@ function part(parent, geo, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
 }
 function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 
-function modelGrey(e) {
-  const g = e.g, skin = new THREE.MeshStandardMaterial({ color: 0xa8b8a4, roughness: 0.5 }), suit = new THREE.MeshStandardMaterial({ map: alienTex, color: 0x6a7488, roughness: 0.4, metalness: 0.55, emissive: 0x00ffaa, emissiveIntensity: 0 });
-  e.mats.push(skin, suit);
-  e.legs = []; e.knees = []; e.arms = [];
-  for (const s of [-1, 1]) {
-    const hip = pivot(g, 0.1 * s, 0.85, 0);
-    part(hip, EG.box, suit, 0, -0.22, 0, 0.1, 0.44, 0.11);
-    const knee = pivot(hip, 0, -0.44, 0);
-    part(knee, EG.box, suit, 0, -0.2, 0, 0.08, 0.42, 0.09);
-    part(knee, EG.box, skin, 0, -0.42, 0.04, 0.09, 0.05, 0.18);
-    e.legs.push(hip); e.knees.push(knee);
-  }
-  part(g, EG.box, suit, 0, 1.1, 0, 0.32, 0.52, 0.2);
-  part(g, EG.box, glowGreen, 0, 1.16, 0.105, 0.04, 0.3, 0.01);
-  part(g, EG.cyl, skin, 0, 1.42, 0, 0.04, 0.14, 0.04);
-  const head = part(g, EG.sph, skin, 0, 1.58, 0, 0.2, 0.23, 0.21);
-  const chin = part(g, EG.cone, skin, 0, 1.42, 0.03, 0.1, 0.16, 0.1, Math.PI);
-  const eyes = [];
-  for (const s of [-1, 1]) eyes.push(part(g, EG.sph, alienEyeMat, 0.075 * s, 1.57, 0.15, 0.065, 0.035, 0.03, 0, 0, s * 0.45));
-  [head, chin, ...eyes].forEach((m) => (m.userData.head = true));
-  for (const s of [-1, 1]) {
-    const sh = pivot(g, 0.2 * s, 1.33, 0); sh.rotation.order = 'YXZ';
-    part(sh, EG.box, suit, 0, -0.2, 0, 0.07, 0.4, 0.07);
-    const el = pivot(sh, 0, -0.4, 0);
-    part(el, EG.box, skin, 0, -0.18, 0, 0.06, 0.36, 0.06);
-    part(el, EG.sph, skin, 0, -0.38, 0, 0.05, 0.06, 0.04);
-    e.arms.push({ sh, el });
-  }
-  // pistole v pravé ruce
-  e.arms[1].sh.rotation.set(-1.45, -0.15, 0); e.arms[1].el.rotation.x = -0.1;
-  e.arms[0].sh.rotation.set(-0.2, 0.2, 0.15);
-  const gun = pivot(e.arms[1].el, 0, -0.4, 0.02);
-  part(gun, EG.box, alienMetal, 0, 0, 0.05, 0.05, 0.06, 0.2, Math.PI / 2);
-  part(gun, EG.sph, glowGreen, 0, -0.12, 0.05, 0.03, 0.03, 0.03);
-  e.muzzle = pivot(gun, 0, -0.14, 0.05);
-}
-function modelHunter(e) {
-  const g = e.g, skin = new THREE.MeshStandardMaterial({ color: 0x8a5a84, roughness: 0.35, metalness: 0.15, emissive: 0xff2040, emissiveIntensity: 0 });
-  const plate = new THREE.MeshStandardMaterial({ color: 0x4a3450, roughness: 0.25, metalness: 0.6, emissive: 0xff2040, emissiveIntensity: 0 });
-  e.mats.push(skin, plate);
-  const body = pivot(g, 0, 0.7, 0); e.body = body;
-  part(body, EG.sph, skin, 0, 0, 0, 0.32, 0.26, 0.62);
-  part(body, EG.sph, plate, 0, 0.12, -0.05, 0.26, 0.14, 0.5);
-  for (let i = 0; i < 4; i++) part(body, EG.cone, plate, 0, 0.22, 0.25 - i * 0.18, 0.05, 0.22, 0.05, -0.4);
-  const head = part(body, EG.sph, skin, 0, 0.05, 0.62, 0.2, 0.16, 0.24); head.userData.head = true;
-  for (const s of [-1, 1]) {
-    part(body, EG.cone, plate, 0.1 * s, -0.02, 0.85, 0.03, 0.18, 0.03, Math.PI / 2 + 0.3, 0, s * 0.3).userData.head = true;
-    for (let k = 0; k < 2; k++) part(body, EG.sph, redEyeMat, 0.07 * s + k * 0.04 * s, 0.12, 0.8 - k * 0.04, 0.025, 0.025, 0.025).userData.head = true;
-  }
-  part(body, EG.cone, plate, 0, 0.05, -0.75, 0.08, 0.5, 0.08, -Math.PI / 2 - 0.3);
-  e.legs = []; e.knees = [];
-  for (const [sx, sz] of [[-1, 0.35], [1, 0.35], [-1, -0.35], [1, -0.35]]) {
-    const hip = pivot(body, 0.28 * sx, -0.02, sz); hip.rotation.z = sx * -0.9;
-    part(hip, EG.box, skin, 0, -0.22, 0, 0.07, 0.44, 0.07);
-    const knee = pivot(hip, 0, -0.44, 0); knee.rotation.z = sx * 1.5;
-    part(knee, EG.cone, plate, 0, -0.25, 0, 0.05, 0.5, 0.05, Math.PI);
-    e.legs.push(hip); e.knees.push(knee);
-  }
-  e.muzzle = pivot(body, 0, 0, 0.8);
-}
-function modelDrone(e) {
-  const s = buildSaucer(0.75); e.g.add(s);
-  const shell = new THREE.MeshStandardMaterial({ color: 0x55556a, roughness: 0.3, metalness: 0.8, emissive: 0xffffff, emissiveIntensity: 0 });
-  e.mats.push(shell);
-  s.children[0].material = shell;
-  part(e.g, EG.sph, glowGreen, 0, -0.18, 0.2, 0.09, 0.09, 0.09);
-  part(e.g, EG.sph, redEyeMat, 0, 0.05, 0.62, 0.08, 0.05, 0.05).userData.head = true;
-  s.children[1].userData.head = true; s.userData.under.userData.head = true; // kopule a spodní jádro = slabá místa
-  e.saucer = s; e.muzzle = pivot(e.g, 0, -0.2, 0.35);
-}
-function modelBrute(e, boss) {
-  const g = e.g;
-  const skin = new THREE.MeshStandardMaterial({ color: boss ? 0x6e5a88 : 0x7d8a6a, roughness: 0.55, emissive: 0xffffff, emissiveIntensity: 0 });
-  const armor = new THREE.MeshStandardMaterial({ map: alienTex, color: boss ? 0x8a6aa8 : 0x8a8c98, roughness: 0.3, metalness: 0.75, emissive: 0xffffff, emissiveIntensity: 0 });
-  const glow = boss ? glowPurple : glowOrange;
-  e.mats.push(skin, armor);
-  e.legs = []; e.knees = []; e.arms = [];
-  for (const s of [-1, 1]) {
-    const hip = pivot(g, 0.28 * s, 1.15, 0);
-    part(hip, EG.box, skin, 0, -0.3, 0, 0.28, 0.62, 0.3);
-    part(hip, EG.box, armor, 0, -0.3, 0.12, 0.3, 0.45, 0.12);
-    const knee = pivot(hip, 0, -0.6, 0);
-    part(knee, EG.box, armor, 0, -0.26, 0, 0.24, 0.55, 0.26);
-    part(knee, EG.box, armor, 0, -0.55, 0.08, 0.28, 0.12, 0.45);
-    e.legs.push(hip); e.knees.push(knee);
-  }
-  part(g, EG.box, skin, 0, 1.3, 0, 0.75, 0.4, 0.45);
-  part(g, EG.box, armor, 0, 1.75, 0, 1.0, 0.75, 0.6);
-  part(g, EG.box, armor, 0, 1.75, -0.38, 0.7, 0.6, 0.25);
-  const core = part(g, EG.sph, glow, 0, 1.78, 0.31, 0.14, 0.14, 0.08); e.core = core;
-  for (const s of [-1, 1]) part(g, EG.sph, armor, 0.62 * s, 2.08, 0, 0.3, 0.24, 0.32);
-  const head = part(g, EG.sph, skin, 0, 2.3, 0.08, 0.2, 0.22, 0.22);
-  const helm = part(g, EG.box, armor, 0, 2.35, 0.06, 0.34, 0.26, 0.36);
-  const visor = part(g, EG.box, glow, 0, 2.34, 0.25, 0.26, 0.04, 0.01);
-  [head, helm, visor].forEach((m) => (m.userData.head = true));
-  core.userData.head = true; // svítící jádro na hrudi = slabé místo
-  const hbx = part(g, EG.box, HITMAT_E, 0, 2.34, 0.2, 0.52, 0.5, 0.48); hbx.castShadow = false; hbx.userData.head = true; // hlava kryta rameny – férová zóna
-  if (boss) for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.35; part(g, EG.cone, armor, Math.sin(a) * 0.18, 2.6, Math.cos(a) * 0.05 - 0.05, 0.05, 0.35, 0.05, -0.2, 0, -a).userData.head = true; }
-  for (const s of [-1, 1]) {
-    const sh = pivot(g, 0.68 * s, 1.95, 0); sh.rotation.order = 'YXZ';
-    part(sh, EG.box, skin, 0, -0.3, 0, 0.22, 0.6, 0.22);
-    const el = pivot(sh, 0, -0.6, 0);
-    part(el, EG.box, armor, 0, -0.28, 0, 0.26, 0.58, 0.26);
-    e.arms.push({ sh, el });
-  }
-  // kanón na pravé ruce (boss na obou)
-  e.muzzles = [];
-  for (const i of boss ? [0, 1] : [1]) {
-    e.arms[i].sh.rotation.set(-1.3, i ? -0.15 : 0.15, 0);
-    const cn = pivot(e.arms[i].el, 0, -0.55, 0);
-    part(cn, EG.cyl, armor, 0, 0, 0, 0.16, 0.45, 0.16);
-    part(cn, EG.sph, glow, 0, -0.24, 0, 0.11, 0.06, 0.11);
-    e.muzzles.push(pivot(cn, 0, -0.3, 0));
-  }
-  if (!boss) e.arms[0].sh.rotation.set(-0.2, 0, 0.2);
-  e.muzzle = e.muzzles[0];
-}
-
 /* ---------- vytvoření ---------- */
 function createEnemy(type, x, z) {
   const T = TYPES[type];
@@ -471,7 +353,7 @@ function updateEnemies(dt) {
         e.nextShot = G.time + (e.burstLeft > 0 ? T.gap : rand(T.pause[0], T.pause[1]) * D().pause);
       }
     } else if (e.burstLeft > 0) { e.burstLeft = 0; e.nextShot = G.time + rand(0.5, 1); }
-    if (e.core) { const k = 1 + Math.sin(G.time * 6) * 0.15; e.core.scale.set(0.14 * k, 0.14 * k, 0.08); }
+    if (e.core) { const k = 1 + Math.sin(G.time * 6) * 0.15, cs = e.coreS || [0.14, 0.14, 0.08]; e.core.scale.set(cs[0] * k, cs[1] * k, cs[2]); }
   }
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].remove) enemies.splice(i, 1);
   G.boss = bossAlive;

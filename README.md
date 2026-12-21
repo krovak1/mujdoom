@@ -70,6 +70,10 @@ Až **8 hráčů** ve stejné Wi-Fi/síti, křížově **PC ↔ Android ↔ proh
 - Park: tráva, květiny, štěrkové cestičky, živé ploty, plot kolem parku, lavičky a koše. Poušť: okenice, parapety, nádrže a klimatizace na střechách, kamínky. Základna: hesco valy, stany, maskovací sítě, strážní věže, světlomety.
 - Osvětlení z oblohy (odlesky na kovu), světlejší pancíř ufounů.
 
+## Novinky 1.8.0
+- **Ufouni v kresleném stylu** ladí s postavami hráčů: Šedivec (zelený mužíček ve skafandru s tykadly), Lovec (jednooká potvora s ostny), Dron (talíř s ufounem v kopuli), Kolos (tříoký obr v pancíři), Vládce (červeno-zlatý s korunou).
+- Postavy už nezapadají do svahů, skal a předmětů (výška země přesně podle terénu, kolize balvanů podle tvaru).
+
 ## Novinky 1.7.0
 - **Zóny zásahu:** zásahové zóny hráčů se pohybují s animací (hlava = celá helma, trup, pánev, ruce a nohy). Zásah do končetin dává 75 % poškození (u ufounů 80 %). Ufouni mají férové slabé místo na hlavě, kolos a boss navíc svítící jádro na hrudi, dron kopuli a spodní jádro.
 - **Skiny zbraní** (Nastavení → SKIN ZBRANÍ): Standard, Poušť, Les, Zima, Tygr, Zlato, UFO.
