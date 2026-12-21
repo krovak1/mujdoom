@@ -171,7 +171,7 @@ function createEnemy(type, x, z) {
     nextShot: G.time + rand(1.2, 2.5), burstLeft: 0, hasLos: false, losT: rand(0, 0.25), seenT: 0, phase: rand(0, 6),
     strafe: R() < 0.5 ? -1 : 1, strafeT: rand(1, 3), prefer: T.prefer ? rand(T.prefer[0], T.prefer[1]) : 0,
     detour: 0, detourT: 0, stuckT: 0, hitT: 0, knock: new V3(), vy: 0, air: false, leapCD: rand(1, 3), meleeCD: 0,
-    spawnT: 0.8, flinchT: 0, flyH: rand(MAP.droneH[0], MAP.droneH[1]), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, gibbed: false, r: T.rad * T.scale * 0.8,
+    spawnT: 0.8, flinchT: 0, flyH: rand(MAP.droneH[0], MAP.droneH[1]), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, gibbed: false, r: T.rad * T.scale * (T.h > 2 ? 1.0 : 0.85),
   };
   if (type === 'grey') modelGrey(e);
   else if (type === 'hunter') modelHunter(e);

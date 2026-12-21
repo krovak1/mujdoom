@@ -42,7 +42,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -73,8 +73,19 @@ function saveSettings() { try { localStorage.setItem('mujdoom_settings', JSON.st
 
 /* ---------------- terén ---------------- */
 let BOUND = 185;
-let curH = Hpark;
-function H(x, z) { return curH(x, z); }
+let curH = Hpark, TGRID = null; // TGRID = [velikost, počet dílků] terénu aktuální mapy
+/* výška terénu přesně podle vykreslené sítě (trojúhelníky jako v PlaneGeometry),
+   aby postavy a předměty nezapadaly do strmých svahů a skal mezi vrcholy sítě */
+function H(x, z) {
+  if (!TGRID) return curH(x, z);
+  const [S, n] = TGRID, cs = S / n, h0 = -S / 2;
+  let fx = (x - h0) / cs, fz = (z - h0) / cs;
+  if (fx < 0 || fz < 0 || fx >= n || fz >= n) return curH(x, z);
+  const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+  const x0 = h0 + ix * cs, z0 = h0 + iz * cs, x1 = x0 + cs, z1 = z0 + cs;
+  if (u + v <= 1) { const a = curH(x0, z0); return a + (curH(x1, z0) - a) * u + (curH(x0, z1) - a) * v; }
+  const c = curH(x1, z1); return c + (curH(x0, z1) - c) * (1 - u) + (curH(x1, z0) - c) * (1 - v);
+}
 function Hpark(x, z) {
   return Math.sin(x * 0.028) * Math.cos(z * 0.031) * 2.6
     + Math.sin(x * 0.083 + 1.3) * 0.55

@@ -14,7 +14,7 @@ function scatter(geo, mat, list, o = {}) {
     im.setMatrixAt(i, _scM.compose(_scP, _scQ, _scS));
     if (a.c !== undefined) im.setColorAt(i, _scC.set(a.c));
   });
-  im.castShadow = !!o.shadow; im.receiveShadow = o.receive !== false; world.add(im);
+  im.castShadow = !!o.shadow; im.receiveShadow = o.receive !== false; im.userData.soft = !o.hard; world.add(im);
   return im;
 }
 /* trs trávy: několik zahnutých stébel, tmavší u kořene */
@@ -73,7 +73,7 @@ function ribbon(pts, width, mat, step = 1) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -1; world.add(m);
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -1; m.userData.soft = true; world.add(m);
   return seg;
 }
 /* náhodná místa bez kolizí */
@@ -215,7 +215,7 @@ function parkDetail() {
   scatter(flowerG, flowerMat, flowers);
   // --- kontejnery na odpad, kreslené stromy, vraky ---
   propScatter('TrashContainer', 6, BOUND - 20, 1.5, { minR: 20 });
-  propScatter('Debris_Tires', 5, BOUND - 20); propScatter('TrafficCone', 10, 60, 1.5, { collide: false });
+  propScatter('Debris_Tires', 5, BOUND - 20); propScatter('TrafficCone', 10, 60, 1.5);
   for (const t of ['Tree_1', 'Tree_2', 'Tree_3', 'Tree_4']) propScatter(t, 8, BOUND - 12, sr(1.3, 1.7), { minR: 24, hf: 1 });
   // --- kamínky a spadané větvičky ---
   scatter(pebbleG, pebbleMat, freePts(hi ? 500 : 200, 0.3, (x, z) => (pathD(x, z) < 2.5 ? null : { x, z, y: H(x, z), s: sr(0.06, 0.2), sy: 0.6, ry: sr(0, 6), c: _scC.setHSL(0.1, 0.05, sr(0.25, 0.45)).clone() })));
@@ -238,7 +238,7 @@ function desertDetail() {
   propScatter('ExplodingBarrel', 10, BOUND - 6); propScatter('GasTank', 5, BOUND - 6); propScatter('CardboardBoxes_3', 6, BOUND - 6);
   propScatter('Pallet', 8, BOUND - 6, 1.5, { collide: false }); propScatter('Pallet_Broken', 5, BOUND - 6, 1.5, { collide: false });
   propScatter('Debris_Tires', 4, BOUND - 6); propScatter('Debris_BrokenCar', 3, BOUND - 10); propScatter('TrashContainer', 4, BOUND - 6);
-  propScatter('TrafficCone', 8, BOUND - 6, 1.5, { collide: false }); propScatter('Debris_Pile', 6, BOUND - 6, 1.5, { collide: false });
+  propScatter('TrafficCone', 8, BOUND - 6, 1.5); propScatter('Debris_Pile', 6, BOUND - 6, 1.5, { collide: false });
   // keříky u zdí (pouštní)
   scatter(bushG, bushMat, freePts(hi ? 70 : 30, 0.8, (x, z) => { const s = sr(0.3, 0.6); return { x, z, y: H(x, z) + s * 0.3, s, sy: 0.65, ry: sr(0, 6), c: _scC.setHSL(sr(0.2, 0.26), 0.3, sr(0.2, 0.28)).clone() }; }), { shadow: true });
 }
@@ -339,7 +339,7 @@ function baseDetail() {
   propScatter('Debris_BrokenCar', 3, 48); propScatter('Debris_Tires', 6, 50); propScatter('Container_Small', 3, 46); propScatter('Container_Long', 2, 44);
   propScatter('Crate', 10, 50); propScatter('CardboardBoxes_3', 4, 50); propScatter('ExplodingBarrel', 10, 50); propScatter('GasTank', 4, 50);
   propScatter('TrashContainer', 3, 50); propScatter('Pipes', 3, 48);
-  propScatter('Pallet', 8, 50, 1.5, { collide: false }); propScatter('Pallet_Broken', 6, 50, 1.5, { collide: false }); propScatter('Debris_Pile', 6, 50, 1.5, { collide: false }); propScatter('TrafficCone', 12, 50, 1.5, { collide: false });
+  propScatter('Pallet', 8, 50, 1.5, { collide: false }); propScatter('Pallet_Broken', 6, 50, 1.5, { collide: false }); propScatter('Debris_Pile', 6, 50, 1.5, { collide: false }); propScatter('TrafficCone', 12, 50, 1.5);
   // drobnosti po zemi
   scatter(pebbleG, pebbleMat, freePts(hi ? 700 : 280, 0.35, (x, z) => ({ x, z, y: H(x, z), s: sr(0.05, 0.25), sy: sr(0.4, 0.8), ry: sr(0, 6), c: _scC.setHSL(sr(0.06, 0.09), sr(0.2, 0.35), sr(0.3, 0.5)).clone() }), 56));
   scatter(tuftDryG, grassMat, freePts(hi ? 500 : 200, 0.4, (x, z) => ({ x, z, y: H(x, z) - 0.02, s: sr(0.6, 1.1), ry: sr(0, 6), c: _scC.setHSL(sr(0.1, 0.13), sr(0.3, 0.45), sr(0.4, 0.55)).clone() }), 56));

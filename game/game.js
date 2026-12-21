@@ -42,7 +42,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -73,8 +73,19 @@ function saveSettings() { try { localStorage.setItem('mujdoom_settings', JSON.st
 
 /* ---------------- terén ---------------- */
 let BOUND = 185;
-let curH = Hpark;
-function H(x, z) { return curH(x, z); }
+let curH = Hpark, TGRID = null; // TGRID = [velikost, počet dílků] terénu aktuální mapy
+/* výška terénu přesně podle vykreslené sítě (trojúhelníky jako v PlaneGeometry),
+   aby postavy a předměty nezapadaly do strmých svahů a skal mezi vrcholy sítě */
+function H(x, z) {
+  if (!TGRID) return curH(x, z);
+  const [S, n] = TGRID, cs = S / n, h0 = -S / 2;
+  let fx = (x - h0) / cs, fz = (z - h0) / cs;
+  if (fx < 0 || fz < 0 || fx >= n || fz >= n) return curH(x, z);
+  const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+  const x0 = h0 + ix * cs, z0 = h0 + iz * cs, x1 = x0 + cs, z1 = z0 + cs;
+  if (u + v <= 1) { const a = curH(x0, z0); return a + (curH(x1, z0) - a) * u + (curH(x0, z1) - a) * v; }
+  const c = curH(x1, z1); return c + (curH(x0, z1) - c) * (1 - u) + (curH(x1, z0) - c) * (1 - v);
+}
 function Hpark(x, z) {
   return Math.sin(x * 0.028) * Math.cos(z * 0.031) * 2.6
     + Math.sin(x * 0.083 + 1.3) * 0.55
@@ -675,7 +686,7 @@ function makeTerrain(size, seg, mat, colorFn, surf = 'dirt') {
   const pos = geo.attributes.position, cols = [], c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    pos.setY(i, H(x, z)); colorFn(c, x, z); cols.push(c.r, c.g, c.b);
+    pos.setY(i, curH(x, z)); colorFn(c, x, z); cols.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   geo.computeVertexNormals();
@@ -739,7 +750,7 @@ function tree(x, z, collide = true) {
   world.add(t);
   if (collide) { solidMeshes.push(t); addCircle(x, z, r + 0.05); }
   if (srnd() < 0.3) {
-    for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(coneGeo, M.pine); const s = 2.6 - k * 0.55; c.scale.set(s, 2.4, s); c.position.set(x, y + h * 0.45 + k * 1.3, z); c.castShadow = collide; world.add(c); }
+    for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(coneGeo, M.pine); const s = 2.6 - k * 0.55; c.scale.set(s, 2.4, s); c.position.set(x, y + Math.max(h * 0.45, 3.4) + k * 1.3, z); c.castShadow = collide; world.add(c); }
   } else {
     for (let k = 0; k < 4; k++) {
       const l = new THREE.Mesh(leafGeo, M.leaf[k % 3]); const s = sr(1.8, 3.1);
@@ -795,7 +806,7 @@ function ufoWreck(x, z) {
   s.position.set(x, y + 0.6, z); s.rotation.set(0.35, sr(0, 6), 0.15);
   s.traverse((o) => { if (o.isMesh) { o.userData.surf = 'metal'; solidMeshes.push(o); } });
   world.add(s);
-  addCircle(x, z, 6.4, y + 3, 'ufo');
+  addCircle(x, z, 7.2, y + 3, 'ufo');
   groundDecal(x, z, 11, M.scorch);
   fireEmitters.push({ pos: new V3(x + 2, y + 1.5, z + 1), size: 1.6, t: 0 }, { pos: new V3(x - 3, y + 0.8, z - 2), size: 1.2, t: 0 });
 }
@@ -1047,7 +1058,7 @@ function bld(x, z, w, d, h, o = {}) {
         instAdd('lintel', px + nx * 0.06, wy + 0.68, pz + nz * 0.06, nz ? 1.3 : 0.2, 0.16, nz ? 0.2 : 1.3);
         instAdd('sill', px + nx * 0.08, wy - 0.66, pz + nz * 0.08, nz ? 1.15 : 0.24, 0.1, nz ? 0.24 : 1.15);
         if (srnd() < 0.45) { const sc = [0x2f6a8a, 0x3f7a4a, 0x8a4a2a, 0x6a8aa0, 0x9a7a4a][Math.floor(srnd() * 5)]; for (const sd of [-1, 1]) instAdd('shutter', px + (nz ? sd * 0.72 : nx * 0.1), wy, pz + (nx ? sd * 0.72 : nz * 0.1), nz ? 0.5 : 0.06, 1.25, nz ? 0.06 : 0.5, 0, sc); }
-        else if (srnd() < 0.3) instAdd('ac', px + nx * 0.35, wy - 0.95, pz + nz * 0.35, nz ? 0.8 : 0.55, 0.5, nz ? 0.55 : 0.8);
+        else if (f > 0 && srnd() < 0.3) instAdd('ac', px + nx * 0.35, wy - 0.95, pz + nz * 0.35, nz ? 0.8 : 0.55, 0.5, nz ? 0.55 : 0.8);
       }
       if (srnd() < 0.7) instAdd('beam', fx + nx * 0.35 + (nz ? t * len : 0), top - 0.45, fz + nz * 0.35 + (nx ? t * len : 0), 0.22, 0.22, 0.9, nx ? Math.PI / 2 : 0);
     }
@@ -1251,11 +1262,11 @@ function genDesert() {
 const starsPts = sky.children.find((c) => c.isPoints);
 const MAPS = {
   park: {
-    name: 'PARK – NOC', sub: 'braň park za každou cenu', h: Hpark, bound: 185, gen: genPark, spawn: [0, 0, Math.PI], droneH: [6, 9],
+    name: 'PARK – NOC', sub: 'braň park za každou cenu', h: Hpark, tgrid: [640, 160], bound: 185, gen: genPark, spawn: [0, 0, Math.PI], droneH: [6, 9],
     look: { sky: [0x03040c, 0x120f2a, 0x1d1834], glow: 0x0f3b2c, stars: true, fog: [0x1d1834, 0.0075], exposure: 1.3, sun: [0xc0ccff, 2.3], sunDir: [-70, 130, -60], disc: [0xdfe6ff, 0x8899ff, 30], hemi: [0x8a8fd8, 0x3a3a2a, 1.25], bloom: [0.75, 0.82], beam: 1 },
   },
   desert: {
-    name: 'POUŠTNÍ MĚSTO – DEN', sub: 'udrž město do posledního muže', h: Hdesert, bound: 88.5, gen: genDesert, spawn: [0, 80, 0], droneH: [11, 14],
+    name: 'POUŠTNÍ MĚSTO – DEN', sub: 'udrž město do posledního muže', h: Hdesert, tgrid: [620, 124], bound: 88.5, gen: genDesert, spawn: [0, 80, 0], droneH: [11, 14],
     look: { sky: [0x2f6fc4, 0x86b6e6, 0xe9d8b4], glow: 0x000000, stars: false, fog: [0xe6d6b4, 0.0052], exposure: 1.0, sun: [0xfff0d4, 3.4], sunDir: [70, 120, 45], disc: [0xfffbe8, 0xffe7b0, 22], hemi: [0xbcd6ff, 0xc9a274, 1.05], bloom: [0.28, 0.97], beam: 0.5 },
   },
 };
@@ -1299,7 +1310,7 @@ function loadMap(id) {
   world.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
   world.clear();
   colliders.length = 0; solidMeshes.length = 0; mapMarks.length = 0; crystals.length = 0; flickerLamps.length = 0; fireEmitters.length = 0;
-  curH = MAP.h; BOUND = MAP.bound;
+  curH = MAP.h; BOUND = MAP.bound; TGRID = MAP.tgrid || null;
   srnd = mulberry32({ park: 20261212, desert: 4242, base: 777 }[id] || 1);
   worldAnims.length = 0; EXTRA_POS.length = 0;
   MAP.gen();
@@ -1435,12 +1446,28 @@ function tank(x, z, rot) {
   addBox(x, z, swap ? 3.3 : 2.2, swap ? 2.2 : 3.3, gy + 1.5, 'car');
   fireEmitters.push({ pos: new V3(x, gy + 2.3, z), size: 0.8, t: 0 });
 }
+/* skutečný půdorys balvanu ve výšce postavy → kruhová kolize */
+function rockFootprint(m) {
+  m.updateMatrixWorld(true);
+  const pos = m.geometry.attributes.position, a = new V3(), b = new V3(), p = new V3(), pts = [];
+  const g0 = H(m.position.x, m.position.z), lo = g0 + 0.2, hi = g0 + 1.9;
+  for (let i = 0; i < pos.count; i += 3) for (let k = 0; k < 3; k++) {
+    a.fromBufferAttribute(pos, i + k).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(pos, i + (k + 1) % 3).applyMatrix4(m.matrixWorld);
+    for (let t = 0; t <= 1; t += 0.125) { p.lerpVectors(a, b, t); const g = H(p.x, p.z); if (p.y > g + 0.2 && p.y < g + 1.9) pts.push([p.x, p.z]); }
+  }
+  void lo; void hi;
+  if (!pts.length) return;
+  let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; } cx /= pts.length; cz /= pts.length;
+  let r = 0; for (const [x, z] of pts) r = Math.max(r, Math.hypot(x - cx, z - cz));
+  addCircle(cx, cz, r * 0.97, 999, 'cliff');
+}
 function cliffRocks() {
   for (let i = 0; i < 70; i++) {
     const side = i % 4, t = sr(-1, 1);
     const x = side === 0 ? sr(60, 66) : side === 1 ? sr(-66, -60) : t * 64, z = side === 2 ? sr(78, 84) : side === 3 ? sr(-84, -78) : t * 82;
     const m = new THREE.Mesh(rockGeo, BM.rock); const s = sr(5, 11);
-    m.scale.set(s * sr(0.8, 1.4), s * sr(1.2, 2.4), s * sr(0.8, 1.4)); m.position.set(x, H(x, z) - 2, z); m.rotation.set(sr(0, 1), sr(0, 6), sr(0, 1)); m.castShadow = true; m.receiveShadow = true; world.add(m);
+    m.scale.set(s * sr(0.8, 1.4), s * sr(1.2, 2.4), s * sr(0.8, 1.4)); m.position.set(x, H(x, z) - 2, z); m.rotation.set(sr(0, 1), sr(0, 6), sr(0, 1)); m.castShadow = true; m.receiveShadow = true; m.userData.surf = 'rock'; world.add(m); solidMeshes.push(m);
+    rockFootprint(m); // balvan u stěny kaňonu – postavy do něj nevejdou
   }
   for (let i = 0; i < 20; i++) { const a = sr(0, 6.28), d = sr(140, 220), h = sr(40, 90); const m = new THREE.Mesh(new THREE.ConeGeometry(sr(40, 70), h, 6), BM.rock); m.position.set(Math.cos(a) * d, H(Math.cos(a) * d, Math.sin(a) * d) + h / 2 - 10, Math.sin(a) * d); world.add(m); }
 }
@@ -1565,7 +1592,7 @@ function genBase() {
   instFlush();
 }
 MAPS.base = {
-  name: 'ZÁKLADNA – ZÁPAD SLUNCE', sub: 'udrž základnu · v bunkru je letecký úder', h: Hbase, bound: 76, gen: genBase, spawn: [0, 44, 0], droneH: [10, 13],
+  name: 'ZÁKLADNA – ZÁPAD SLUNCE', sub: 'udrž základnu · v bunkru je letecký úder', h: Hbase, tgrid: [560, 140], bound: 76, gen: genBase, spawn: [0, 44, 0], droneH: [10, 13],
   look: { sky: [0x3a5a96, 0xd8a074, 0xf6c48a], glow: 0x000000, stars: false, fog: [0xe8b488, 0.0042], exposure: 1.2, sun: [0xffc08a, 3.3], sunDir: [-110, 80, -45], disc: [0xffe0b0, 0xffa860, 34], hemi: [0xa8b4e0, 0x9a7a58, 1.35], bloom: [0.4, 0.9], beam: 0.6 },
 };
 /* =====================================================================
@@ -1584,7 +1611,7 @@ function scatter(geo, mat, list, o = {}) {
     im.setMatrixAt(i, _scM.compose(_scP, _scQ, _scS));
     if (a.c !== undefined) im.setColorAt(i, _scC.set(a.c));
   });
-  im.castShadow = !!o.shadow; im.receiveShadow = o.receive !== false; world.add(im);
+  im.castShadow = !!o.shadow; im.receiveShadow = o.receive !== false; im.userData.soft = !o.hard; world.add(im);
   return im;
 }
 /* trs trávy: několik zahnutých stébel, tmavší u kořene */
@@ -1643,7 +1670,7 @@ function ribbon(pts, width, mat, step = 1) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -1; world.add(m);
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -1; m.userData.soft = true; world.add(m);
   return seg;
 }
 /* náhodná místa bez kolizí */
@@ -1785,7 +1812,7 @@ function parkDetail() {
   scatter(flowerG, flowerMat, flowers);
   // --- kontejnery na odpad, kreslené stromy, vraky ---
   propScatter('TrashContainer', 6, BOUND - 20, 1.5, { minR: 20 });
-  propScatter('Debris_Tires', 5, BOUND - 20); propScatter('TrafficCone', 10, 60, 1.5, { collide: false });
+  propScatter('Debris_Tires', 5, BOUND - 20); propScatter('TrafficCone', 10, 60, 1.5);
   for (const t of ['Tree_1', 'Tree_2', 'Tree_3', 'Tree_4']) propScatter(t, 8, BOUND - 12, sr(1.3, 1.7), { minR: 24, hf: 1 });
   // --- kamínky a spadané větvičky ---
   scatter(pebbleG, pebbleMat, freePts(hi ? 500 : 200, 0.3, (x, z) => (pathD(x, z) < 2.5 ? null : { x, z, y: H(x, z), s: sr(0.06, 0.2), sy: 0.6, ry: sr(0, 6), c: _scC.setHSL(0.1, 0.05, sr(0.25, 0.45)).clone() })));
@@ -1808,7 +1835,7 @@ function desertDetail() {
   propScatter('ExplodingBarrel', 10, BOUND - 6); propScatter('GasTank', 5, BOUND - 6); propScatter('CardboardBoxes_3', 6, BOUND - 6);
   propScatter('Pallet', 8, BOUND - 6, 1.5, { collide: false }); propScatter('Pallet_Broken', 5, BOUND - 6, 1.5, { collide: false });
   propScatter('Debris_Tires', 4, BOUND - 6); propScatter('Debris_BrokenCar', 3, BOUND - 10); propScatter('TrashContainer', 4, BOUND - 6);
-  propScatter('TrafficCone', 8, BOUND - 6, 1.5, { collide: false }); propScatter('Debris_Pile', 6, BOUND - 6, 1.5, { collide: false });
+  propScatter('TrafficCone', 8, BOUND - 6, 1.5); propScatter('Debris_Pile', 6, BOUND - 6, 1.5, { collide: false });
   // keříky u zdí (pouštní)
   scatter(bushG, bushMat, freePts(hi ? 70 : 30, 0.8, (x, z) => { const s = sr(0.3, 0.6); return { x, z, y: H(x, z) + s * 0.3, s, sy: 0.65, ry: sr(0, 6), c: _scC.setHSL(sr(0.2, 0.26), 0.3, sr(0.2, 0.28)).clone() }; }), { shadow: true });
 }
@@ -1909,7 +1936,7 @@ function baseDetail() {
   propScatter('Debris_BrokenCar', 3, 48); propScatter('Debris_Tires', 6, 50); propScatter('Container_Small', 3, 46); propScatter('Container_Long', 2, 44);
   propScatter('Crate', 10, 50); propScatter('CardboardBoxes_3', 4, 50); propScatter('ExplodingBarrel', 10, 50); propScatter('GasTank', 4, 50);
   propScatter('TrashContainer', 3, 50); propScatter('Pipes', 3, 48);
-  propScatter('Pallet', 8, 50, 1.5, { collide: false }); propScatter('Pallet_Broken', 6, 50, 1.5, { collide: false }); propScatter('Debris_Pile', 6, 50, 1.5, { collide: false }); propScatter('TrafficCone', 12, 50, 1.5, { collide: false });
+  propScatter('Pallet', 8, 50, 1.5, { collide: false }); propScatter('Pallet_Broken', 6, 50, 1.5, { collide: false }); propScatter('Debris_Pile', 6, 50, 1.5, { collide: false }); propScatter('TrafficCone', 12, 50, 1.5);
   // drobnosti po zemi
   scatter(pebbleG, pebbleMat, freePts(hi ? 700 : 280, 0.35, (x, z) => ({ x, z, y: H(x, z), s: sr(0.05, 0.25), sy: sr(0.4, 0.8), ry: sr(0, 6), c: _scC.setHSL(sr(0.06, 0.09), sr(0.2, 0.35), sr(0.3, 0.5)).clone() }), 56));
   scatter(tuftDryG, grassMat, freePts(hi ? 500 : 200, 0.4, (x, z) => ({ x, z, y: H(x, z) - 0.02, s: sr(0.6, 1.1), ry: sr(0, 6), c: _scC.setHSL(sr(0.1, 0.13), sr(0.3, 0.45), sr(0.4, 0.55)).clone() }), 56));
@@ -2017,7 +2044,7 @@ function playground(x, z, rot) {
   for (let k = 0; k < 5; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.12), XM.steel); st.position.set(2.5, 0.3 * k + 0.25, -0.9 - (4 - k) * 0.18); g.add(st); }
   // kolize (zjednodušeně)
   const c = Math.cos(rot), sn = Math.sin(rot), P2 = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
-  for (const [lx, lz, r] of [[-3, 0.9, 0.15], [-3, -0.9, 0.15], [0, 0.9, 0.15], [0, -0.9, 0.15], [2.5, 0, 0.8], [2.5, 2.2, 0.45]]) { const [px, pz] = P2(lx, lz); addCircle(px, pz, r, y + 2.6, 'play'); }
+  for (const [lx, lz, r] of [[-3, 0.9, 0.15], [-3, -0.9, 0.15], [0, 0.9, 0.15], [0, -0.9, 0.15], [2.5, 0, 0.8], [2.5, 1.5, 0.45], [2.5, 2.4, 0.45], [2.5, 3.3, 0.45]]) { const [px, pz] = P2(lx, lz); addCircle(px, pz, r, y + 2.6, 'play'); }
 }
 
 /* ---------- POUŠŤ: tržiště, šňůry s prádlem ---------- */
@@ -3277,7 +3304,7 @@ function createEnemy(type, x, z) {
     nextShot: G.time + rand(1.2, 2.5), burstLeft: 0, hasLos: false, losT: rand(0, 0.25), seenT: 0, phase: rand(0, 6),
     strafe: R() < 0.5 ? -1 : 1, strafeT: rand(1, 3), prefer: T.prefer ? rand(T.prefer[0], T.prefer[1]) : 0,
     detour: 0, detourT: 0, stuckT: 0, hitT: 0, knock: new V3(), vy: 0, air: false, leapCD: rand(1, 3), meleeCD: 0,
-    spawnT: 0.8, flinchT: 0, flyH: rand(MAP.droneH[0], MAP.droneH[1]), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, gibbed: false, r: T.rad * T.scale * 0.8,
+    spawnT: 0.8, flinchT: 0, flyH: rand(MAP.droneH[0], MAP.droneH[1]), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, gibbed: false, r: T.rad * T.scale * (T.h > 2 ? 1.0 : 0.85),
   };
   if (type === 'grey') modelGrey(e);
   else if (type === 'hunter') modelHunter(e);
@@ -4295,7 +4322,7 @@ requestAnimationFrame(loop);
 function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
-window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { EXTRA_POS, findSpawnSpot, spawnReach, SFX, updateThrowHand, throwHand, switchWeapon, applySkin, makeGrenade, throwGrenade, spotFree, shootables: () => shootables, rebuildShootables, computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
+window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { NAV, navCell, BOUND_: () => BOUND, PROPS_READY: () => PROPS.ready, world, reachableCells, EXTRA_POS, findSpawnSpot, spawnReach, SFX, updateThrowHand, throwHand, switchWeapon, applySkin, makeGrenade, throwGrenade, spotFree, shootables: () => shootables, rebuildShootables, computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
 
 /* =====================================================================
    DOTYKOVÉ OVLÁDÁNÍ (Android / mobil / tablet)

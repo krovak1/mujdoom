@@ -164,7 +164,7 @@ function makeTerrain(size, seg, mat, colorFn, surf = 'dirt') {
   const pos = geo.attributes.position, cols = [], c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    pos.setY(i, H(x, z)); colorFn(c, x, z); cols.push(c.r, c.g, c.b);
+    pos.setY(i, curH(x, z)); colorFn(c, x, z); cols.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   geo.computeVertexNormals();
@@ -228,7 +228,7 @@ function tree(x, z, collide = true) {
   world.add(t);
   if (collide) { solidMeshes.push(t); addCircle(x, z, r + 0.05); }
   if (srnd() < 0.3) {
-    for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(coneGeo, M.pine); const s = 2.6 - k * 0.55; c.scale.set(s, 2.4, s); c.position.set(x, y + h * 0.45 + k * 1.3, z); c.castShadow = collide; world.add(c); }
+    for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(coneGeo, M.pine); const s = 2.6 - k * 0.55; c.scale.set(s, 2.4, s); c.position.set(x, y + Math.max(h * 0.45, 3.4) + k * 1.3, z); c.castShadow = collide; world.add(c); }
   } else {
     for (let k = 0; k < 4; k++) {
       const l = new THREE.Mesh(leafGeo, M.leaf[k % 3]); const s = sr(1.8, 3.1);
@@ -284,7 +284,7 @@ function ufoWreck(x, z) {
   s.position.set(x, y + 0.6, z); s.rotation.set(0.35, sr(0, 6), 0.15);
   s.traverse((o) => { if (o.isMesh) { o.userData.surf = 'metal'; solidMeshes.push(o); } });
   world.add(s);
-  addCircle(x, z, 6.4, y + 3, 'ufo');
+  addCircle(x, z, 7.2, y + 3, 'ufo');
   groundDecal(x, z, 11, M.scorch);
   fireEmitters.push({ pos: new V3(x + 2, y + 1.5, z + 1), size: 1.6, t: 0 }, { pos: new V3(x - 3, y + 0.8, z - 2), size: 1.2, t: 0 });
 }

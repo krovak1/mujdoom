@@ -123,12 +123,28 @@ function tank(x, z, rot) {
   addBox(x, z, swap ? 3.3 : 2.2, swap ? 2.2 : 3.3, gy + 1.5, 'car');
   fireEmitters.push({ pos: new V3(x, gy + 2.3, z), size: 0.8, t: 0 });
 }
+/* skutečný půdorys balvanu ve výšce postavy → kruhová kolize */
+function rockFootprint(m) {
+  m.updateMatrixWorld(true);
+  const pos = m.geometry.attributes.position, a = new V3(), b = new V3(), p = new V3(), pts = [];
+  const g0 = H(m.position.x, m.position.z), lo = g0 + 0.2, hi = g0 + 1.9;
+  for (let i = 0; i < pos.count; i += 3) for (let k = 0; k < 3; k++) {
+    a.fromBufferAttribute(pos, i + k).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(pos, i + (k + 1) % 3).applyMatrix4(m.matrixWorld);
+    for (let t = 0; t <= 1; t += 0.125) { p.lerpVectors(a, b, t); const g = H(p.x, p.z); if (p.y > g + 0.2 && p.y < g + 1.9) pts.push([p.x, p.z]); }
+  }
+  void lo; void hi;
+  if (!pts.length) return;
+  let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; } cx /= pts.length; cz /= pts.length;
+  let r = 0; for (const [x, z] of pts) r = Math.max(r, Math.hypot(x - cx, z - cz));
+  addCircle(cx, cz, r * 0.97, 999, 'cliff');
+}
 function cliffRocks() {
   for (let i = 0; i < 70; i++) {
     const side = i % 4, t = sr(-1, 1);
     const x = side === 0 ? sr(60, 66) : side === 1 ? sr(-66, -60) : t * 64, z = side === 2 ? sr(78, 84) : side === 3 ? sr(-84, -78) : t * 82;
     const m = new THREE.Mesh(rockGeo, BM.rock); const s = sr(5, 11);
-    m.scale.set(s * sr(0.8, 1.4), s * sr(1.2, 2.4), s * sr(0.8, 1.4)); m.position.set(x, H(x, z) - 2, z); m.rotation.set(sr(0, 1), sr(0, 6), sr(0, 1)); m.castShadow = true; m.receiveShadow = true; world.add(m);
+    m.scale.set(s * sr(0.8, 1.4), s * sr(1.2, 2.4), s * sr(0.8, 1.4)); m.position.set(x, H(x, z) - 2, z); m.rotation.set(sr(0, 1), sr(0, 6), sr(0, 1)); m.castShadow = true; m.receiveShadow = true; m.userData.surf = 'rock'; world.add(m); solidMeshes.push(m);
+    rockFootprint(m); // balvan u stěny kaňonu – postavy do něj nevejdou
   }
   for (let i = 0; i < 20; i++) { const a = sr(0, 6.28), d = sr(140, 220), h = sr(40, 90); const m = new THREE.Mesh(new THREE.ConeGeometry(sr(40, 70), h, 6), BM.rock); m.position.set(Math.cos(a) * d, H(Math.cos(a) * d, Math.sin(a) * d) + h / 2 - 10, Math.sin(a) * d); world.add(m); }
 }
@@ -253,6 +269,6 @@ function genBase() {
   instFlush();
 }
 MAPS.base = {
-  name: 'ZÁKLADNA – ZÁPAD SLUNCE', sub: 'udrž základnu · v bunkru je letecký úder', h: Hbase, bound: 76, gen: genBase, spawn: [0, 44, 0], droneH: [10, 13],
+  name: 'ZÁKLADNA – ZÁPAD SLUNCE', sub: 'udrž základnu · v bunkru je letecký úder', h: Hbase, tgrid: [560, 140], bound: 76, gen: genBase, spawn: [0, 44, 0], droneH: [10, 13],
   look: { sky: [0x3a5a96, 0xd8a074, 0xf6c48a], glow: 0x000000, stars: false, fog: [0xe8b488, 0.0042], exposure: 1.2, sun: [0xffc08a, 3.3], sunDir: [-110, 80, -45], disc: [0xffe0b0, 0xffa860, 34], hemi: [0xa8b4e0, 0x9a7a58, 1.35], bloom: [0.4, 0.9], beam: 0.6 },
 };

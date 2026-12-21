@@ -99,7 +99,7 @@ function playground(x, z, rot) {
   for (let k = 0; k < 5; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.12), XM.steel); st.position.set(2.5, 0.3 * k + 0.25, -0.9 - (4 - k) * 0.18); g.add(st); }
   // kolize (zjednodušeně)
   const c = Math.cos(rot), sn = Math.sin(rot), P2 = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
-  for (const [lx, lz, r] of [[-3, 0.9, 0.15], [-3, -0.9, 0.15], [0, 0.9, 0.15], [0, -0.9, 0.15], [2.5, 0, 0.8], [2.5, 2.2, 0.45]]) { const [px, pz] = P2(lx, lz); addCircle(px, pz, r, y + 2.6, 'play'); }
+  for (const [lx, lz, r] of [[-3, 0.9, 0.15], [-3, -0.9, 0.15], [0, 0.9, 0.15], [0, -0.9, 0.15], [2.5, 0, 0.8], [2.5, 1.5, 0.45], [2.5, 2.4, 0.45], [2.5, 3.3, 0.45]]) { const [px, pz] = P2(lx, lz); addCircle(px, pz, r, y + 2.6, 'play'); }
 }
 
 /* ---------- POUŠŤ: tržiště, šňůry s prádlem ---------- */
