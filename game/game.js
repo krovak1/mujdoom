@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0-rc.6';
+const VERSION = '2.0.0';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -5554,7 +5554,7 @@ function syncBtns() {
   if ($('diffTag')) $('diffTag').textContent = D().name;
 }
 syncBtns();
-function updateBest() { $('bestNote').textContent = G.best ? `Nejlepší skóre: ${G.best}` : ''; }
+function updateBest() { $('bestNote').textContent = `Nejlepší skóre   ${G.best || 0}`; }
 function gameOver() {
   G.state = 'dead'; clearInput();
   const record = G.score > G.best;
@@ -5574,8 +5574,6 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
-const previewShip=buildSaucer(8,true);
-previewShip.visible=false; scene.add(previewShip);
 let last = performance.now(), menuT = 0, frame = 0, worldT = 0, touchShown = null;
 P.pos.set(0, H(0, 0), 0);
 WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
@@ -5587,8 +5585,8 @@ function loop(now) {
   let dt = realDt;
   if (G.slowmo > 0) { G.slowmo -= realDt; dt *= G.slowmo > 0.5 ? 0.3 : 0.3 + (0.5 - G.slowmo) * 1.4; }
   worldT += dt;
+  if (G.state==="menu" && !$("menu").classList.contains("hidden") && !NET.inMatch) { renderHangar(worldT,realDt); SFX.updateMusic(0.18); return; }
   const playing = G.state === 'playing';
-  previewShip.visible = G.state==='menu' && MAP.id==='park';
   const mp = isMP() && NET.inMatch && G.state !== 'menu';
   if (playing || G.state === 'dead' || mp) {
     if (playing || mp) {
@@ -5609,13 +5607,7 @@ function loop(now) {
   } else if (G.state === 'menu' || G.state === 'starting' && !G.wave && !G.time) {
     if (isMP()) netTick(realDt);
     menuT += realDt * 0.035;
-    if (previewShip.visible) {
-      const sway=Math.sin(menuT*3);
-      camera.position.set(sway*0.52,H(0,0)+1.32,-2.5);
-      camera.lookAt(Math.min(5.8,3.5*camera.aspect),4.3,8);
-      previewShip.position.set(-1+sway*2,22+Math.sin(menuT*8),34);
-      previewShip.rotation.set(0.08,menuT*4,0.15);
-    } else if (G.state==='menu' && (MAP.id==='base' || MAP.id==='desert')) {
+    if (G.state==="menu" && (MAP.id==="base" || MAP.id==="desert")) {
       const z=MAP.id==='base'?44:80;
       camera.position.set(0.9*Math.sin(menuT*3),H(0,z)+1.55,z);
       camera.lookAt(-Math.min(5.5,camera.aspect*3),4.4,z-11);
@@ -6681,6 +6673,46 @@ function mpError(t) { $('mpErr').textContent = t; $('mpErr').classList.remove('h
   addEventListener('keydown', (e) => { if (e.code === 'Tab' && isMP() && NET.inMatch) { e.preventDefault(); renderBoard(); $('board').classList.remove('hidden'); } });
   addEventListener('keyup', (e) => { if (e.code === 'Tab') $('board').classList.add('hidden'); });
 }
+
+let hangar;
+function renderHangar(time,dt) {
+  const canvas=$('hero'), w=canvas.clientWidth,h=canvas.clientHeight;
+  const id=avatarId(settings.avatar);
+  if($('callSign').textContent!==NET.name) $('callSign').textContent=NET.name;
+  if($('roleName').textContent!==AVATARS[id]) $('roleName').textContent=AVATARS[id];
+  if(!w || !h || !CHAR.ready) return;
+  if(!hangar){
+    const studio=new THREE.Scene(), lens=new THREE.PerspectiveCamera(36,1,0.05,15);
+    const key=new THREE.DirectionalLight(0xffdfb8,2.4), rim=new THREE.DirectionalLight(0x9ce1ff,4);
+    key.position.set(3,5,4); rim.position.set(-3,2,-2);
+    studio.add(key,rim,new THREE.HemisphereLight(0xdcecff,0x9c928a,1.45));
+    const view=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+    view.setPixelRatio(Math.min(devicePixelRatio,1.5));
+    hangar={studio,lens,view,actors:new Map()};
+  }
+  const {studio,lens,view,actors}=hangar;
+  if(hangar.width!==w || hangar.height!==h){
+    hangar.width=w; hangar.height=h;
+    view.setSize(w,h,false);
+    lens.aspect=w/h; lens.updateProjectionMatrix();
+    lens.position.set(0,1.43,Math.max(4.3,3.3/lens.aspect));
+  }
+  if(!actors.has(id)) actors.set(id,buildSoldier(1,suitColors[id],null,id));
+  const actor=actors.get(id);
+  if(hangar.actor!==actor){
+    if(hangar.actor) studio.remove(hangar.actor.g);
+    studio.add(actor.g); hangar.actor=actor;
+  }
+  actor.mixer.update(dt);
+  actor.g.rotation.y=-0.34+0.12*Math.sin(time*0.68);
+  view.render(studio,lens);
+}
+$('profile').onclick=()=>$('btnMP').click();
+$('preferences').onclick=()=>{
+  const panel=document.querySelector('#menu details');
+  panel.open=!panel.open;
+  if(panel.open) panel.scrollIntoView({block:'nearest'});
+};
 /* =====================================================================
    BOTI — počítačoví hráči v multiplayeru (simuluje je hostitel)
    ===================================================================== */

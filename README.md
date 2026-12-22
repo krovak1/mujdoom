@@ -5,9 +5,9 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.0 RC6 – testovací verze
+## 2.0.0 RTM
 
-Ve větvi `developer` je šestý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.6`.
+V hlavní nabídce uvidíš svou postavu přímo v hangáru. Kliknutím na jméno otevřeš multiplayer. Na výběr je Voják, Žoldák, Chemik a Ufoun. Pro společnou hru používejte na všech zařízeních verzi 2.0.0.
 
 - RC6 mění Pouštní město a Základnu. Tržiště má pohyblivé plachty a lucerny, kaňon dostal osvětlenou vozovku a kontrolní stanoviště.
 - RC5 používá tři střídající se výstřely pro karabinu, nahrávku brokovnice Saiga 12 a samostatný výbuch ručního granátu.

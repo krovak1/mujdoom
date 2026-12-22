@@ -614,7 +614,7 @@ function syncBtns() {
   if ($('diffTag')) $('diffTag').textContent = D().name;
 }
 syncBtns();
-function updateBest() { $('bestNote').textContent = G.best ? `Nejlepší skóre: ${G.best}` : ''; }
+function updateBest() { $('bestNote').textContent = `Nejlepší skóre   ${G.best || 0}`; }
 function gameOver() {
   G.state = 'dead'; clearInput();
   const record = G.score > G.best;
@@ -634,8 +634,6 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
-const previewShip=buildSaucer(8,true);
-previewShip.visible=false; scene.add(previewShip);
 let last = performance.now(), menuT = 0, frame = 0, worldT = 0, touchShown = null;
 P.pos.set(0, H(0, 0), 0);
 WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
@@ -647,8 +645,8 @@ function loop(now) {
   let dt = realDt;
   if (G.slowmo > 0) { G.slowmo -= realDt; dt *= G.slowmo > 0.5 ? 0.3 : 0.3 + (0.5 - G.slowmo) * 1.4; }
   worldT += dt;
+  if (G.state==="menu" && !$("menu").classList.contains("hidden") && !NET.inMatch) { renderHangar(worldT,realDt); SFX.updateMusic(0.18); return; }
   const playing = G.state === 'playing';
-  previewShip.visible = G.state==='menu' && MAP.id==='park';
   const mp = isMP() && NET.inMatch && G.state !== 'menu';
   if (playing || G.state === 'dead' || mp) {
     if (playing || mp) {
@@ -669,13 +667,7 @@ function loop(now) {
   } else if (G.state === 'menu' || G.state === 'starting' && !G.wave && !G.time) {
     if (isMP()) netTick(realDt);
     menuT += realDt * 0.035;
-    if (previewShip.visible) {
-      const sway=Math.sin(menuT*3);
-      camera.position.set(sway*0.52,H(0,0)+1.32,-2.5);
-      camera.lookAt(Math.min(5.8,3.5*camera.aspect),4.3,8);
-      previewShip.position.set(-1+sway*2,22+Math.sin(menuT*8),34);
-      previewShip.rotation.set(0.08,menuT*4,0.15);
-    } else if (G.state==='menu' && (MAP.id==='base' || MAP.id==='desert')) {
+    if (G.state==="menu" && (MAP.id==="base" || MAP.id==="desert")) {
       const z=MAP.id==='base'?44:80;
       camera.position.set(0.9*Math.sin(menuT*3),H(0,z)+1.55,z);
       camera.lookAt(-Math.min(5.5,camera.aspect*3),4.4,z-11);

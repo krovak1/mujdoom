@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MUJDOOM: INVAZE – 2.0 RC6</title>
+<title>MUJDOOM: INVAZE – 2.0 RTM</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.png">
 </head>
@@ -49,10 +49,10 @@
 <div id="dmgFlash"></div>
 
 <div id="menu" class="overlay">
+  <canvas id="hero" aria-hidden="true"></canvas>
+  <div class="identity"><button id="profile" title="Vybrat postavu"><strong id="callSign"></strong><small id="roleName"></small></button><button id="preferences" aria-label="Nastavení">⚙</button></div>
   <div class="card">
-    <div class="fleet"><svg viewBox="0 0 42 32" width="38" height="28" fill="currentColor" aria-hidden="true"><path d="M1 3h12l8 13 8-13h12L21 31zM17 3h8l-4 7z"/></svg> OBRANA ZEMĚ <i></i> 2.0 RC6</div>
-    <h1>MUJ<span>DOOM</span></h1>
-    <div class="invasion">INVAZE</div>
+    <h1><svg viewBox="0 0 52 54" fill="currentColor"><path d="M1 12L26 0l25 12v23l-9 5V18L26 10l-16 8v22l-9-5zM15 22l11 6 11-6v22L26 51l-11-7V33l11 7V38L15 32z"/></svg> MUJDOOM<br>INVAZE</h1>
     <button class="btn" id="btnStart"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3l16 9-16 9z"/></svg>HRÁT <b>›</b></button>
     <button class="btn" id="btnMP"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q5 1 4 6"/></svg>MULTIPLAYER <b>›</b></button>
     <div class="mapSwitch">
@@ -84,7 +84,7 @@
       <b>Esc</b><span>pauza a nastavení</span>
     </div>
     </details>
-    <div class="note" id="bestNote"></div>
+    <div class="note" id="bestNote"></div><footer>● &nbsp; MUJDOOM &nbsp; / &nbsp; 2.0.0 RTM</footer>
   </div>
 </div>
 

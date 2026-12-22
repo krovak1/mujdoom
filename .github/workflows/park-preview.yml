@@ -36,6 +36,11 @@ jobs:
                 await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:require('fs').readFileSync(path+'game/game.js','utf8')+';window.startPreview=()=>{resetGame();G.state="playing"};'+(path ? "" : require("fs").readFileSync("tests/gameplay-smoke.js","utf8"))}));
                 await p.goto('http://127.0.0.1:8111/'+path+'game/');
                 await p.waitForFunction(()=>window.frameGame&&window.__mujdoom?.dbg.PROPS_READY(),null,{polling:200});
+                if(!path){
+                  await p.waitForFunction(()=>window.__mujdoom.dbg.CHAR.ready,null,{polling:200});
+                  await p.evaluate(()=>window.frameGame(performance.now()));
+                  await p.screenshot({path:'shots/menu.png'});
+                }
                 for (const id of ['desert','base']) {
                 const image=await p.evaluate(id=>{
                   const a=window.__mujdoom;
