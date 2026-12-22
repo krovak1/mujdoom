@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0-rc.5';
+const VERSION = '2.0.0-rc.6';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -243,6 +243,7 @@ const SFX = (() => {
   let footSide = 1, nextVoices = 0, voices = 0, duckUntil = 0;
   const probe = new V3();
   function footfall(surface, v, pan, pitch = 1) {
+    if (surface === "cloth") { noise(0.12,560,v*0.65,{pan,f2:220}); tone(100,50,0.08,v*0.22,{pan}); return; }
     const k = pitch * rand(0.94,1.06);
     tone(116*k,48*k,0.095,v*0.48,{pan});
     noise(0.085,480*k,v*0.95,{pan,f2:160});

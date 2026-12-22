@@ -5,10 +5,11 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.0 RC5 – testovací verze
+## 2.0 RC6 – testovací verze
 
-Ve větvi `developer` je pátý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.5`.
+Ve větvi `developer` je šestý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.6`.
 
+- RC6 mění Pouštní město a Základnu. Tržiště má pohyblivé plachty a lucerny, kaňon dostal osvětlenou vozovku a kontrolní stanoviště.
 - RC5 používá tři střídající se výstřely pro karabinu, nahrávku brokovnice Saiga 12 a samostatný výbuch ručního granátu.
 - RC4 přidává živý náhled Parku, české hlasové hlášky a nový zvuk střelby a výbuchů. Hlasitost hlášek lze nastavit samostatně až na nulu.
 - RC3 opravuje pohyb v rozích, úzkých průchodech a na schodech. Na západní lávce už cestu neblokují kolize skály.

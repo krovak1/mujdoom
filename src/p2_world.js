@@ -527,6 +527,8 @@ function stepSurface(p) {
     if (c.kind==='sand') return 'sand';
     return 'concrete';
   }
+  if (MAP.id==='base' && Math.abs(p.x)<4 && Math.abs(p.z)<48) return 'concrete';
+  if (MAP.id==='desert' && Math.abs(p.x)<1.9 && p.z>40 && p.z<80) return 'cloth';
   if (MAP.id==='park') return Math.max(Math.abs(p.x),Math.abs(p.z))<=8 ? 'concrete' : 'grass';
   if (MAP.id==='base' && AIR.shelters.some(([x0,x1,z0,z1])=>p.x>x0 && p.x<x1 && p.z>z0 && p.z<z1)) return 'concrete';
   return 'sand';

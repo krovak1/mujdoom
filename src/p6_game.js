@@ -675,6 +675,10 @@ function loop(now) {
       camera.lookAt(Math.min(5.8,3.5*camera.aspect),4.3,8);
       previewShip.position.set(-1+sway*2,22+Math.sin(menuT*8),34);
       previewShip.rotation.set(0.08,menuT*4,0.15);
+    } else if (G.state==='menu' && (MAP.id==='base' || MAP.id==='desert')) {
+      const z=MAP.id==='base'?44:80;
+      camera.position.set(0.9*Math.sin(menuT*3),H(0,z)+1.55,z);
+      camera.lookAt(-Math.min(5.5,camera.aspect*3),4.4,z-11);
     } else {
       camera.position.set(Math.sin(menuT)*50,H(0,0)+12,Math.cos(menuT)*50);
       camera.lookAt(10,25,-30);

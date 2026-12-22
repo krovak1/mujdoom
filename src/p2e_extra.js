@@ -303,6 +303,7 @@ function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (le
       if (Math.abs(a.z - b.z) < 2 && Math.abs(a.x - b.x) > a.hw + b.hw + 2.5 && Math.abs(a.x - b.x) < a.hw + b.hw + 7) { const s = Math.sign(b.x - a.x); laundryLine(a.x + s * a.hw, a.z, b.x - s * b.hw, b.z, 4.2); n++; }
       else if (Math.abs(a.x - b.x) < 2 && Math.abs(a.z - b.z) > a.hd + b.hd + 2.5 && Math.abs(a.z - b.z) < a.hd + b.hd + 7) { const s = Math.sign(b.z - a.z); laundryLine(a.x, a.z + s * a.hd, b.x, b.z - s * b.hd, 4.2); n++; }
     }
+    dressSouk();
     setAmbient('dust');
   };
   MAPS.base.detail = () => {
@@ -312,6 +313,7 @@ function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (le
     if (p) { helipad(p[0], p[1]); helicopter(p[0], p[1], 0.4); }
     p = freeNear(44, 40, 1.6, 10); if (p) radar(p[0], p[1]);
     p = freeNear(-6, -30, 0.6, 8); if (p) windsock(p[0], p[1]);
+    dressOutpost();
     setAmbient('embers');
   };
 }
@@ -370,4 +372,3 @@ function applySurfaceQuality() {
   }
 }
 applySurfaceQuality();
-loadMap(settings.map);

@@ -1,4 +1,4 @@
-name: Park preview
+name: Map previews
 on:
   push:
     branches: [developer]
@@ -9,12 +9,12 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 6082ff531169afff1f7518cd0146880a9e74b7bb
+          ref: 6a2da3645a080ea95dbbdf29c280c6ec6949df97
           path: original
       - name: Capture the same camera in Chromium
         run: |
@@ -28,7 +28,7 @@ jobs:
           (async()=>{
             const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
             try {
-              for(const [name,path] of [['rc1','original/'],['park','']]){
+              for(const [name,path] of [['rc5','original/'],['new','']]){
                 const p=await browser.newPage({viewport:{width:1024,height:576}});
                 p.on('pageerror',e=>console.log(e.stack));
                 p.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.text().slice(0,1200))});
@@ -36,32 +36,25 @@ jobs:
                 await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:require('fs').readFileSync(path+'game/game.js','utf8')+';window.startPreview=()=>{resetGame();G.state="playing"};'+(path ? "" : require("fs").readFileSync("tests/gameplay-smoke.js","utf8"))}));
                 await p.goto('http://127.0.0.1:8111/'+path+'game/');
                 await p.waitForFunction(()=>window.frameGame&&window.__mujdoom?.dbg.PROPS_READY(),null,{polling:200});
-                if(!path) {
-                  await p.evaluate(()=>{window.frameGame(performance.now());});
-                  await p.screenshot({path:'shots/MUJDOOM-RC5-menu.png'});
-                  await p.setViewportSize({width:740,height:360});
-                  await p.evaluate(()=>{window.frameGame(performance.now());});
-                  await p.screenshot({path:'shots/mobile.png'});
-                  await p.setViewportSize({width:1024,height:576});
-                }
-                for(const quality of ["medium","high"]){
-                const image=await p.evaluate(quality=>{
+                for (const id of ['desert','base']) {
+                const image=await p.evaluate(id=>{
                   const a=window.__mujdoom;
-                  a.dbg.settings.quality=quality;a.dbg.applyQuality();window.startPreview();
+                  a.dbg.settings.quality='high'; a.dbg.settings.map=id; a.loadMap(id);
+                  a.dbg.applyQuality();window.startPreview();
                   window.frameGame(performance.now());window.frameGame(performance.now());
                   const canvas=a.dbg.renderer.domElement;
                   const ctx=document.createElement('canvas').getContext('2d');
                   ctx.drawImage(canvas,0,0,80,45);
                   const pixels=ctx.getImageData(0,0,80,20).data;
                   if (pixels.every((v,i)=>i%4===3 || v<5)) {
-                    if (location.pathname.startsWith('/original/')) return null;
-                    throw Error('Empty sky in '+quality);
+                    throw Error('Empty sky in '+id);
                   }
                   return a.dbg.renderer.domElement.toDataURL('image/png').split(',')[1];
-                },quality);
-                if(image) require('fs').writeFileSync('shots/'+name+'-'+quality+'.png',Buffer.from(image,'base64'));
+                },id);
+                if(image) require('fs').writeFileSync('shots/'+name+'-'+id+'.png',Buffer.from(image,'base64'));
                 }
                 if(!path) {
+                  await p.evaluate(()=>window.__mujdoom.loadMap('park'));
                   const [l,r]=await p.evaluate(()=>window.checkGameplay());
                   const wav=Buffer.alloc(44+l.length*4);
                   wav.write('RIFF'); wav.writeUInt32LE(wav.length-8,4); wav.write('WAVEfmt ',8);
@@ -70,7 +63,7 @@ jobs:
                   wav.writeUInt16LE(4,32); wav.writeUInt16LE(16,34);
                   wav.write('data',36); wav.writeUInt32LE(wav.length-44,40);
                   for(let i=0;i<l.length;i++){wav.writeInt16LE(l[i],44+4*i);wav.writeInt16LE(r[i],46+4*i)}
-                  require('fs').writeFileSync('shots/MUJDOOM-RC5.wav',wav);
+                  require('fs').writeFileSync('shots/MUJDOOM-RC6.wav',wav);
                 }
                 await p.close();
               }
@@ -79,5 +72,5 @@ jobs:
           JS
       - uses: actions/upload-artifact@v4
         with:
-          name: park-preview
+          name: map-preview
           path: shots/

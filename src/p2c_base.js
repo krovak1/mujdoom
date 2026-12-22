@@ -284,5 +284,5 @@ function genBase() {
 }
 MAPS.base = {
   name: 'ZÁKLADNA – ZÁPAD SLUNCE', sub: 'udrž základnu · v bunkru je letecký úder', h: Hbase, tgrid: [560, 140], bound: 76, gen: genBase, spawn: [0, 44, 0], droneH: [10, 13],
-  look: { sky: [0x3a5a96, 0xd8a074, 0xf6c48a], glow: 0x000000, stars: false, fog: [0xe3aa83, 0.0055], exposure: 1.1, sun: [0xffb477, 3.8], sunDir: [-110, 80, -45], disc: [0xffe0b0, 0xffa860, 34], hemi: [0x91a9e0, 0x795b49, 1.05], bloom: [0.4, 0.9], beam: 0.6 },
+  look: { sky: [0x392d6c, 0xe87564, 0xffcb87], glow: 0x000000, stars: false, fog: [0xe3aa83, 0.0055], exposure: 1.1, sun: [0xffb477, 3.8], sunDir: [60, 53, -156], disc: [0xffe0b0, 0xffa860, 34], hemi: [0x91a9e0, 0x795b49, 1.05], bloom: [0.4, 0.9], beam: 0.6 },
 };
