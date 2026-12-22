@@ -328,7 +328,8 @@ const vmFlashlight = new THREE.PointLight(0xfff4e0, 0, 1.2, 2); vmFlashlight.pos
 const hemi = new THREE.HemisphereLight(0x8a8fd8, 0x3a3a2a, 1.25); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xc0ccff, 2.3);
 moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.mapSize.set(settings.quality === 'ultra' ? 4096 : 2048, settings.quality === 'ultra' ? 4096 : 2048);
+moon.shadow.radius = 3;
 Object.assign(moon.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 });
 moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.04;
 scene.add(moon); scene.add(moon.target);
@@ -1267,11 +1268,11 @@ const starsPts = sky.children.find((c) => c.isPoints);
 const MAPS = {
   park: {
     name: 'PARK – NOC', sub: 'braň park za každou cenu', h: Hpark, tgrid: [640, 160], bound: 185, gen: genPark, spawn: [0, 0, Math.PI], droneH: [6, 9],
-    look: { sky: [0x03040c, 0x120f2a, 0x1d1834], glow: 0x0f3b2c, stars: true, fog: [0x1d1834, 0.0075], exposure: 1.3, sun: [0xc0ccff, 2.3], sunDir: [-70, 130, -60], disc: [0xdfe6ff, 0x8899ff, 30], hemi: [0x8a8fd8, 0x3a3a2a, 1.25], bloom: [0.75, 0.82], beam: 1 },
+    look: { sky: [0x03040c, 0x120f2a, 0x1d1834], glow: 0x0f3b2c, stars: true, fog: [0x202c40, 0.009], exposure: 1.2, sun: [0xb9d3ff, 2.8], sunDir: [-70, 130, -60], disc: [0xdfe6ff, 0x8899ff, 30], hemi: [0x91a9df, 0x273b32, 0.95], bloom: [0.65, 0.85], beam: 1 },
   },
   desert: {
     name: 'POUŠTNÍ MĚSTO – DEN', sub: 'udrž město do posledního muže', h: Hdesert, tgrid: [620, 124], bound: 88.5, gen: genDesert, spawn: [0, 80, 0], droneH: [11, 14],
-    look: { sky: [0x2f6fc4, 0x86b6e6, 0xe9d8b4], glow: 0x000000, stars: false, fog: [0xe6d6b4, 0.0052], exposure: 1.0, sun: [0xfff0d4, 3.4], sunDir: [70, 120, 45], disc: [0xfffbe8, 0xffe7b0, 22], hemi: [0xbcd6ff, 0xc9a274, 1.05], bloom: [0.28, 0.97], beam: 0.5 },
+    look: { sky: [0x2f6fc4, 0x86b6e6, 0xe9d8b4], glow: 0x000000, stars: false, fog: [0xe8cda3, 0.0065], exposure: 1.05, sun: [0xffe6bd, 3.8], sunDir: [70, 120, 45], disc: [0xfffbe8, 0xffe7b0, 22], hemi: [0xb6d5ff, 0xb58a58, 0.9], bloom: [0.28, 0.97], beam: 0.5 },
   },
 };
 let MAP = MAPS.park;
@@ -1597,7 +1598,7 @@ function genBase() {
 }
 MAPS.base = {
   name: 'ZÁKLADNA – ZÁPAD SLUNCE', sub: 'udrž základnu · v bunkru je letecký úder', h: Hbase, tgrid: [560, 140], bound: 76, gen: genBase, spawn: [0, 44, 0], droneH: [10, 13],
-  look: { sky: [0x3a5a96, 0xd8a074, 0xf6c48a], glow: 0x000000, stars: false, fog: [0xe8b488, 0.0042], exposure: 1.2, sun: [0xffc08a, 3.3], sunDir: [-110, 80, -45], disc: [0xffe0b0, 0xffa860, 34], hemi: [0xa8b4e0, 0x9a7a58, 1.35], bloom: [0.4, 0.9], beam: 0.6 },
+  look: { sky: [0x3a5a96, 0xd8a074, 0xf6c48a], glow: 0x000000, stars: false, fog: [0xe3aa83, 0.0055], exposure: 1.1, sun: [0xffb477, 3.8], sunDir: [-110, 80, -45], disc: [0xffe0b0, 0xffa860, 34], hemi: [0x91a9e0, 0x795b49, 1.05], bloom: [0.4, 0.9], beam: 0.6 },
 };
 /* =====================================================================
    DETAILY MAP — tráva, cestičky, plot, kamínky, vojenské vybavení
@@ -4286,6 +4287,12 @@ function applyQuality() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfile().ratio));
   renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = hi;
+  const shadowSize = settings.quality === 'ultra' ? 4096 : 2048;
+  if (moon.shadow.mapSize.x !== shadowSize) {
+    moon.shadow.mapSize.set(shadowSize, shadowSize);
+    if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
+    moon.shadow.needsUpdate = true;
+  }
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
 }
 document.querySelectorAll('.sens').forEach((inp) => { inp.value = settings.sens; inp.oninput = () => { settings.sens = +inp.value; document.querySelectorAll('.sens').forEach((o) => (o.value = inp.value)); saveSettings(); }; });
