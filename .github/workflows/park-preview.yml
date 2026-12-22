@@ -2,7 +2,7 @@ name: Park preview
 on:
   push:
     branches: [developer]
-    paths: ['src/p2_world.js', 'src/p1_core.js', '.github/workflows/park-preview.yml']
+    paths: ['game/game.js', '.github/workflows/park-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read

@@ -1053,10 +1053,22 @@ const sectorMat = new THREE.MeshBasicMaterial({map:canvasTex(512,(g,n)=>{
 function parkStation(){
   const floor = new THREE.PlaneGeometry(16,16,32,32).rotateX(-Math.PI/2);
   const a=floor.attributes.position;
-  for(let i=0;i<a.count;i++) a.setY(i,H(a.getX(i),a.getZ(i))+0.028);
+  for(let i=0;i<a.count;i++) a.setY(i,H(a.getX(i),a.getZ(i)));
   floor.computeVertexNormals();
-  const court=new THREE.Mesh(floor,plazaMat);court.receiveShadow=true; world.add(court);
-  const steel=[],lights=[],rails=[],bags=[],rnd=mulberry32(65);
+  // Dlažba nahrazuje celé buňky terénu. Pod ní nesmí prosvítat druhý povrch.
+  const geo=terrain.geometry, pos=geo.attributes.position, indices=geo.index.array;
+  const kept=[];
+  for(let i=0;i<indices.length;i+=3){
+    const u=indices[i],v=indices[i+1],w=indices[i+2];
+    const x=(pos.getX(u)+pos.getX(v)+pos.getX(w))/3;
+    const z=(pos.getZ(u)+pos.getZ(v)+pos.getZ(w))/3;
+    if(Math.abs(x)>=8 || Math.abs(z)>=8) kept.push(u,v,w);
+  }
+  geo.setIndex(kept);
+  const court=new THREE.Mesh(floor,plazaMat);
+  court.receiveShadow=true; court.userData.surf='concrete';
+  world.add(court); solidMeshes.push(court);
+  const steel=[],lights=[],rails=[],bags=[],panels=[],rnd=mulberry32(65);
   for(const side of [-1,1]){
     for(const axis of [0,1]){
       const x=axis?side*8:0,z=axis?0:side*8;
@@ -1071,6 +1083,12 @@ function parkStation(){
       steel.push({x,y:y+dy,z,sx:w,sy:h,sz:d});
     lights.push({x,y:y+2.78,z:z-0.31,sx:0.105,sy:2.55,sz:0.035});
     rails.push({x,y:y+5.6,z,sx:0.2,sy:0.22,sz:0.2});
+    for(let i=0;i<4;i++){
+      panels.push({x,y:y+0.29+i*0.22,z:z-0.4,sx:0.68,sy:0.15,sz:0.04});
+      rails.push({x:x+side*0.25,y:y+0.29+i*0.22,z:z-0.43,sx:0.09,sy:0.055,sz:0.02});
+    }
+    panels.push({x:x+side*0.23,y:y+2.65,z:z-0.31,sx:0.09,sy:2.6,sz:0.06});
+    steel.push({x:x-side*0.59,y:y+3.46,z,sx:0.22,sy:1.55,sz:0.42,tz:-side*Math.PI/4});
     const post=new THREE.Mesh(new THREE.BoxGeometry(0.56,4.4,0.6),M.metal);
     post.visible=false;post.position.set(x,y+2.2,z);solid(post,'metal');addBox(x,z,0.28,0.30,y+4.4,'post');
     for(let i=0;i<15;i++){
@@ -1083,9 +1101,10 @@ function parkStation(){
   const y=H(0,8);
   steel.push({x:0,y:y+4.1,z:8,sx:4.25,sy:0.5,sz:0.5});
   lights.push({x:0,y:y+3.86,z:7.73,sx:3.6,sy:0.045,sz:0.055});
-  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.9,0.95),sectorMat);
-  sign.rotation.y=Math.PI;sign.position.set(0,y+4.19,7.71);world.add(sign);
-  scatter(new THREE.BoxGeometry(),M.metal,steel,{shadow:true});
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.16,1.08),sectorMat);
+  sign.rotation.y=Math.PI;sign.position.set(0,y+4.51,7.65);world.add(sign);
+  scatter(new THREE.BoxGeometry(),plazaMat,panels);
+  scatter(new RoundedBoxGeometry(1,1,1,1,0.055),M.metal,steel,{shadow:true});
   scatter(new THREE.BoxGeometry(),cyanStrip,lights);
   scatter(new THREE.BoxGeometry(),amberStrip,rails);
   scatter(new RoundedBoxGeometry(1,1,1,2,0.24),M.sand,bags,{shadow:true});
