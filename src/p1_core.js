@@ -289,8 +289,11 @@ const SFX = (() => {
    RENDERER
    ===================================================================== */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const HIGH = () => settings.quality === 'high';
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, HIGH() ? 1.5 : 1));
+const QUALITY = { low: { label: 'NÍZKÁ', ratio: 0.85, effects: false }, medium: { label: 'STŘEDNÍ', ratio: 1, effects: false }, high: { label: 'VYSOKÁ', ratio: 1.5, effects: true }, ultra: { label: 'ULTRA', ratio: 2, effects: true } };
+const QUALITY_ORDER = Object.keys(QUALITY);
+const qualityProfile = () => QUALITY[settings.quality] || QUALITY.high;
+const HIGH = () => qualityProfile().effects;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfile().ratio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = HIGH();
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
