@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -333,6 +334,93 @@ moon.shadow.radius = 3;
 Object.assign(moon.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 });
 moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.04;
 scene.add(moon); scene.add(moon.target);
+
+// Hloubka scény ukončí paprsek na první překážce. Stíny světla určují,
+// které úseky mlhy jsou osvětlené. Zbraň a HUD se kreslí až po tomto průchodu.
+for (const target of [composer.readBuffer, composer.writeBuffer]) {
+  target.depthTexture = new THREE.DepthTexture(target.width, target.height);
+}
+const mistProfiles = {
+  park:   { tint: 0x829fc5, density: 0.006, height: 5, wind: 0.45, light: 0.48 },
+  desert: { tint: 0xffdfad, density: 0.003, height: 8, wind: 2.2, light: 0.85 },
+  base:   { tint: 0xe7a07a, density: 0.004, height: 11, wind: 0.8, light: 0.78 },
+};
+class MistPass extends ShaderPass {
+  constructor() {
+    super(new THREE.ShaderMaterial({
+      name: 'GroundMist', depthTest: false, depthWrite: false,
+      uniforms: {
+        tDiffuse: { value: null }, sceneDepth: { value: null }, sunDepth: { value: null },
+        invProjection: { value: camera.projectionMatrixInverse }, viewWorld: { value: camera.matrixWorld },
+        sunMatrix: { value: moon.shadow.matrix }, sunDir: { value: new V3() },
+        tint: { value: new THREE.Color() }, sunlight: { value: new THREE.Color() },
+        density: { value: 0 }, layerHeight: { value: 0 }, drift: { value: 0 }, samples: { value: 6 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }`,
+      fragmentShader: `
+        #include <packing>
+        varying vec2 vUv;
+        uniform sampler2D tDiffuse, sceneDepth, sunDepth;
+        uniform mat4 invProjection, viewWorld, sunMatrix;
+        uniform vec3 tint, sunlight, sunDir;
+        uniform float density, layerHeight, drift;
+        uniform int samples;
+        void main() {
+          vec4 sceneColor = texture2D(tDiffuse, vUv);
+          float z = texture2D(sceneDepth, vUv).r;
+          vec4 endView = invProjection * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+          vec3 ray = mat3(viewWorld) * (endView.xyz / endView.w);
+          float reach = min(length(ray), 52.0);
+          if (reach <= 2.0) { gl_FragColor = sceneColor; return; }
+          vec3 dir = normalize(ray);
+          float strideLen = (reach - 2.0) / float(samples);
+          float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+          vec3 p = viewWorld[3].xyz + dir * (2.0 + jitter * strideLen);
+          vec3 delta = dir * strideLen;
+          vec3 uvz = (sunMatrix * vec4(p, 1.0)).xyz;
+          vec3 sunStep = mat3(sunMatrix) * delta;
+          float mass = 0.0, lit = 0.0;
+          for (int i = 0; i < samples; i++) {
+            float wave = sin((p.x - drift) * 0.31 + p.z * 0.14)
+                       * sin(p.z * 0.39 - drift * 0.17);
+            float air = (1.0 - smoothstep(0.0, layerHeight, p.y - wave)) * (0.78 + 0.22 * wave);
+            float blocker = unpackRGBAToDepth(texture2D(sunDepth, uvz.xy));
+            float border = max(abs(uvz.x - 0.5), abs(uvz.y - 0.5));
+            float sun = mix(step(uvz.z - 0.0004, blocker), 0.5, smoothstep(0.45, 0.5, border));
+            mass += air;
+            lit += air * sun;
+            p += delta;
+            uvz += sunStep;
+          }
+          float opacity = 1.0 - exp(-mass * strideLen * density);
+          float forwardGlow = pow(max(dot(dir, sunDir), 0.0), 5.0);
+          vec3 scatter = tint * 0.42 + sunlight * (0.55 + forwardGlow) * lit / max(mass, 0.001);
+          gl_FragColor = vec4(mix(sceneColor.rgb, scatter, opacity), sceneColor.a);
+        }`,
+    }));
+  }
+  render(renderer, write, read) {
+    // RenderPass právě aktualizoval kameru i stínovou mapu směrového světla.
+    const u = this.uniforms, profile = mistProfiles[MAP.id] || mistProfiles.park;
+    u.sceneDepth.value = read.depthTexture;
+    u.sunDepth.value = moon.shadow.map?.texture ?? null;
+    u.sunDir.value.copy(MOON_OFF).normalize();
+    u.tint.value.setHex(profile.tint);
+    u.sunlight.value.copy(moon.color).multiplyScalar(profile.light);
+    u.density.value = profile.density;
+    u.layerHeight.value = profile.height;
+    u.drift.value = worldT * profile.wind;
+    u.samples.value = settings.quality === 'ultra' ? 12 : 6;
+    super.render(renderer, write, read);
+  }
+}
+composer.insertPass(new MistPass(), 1);
+
 const MOON_OFF = new V3(-70, 130, -60);
 const muzzleLight = new THREE.PointLight(0xffb84d, 0, 22, 2); scene.add(muzzleLight);
 const flashlight = new THREE.SpotLight(0xfff2dd, 0, 60, 0.42, 0.45, 1.4);
