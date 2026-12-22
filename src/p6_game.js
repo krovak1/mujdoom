@@ -499,6 +499,12 @@ function applyQuality() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfile().ratio));
   renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = hi;
+  const shadowSize = settings.quality === 'ultra' ? 4096 : 2048;
+  if (moon.shadow.mapSize.x !== shadowSize) {
+    moon.shadow.mapSize.set(shadowSize, shadowSize);
+    if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
+    moon.shadow.needsUpdate = true;
+  }
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
 }
 document.querySelectorAll('.sens').forEach((inp) => { inp.value = settings.sens; inp.oninput = () => { settings.sens = +inp.value; document.querySelectorAll('.sens').forEach((o) => (o.value = inp.value)); saveSettings(); }; });
