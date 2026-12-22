@@ -444,7 +444,7 @@ function spawnPlayer(pl, full) {
 function respawnLocal(p, yaw, full) {
   P.dead = false; P.pos.set(p[0], p[1], p[2]); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = 0; P.eye = 1.65; P.hp = P.maxHp; P.armor = 0;
   if (full && NET.gm !== 'coop') {
-    WS = W.map((w) => ({ ammo: magOf(w), res: w.res, next: 0, bloom: 0 })); P.grenades = 2; P.reloadT = 0; P.wi = 1; updateSlots();
+    WS = W.map((w) => ({ ammo: magOf(w), res: w.res, next: 0, bloom: 0 })); P.grenades = 2; P.reloadT = 0; resetWeaponMotion(); P.wi = 1; updateSlots();
   }
   camera.position.set(p[0], p[1] + 1.65, p[2]);
 }

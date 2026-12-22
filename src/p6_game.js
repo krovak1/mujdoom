@@ -8,7 +8,7 @@ const P = {
   hp: 100, maxHp: 100, armor: 0, wi: 1, ads: 0, reloadT: 0, reloadMax: 1, switchT: 0, throwT: 0, meleeT: 0, recoilP: 0, recoilY: 0, shake: 0, bob: 0, lastHurt: -99,
   grenades: 2, maxGrenades: 3, mods: { dmg: 1, reload: 1, mag: 1, head: 1, speed: 1 }, regenBonus: 0, regenMul: 1, vamp: 0, flashlight: false,
 };
-const vm = { kick: 0, swayX: 0, swayY: 0, sprint: 0, land: 0, pumpT: 0, heat: 0 };
+const vm = { kick: 0, kickSpeed: 0, slideT: 0, shellCount: 0, inserted: 0, flashScale: 1, swayX: 0, swayY: 0, sprint: 0, land: 0, pumpT: 0, heat: 0 };
 let flashT = 0, dmgFlashT = 0, hitT = 0, centerT = 0, pickupT = 0, streakT = 0, heartT = 0;
 try { G.best = +localStorage.getItem('mujdoom_best2') || 0; } catch (e) { /* nic */ }
 function playerEye(out = new V3()) { return out.set(P.pos.x, P.pos.y + P.eye, P.pos.z); }
@@ -320,12 +320,70 @@ function updateCamera() {
     flashlight.target.updateMatrixWorld();
   }
 }
+function resetWeaponMotion() {
+  vm.kick = vm.kickSpeed = vm.slideT = vm.pumpT = vm.heat = flashT = 0;
+  vmLight.intensity = muzzleLight.intensity = 0;
+  for (const w of W) w.flash.visible = false;
+}
+
+function shellProgress(t) {
+  return clamp((t - 0.14) / 0.7, 0, 1) * vm.shellCount;
+}
+
+function moveWeaponParts(w, dt, t) {
+  const smooth = THREE.MathUtils.smoothstep;
+  const ammo = WS[w.idx].ammo;
+  const reach = smooth(t, 0, 0.12) - smooth(t, w.cell || w.shell || w.warhead ? 0.84 : 0.6, 1);
+  if (w.magazine) {
+    const out = smooth(t, 0.09, 0.32) - smooth(t, 0.41, w.cell ? 0.8 : 0.55);
+    const travel = out * (w.cell ? 0.115 : w.slide ? 0.14 : 0.18);
+    w.magazine.position.set(-0.02 * out, -travel, w.cell ? 0 : travel * 0.2);
+    w.magazine.rotation.z = -0.07 * out;
+    // Posun od přední rukojeti ke spodní části zásobníku.
+    if (w.slide) w.support.position.set(-0.012, -0.053, 0.025);
+    else if (w.cell) w.support.position.set(-0.025, -0.045, 0.23);
+    else w.support.position.set(-0.026, -0.16, 0.34);
+    w.support.position.multiplyScalar(reach).add(w.magazine.position);
+  }
+  if (w.slide) {
+    vm.slideT = Math.max(0, vm.slideT - dt);
+    const cycle = Math.sin(Math.PI * vm.slideT / 0.105);
+    const lock = ammo === 0 ? 1 - smooth(t, 0.78, 0.86) : 0;
+    w.slide.position.z = 0.032 * Math.max(cycle, lock);
+  }
+  if (w.shell) {
+    const phase = shellProgress(t) % 1;
+    w.shell.visible = t > 0.14 && t < 0.84 && phase < 0.85;
+    const insert = smooth(phase, 0, 0.8);
+    w.shell.position.set(-0.065 * (1 - insert), -0.14 + 0.081 * insert, 0.04 - 0.11 * insert);
+    w.shell.rotation.x = (1 - insert) * 0.5;
+    // Návrat ruky pro další náboj bez skoku na hranici cyklu.
+    const push = insert - smooth(phase, 0.8, 1);
+    w.support.position.set(-0.068 + 0.05 * push, -0.08 + 0.065 * push, 0.37 - 0.11 * push).multiplyScalar(reach);
+    vm.pumpT = Math.max(0, vm.pumpT - dt);
+    const pump = smooth(1 - vm.pumpT / 0.55, 0.3, 1);
+    w.pump.position.z = w.pumpZ + 0.09 * Math.sin(Math.PI * pump);
+  }
+  if (w.warhead) {
+    w.warhead.visible = ammo > 0 || t >= 0.45;
+    const approach = t >= 0.45 ? 1 - smooth(t, 0.45, 0.85) : 0;
+    w.warhead.position.set(-0.09 * approach, 0.04 * approach, -0.26 * approach);
+    const load = smooth(t, 0.18, 0.45) - smooth(t, 0.85, 1);
+    w.support.position.set(-0.045, 0.06, -0.34).multiplyScalar(load).add(w.warhead.position);
+    if (t < 0.45) w.support.position.addScaledVector(tmpA.set(-0.09, 0.04, -0.26), load);
+  }
+}
 function updateWeapon(dt) {
   const w = W[P.wi], s = WS[P.wi];
   s.bloom = Math.max(0, s.bloom - dt * 0.08);
   if (P.switchT > 0) P.switchT -= dt;
   if (P.reloadT > 0) {
-    P.reloadT -= dt;
+    P.reloadT = Math.max(0, P.reloadT - dt);
+    if (w.shell) {
+      // Zvuk až při zasunutí náboje, aby po zrušení nepokračoval.
+      const count = Math.floor(shellProgress(1 - P.reloadT / P.reloadMax) + 0.3);
+      while (vm.inserted < count) { SFX.reload(P.reloadMax, w.id); vm.inserted++; }
+    }
     if (P.reloadT <= 0) { const take = Math.min(magOf(w) - s.ammo, s.res); s.ammo += take; if (s.res !== Infinity) s.res -= take; }
   }
   const wantAds = mouse.right && P.switchT <= 0 && P.reloadT <= 0 && !P.sprinting && P.throwT <= 0 && P.meleeT <= 0;
@@ -345,8 +403,24 @@ function updateViewmodel(dt) {
   px -= 0.04 * vm.sprint; py -= 0.05 * vm.sprint; ry += 0.6 * vm.sprint; rx -= 0.25 * vm.sprint; rz += 0.15 * vm.sprint;
   vm.swayX *= 1 - damp(8, dt); vm.swayY *= 1 - damp(8, dt);
   px += vm.swayX * adsK; py += vm.swayY * adsK; ry += vm.swayX * 2 * adsK; rx += vm.swayY * 2 * adsK;
-  vm.kick *= 1 - damp(16, dt); pz += vm.kick; rx += vm.kick * 2.2 * (1 - P.ads * 0.6);
-  if (P.reloadT > 0) { const d = Math.sin((1 - P.reloadT / P.reloadMax) * Math.PI); rx -= 0.7 * d; rz += 0.5 * d; py -= 0.06 * d; }
+  // Přesné řešení kriticky tlumené pružiny nezávisí na délce snímku.
+  const omega = w.pump || w.warhead ? 19 : 25;
+  const decay = Math.exp(-omega * dt), slope = vm.kickSpeed + omega * vm.kick;
+  vm.kick = (vm.kick + slope * dt) * decay;
+  vm.kickSpeed = (vm.kickSpeed - omega * slope * dt) * decay;
+  pz += vm.kick * (1 - P.ads * 0.45);
+  rx += vm.kick * 2.2 * (1 - P.ads * 0.6);
+  rz -= vm.kick * 0.38 * adsK;
+  const reload = P.reloadT > 0 ? 1 - P.reloadT / P.reloadMax : 0;
+  moveWeaponParts(w, dt, reload);
+  if (reload > 0) {
+    const tilt = THREE.MathUtils.smoothstep(reload, 0, 0.18) - THREE.MathUtils.smoothstep(reload, 0.83, 1);
+    rz -= tilt * (w.shell ? 1.65 : w.warhead ? 0.38 : 1.02);
+    rx += tilt * (w.warhead ? -0.22 : 0.18);
+    py += tilt * (w.warhead ? 0.015 : 0.085);
+    pz -= tilt * 0.09;
+    px += tilt * (w.shell ? 0.015 : 0.045);
+  }
   if (P.switchT > 0) { const d = P.switchT / (0.4 * P.mods.reload); py -= 0.25 * d; rx -= 0.8 * d; }
   if (P.throwT > 0) { const d = Math.sin((1 - P.throwT / 0.6) * Math.PI); py -= 0.2 * d; rz -= 0.6 * d; px -= 0.05 * d; }
   updateThrowHand();
@@ -354,20 +428,18 @@ function updateViewmodel(dt) {
   if (P.crouch) rz += 0.04 * adsK;
   vm.land *= 1 - damp(10, dt); py -= vm.land;
   w.g.position.set(px, py, pz); w.g.rotation.set(rx, ry, rz);
-  if (w.pump) {
-    if (vm.pumpT > 0) { vm.pumpT -= dt; const t = 1 - vm.pumpT / 0.55; const d = t > 0.3 ? Math.sin((t - 0.3) / 0.7 * Math.PI) : 0; w.pump.position.z = w.pumpZ + 0.09 * d; }
-    else w.pump.position.z = w.pumpZ;
-  }
   if (w.coils) {
     const k = 0.5 + vm.heat * 1.3 + Math.sin(G.time * 8) * 0.12;
     w.coils.forEach((c, i) => { const kk = k * (0.8 + 0.2 * Math.sin(G.time * 10 + i)); c.material.color.setRGB(0.37 * kk, 0.99 * kk, kk); });
-    w.cell.material.opacity = WS[3] && WS[3].ammo > 0 ? 0.7 + Math.sin(G.time * 5) * 0.2 : 0.15;
+    w.cell.material.opacity = WS[w.idx].ammo > 0 || reload > 0.55 ? 0.7 + Math.sin(G.time * 5) * 0.2 : 0.15;
   }
-  if (w.warhead) w.warhead.visible = WS[4] && (WS[4].ammo > 0 || (P.reloadT > 0 && P.reloadT < P.reloadMax * 0.5));
   if (flashT > 0) {
-    flashT -= dt; w.flash.visible = true; w.flash.rotation.z = R() * 6; w.flash.scale.setScalar(rand(0.8, 1.35) * (w.id === 'rocket' ? 1.8 : 1));
-    vmLight.intensity = 1.2; vmLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
-    muzzleLight.intensity = 30; muzzleLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
+    const strength = flashT / 0.05;
+    flashT = Math.max(0, flashT - dt);
+    w.flash.visible = true;
+    w.flash.scale.setScalar(vm.flashScale * (0.45 + 0.55 * strength));
+    vmLight.intensity = 1.2 * strength * strength; vmLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
+    muzzleLight.intensity = 30 * strength * strength; muzzleLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
     muzzleLight.position.copy(camera.position).addScaledVector(tmpA.set(0, 0, -1).applyQuaternion(camera.quaternion), 1.2);
   } else { w.flash.visible = false; vmLight.intensity = 0; muzzleLight.intensity = 0; }
 }
@@ -465,6 +537,7 @@ function resetGame() {
   TOUCH.crouch = false; mouse.right = false; mouse.left = false;
   P.pos.set(MAP.spawn[0], H(MAP.spawn[0], MAP.spawn[1]), MAP.spawn[1]); P.vel.set(0, 0, 0);
   W[3].unlocked = false; W[4].unlocked = false;
+  resetWeaponMotion();
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
   P.dead = false; NET.upPending = null;
   Object.assign(G, { wave: 0, list: [], spawnT: 0, interT: 3, clearT: 0, score: 0, kills: 0, time: 0, streak: 0, streakT: -9, slowmo: 0, boss: null, upgradesTaken: 0 });

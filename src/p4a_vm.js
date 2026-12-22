@@ -93,16 +93,19 @@ function rightArm(p, x, y, z) {
   arm(B(p, 0.06, 0.03, 0.04, VM.glove, x - 0.012, y + 0.04, z - 0.04));
   arm(limb(p, new V3(x + 0.01, y - 0.04, z + 0.06), new V3(x + 0.1, y - 0.22, z + 0.42), 0.078, VM.sleeve));
 }
-function leftArm(p, x, y, z) {
+function leftArm(parent, x, y, z) {
+  const p = new THREE.Group(); parent.add(p);
   arm(B(p, 0.052, 0.062, 0.1, VM.glove, x, y, z));
   arm(limb(p, new V3(x - 0.02, y - 0.03, z + 0.05), new V3(x - 0.2, y - 0.3, z + 0.4), 0.078, VM.sleeve));
+  return p;
 }
 
 /* ---------- PISTOLE ---------- */
 function buildPistol() {
   const g = new THREE.Group();
-  B(g, 0.03, 0.034, 0.2, VM.slide, 0, -0.02, -0.02);
-  B(g, 0.002, 0.012, 0.035, VM.dark, 0.0156, -0.012, -0.035);
+  const slide = new THREE.Group(); g.add(slide);
+  B(slide, 0.03, 0.034, 0.2, VM.slide, 0, -0.02, -0.02);
+  B(slide, 0.002, 0.012, 0.035, VM.dark, 0.0156, -0.012, -0.035);
   C(g, 0.0075, 0.012, VM.metal, 0, -0.024, -0.123);
   B(g, 0.028, 0.022, 0.17, VM.poly, 0, -0.048, -0.02);
   B(g, 0.022, 0.01, 0.05, VM.poly, 0, -0.063, -0.07);
@@ -111,16 +114,19 @@ function buildPistol() {
   B(g, 0.006, 0.005, 0.045, VM.poly, 0, -0.077, -0.022);
   B(g, 0.004, 0.018, 0.005, VM.metal, 0, -0.065, -0.004, 0.2);
   B(g, 0.008, 0.014, 0.01, VM.metal, 0, -0.012, 0.083, -0.4);
-  B(g, 0.033, 0.012, 0.056, VM.metal, 0, -0.158, 0.07, -0.22);
-  B(g, 0.004, 0.007, 0.006, VM.metal, 0, -0.0005, -0.108);
+  const magazine = new THREE.Group(); g.add(magazine);
+  B(magazine, 0.023, 0.105, 0.038, VM.blued, 0, -0.105, 0.058, -0.22);
+  B(magazine, 0.033, 0.012, 0.056, VM.metal, 0, -0.158, 0.07, -0.22);
+  B(slide, 0.004, 0.007, 0.006, VM.metal, 0, -0.0005, -0.108);
   const td = new THREE.SphereGeometry(0.0012, 8, 6);
-  const t1 = new THREE.Mesh(td, VM.tritium); t1.position.set(0, 0.0015, -0.1047); g.add(t1);
-  for (const sx of [-0.009, 0.009]) { B(g, 0.007, 0.008, 0.008, VM.metal, sx, -0.0005, 0.065); const t = new THREE.Mesh(td, VM.tritium); t.position.set(sx, 0.001, 0.0608); g.add(t); }
+  const t1 = new THREE.Mesh(td, VM.tritium); t1.position.set(0, 0.0015, -0.1047); slide.add(t1);
+  for (const sx of [-0.009, 0.009]) { B(slide, 0.007, 0.008, 0.008, VM.metal, sx, -0.0005, 0.065); const t = new THREE.Mesh(td, VM.tritium); t.position.set(sx, 0.001, 0.0608); slide.add(t); }
   arm(B(g, 0.06, 0.1, 0.086, VM.glove, 0.005, -0.11, 0.06));
-  arm(B(g, 0.05, 0.072, 0.082, VM.glove, -0.026, -0.1, 0.046));
+  const support = new THREE.Group(); g.add(support);
+  arm(B(support, 0.05, 0.072, 0.082, VM.glove, -0.026, -0.1, 0.046));
   arm(limb(g, new V3(0.01, -0.14, 0.09), new V3(0.1, -0.3, 0.45), 0.078, VM.sleeve));
-  arm(limb(g, new V3(-0.03, -0.13, 0.08), new V3(-0.16, -0.3, 0.42), 0.078, VM.sleeve));
-  return { g, flash: addFlash(g, 0, -0.022, -0.145) };
+  arm(limb(support, new V3(-0.03, -0.13, 0.08), new V3(-0.16, -0.3, 0.42), 0.078, VM.sleeve));
+  return { g, support, slide, magazine, flash: addFlash(g, 0, -0.022, -0.145) };
 }
 
 /* ---------- M4A1 ---------- */
@@ -138,9 +144,10 @@ function buildRifle() {
   B(g, 0.062, 0.06, 0.30, VM.mlok, 0, -0.065, -0.37);            // předpažbí M-LOK
   C(g, 0.011, 0.16, VM.blued, 0, -0.065, -0.6);
   C(g, 0.016, 0.065, VM.blued, 0, -0.065, -0.705, 6);            // tlumič plamene
-  B(g, 0.031, 0.12, 0.068, VM.pmag, 0, -0.21, -0.088, 0.12);     // PMAG
-  B(g, 0.031, 0.075, 0.064, VM.pmag, 0, -0.3, -0.064, 0.3);
-  B(g, 0.035, 0.016, 0.076, VM.poly, 0, -0.34, -0.05, 0.3);
+  const magazine = new THREE.Group(); g.add(magazine);
+  B(magazine, 0.031, 0.12, 0.068, VM.pmag, 0, -0.21, -0.088, 0.12);     // PMAG
+  B(magazine, 0.031, 0.075, 0.064, VM.pmag, 0, -0.3, -0.064, 0.3);
+  B(magazine, 0.035, 0.016, 0.076, VM.poly, 0, -0.34, -0.05, 0.3);
   B(g, 0.032, 0.1, 0.046, VM.tanGrip, 0, -0.165, 0.06, -0.35);   // pažbička
   B(g, 0.006, 0.006, 0.062, VM.metal, 0, -0.143, 0.0);
   B(g, 0.004, 0.02, 0.005, VM.metal, 0, -0.13, 0.006, 0.2);
@@ -158,8 +165,9 @@ function buildRifle() {
   B(g, 0.01, 0.012, 0.012, VM.blued, 0.024, 0, -0.1);            // knoflík jasu
   const gl = new THREE.Mesh(new THREE.CircleGeometry(0.02, 24), VM.glass); gl.position.set(0, 0, -0.127); g.add(gl);
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0011, 8, 8), VM.red); dot.position.set(0, 0, -0.128); g.add(dot);
-  rightArm(g, 0, -0.15, 0.06); leftArm(g, -0.006, -0.14, -0.4);
-  return { g, flash: addFlash(g, 0, -0.065, -0.76) };
+  rightArm(g, 0, -0.15, 0.06);
+  const support = leftArm(g, -0.006, -0.14, -0.4);
+  return { g, support, magazine, flash: addFlash(g, 0, -0.065, -0.76) };
 }
 
 /* ---------- M870 ---------- */
@@ -174,7 +182,7 @@ function buildShotgun() {
   const pump = new THREE.Group(); pump.position.set(0, -0.048, -0.33); g.add(pump);
   B(pump, 0.054, 0.05, 0.16, VM.wood, 0, 0, 0);
   for (let i = 0; i < 6; i++) B(pump, 0.055, 0.003, 0.004, VM.dark, 0, -0.012, -0.05 + i * 0.02);
-  leftArm(pump, -0.01, -0.032, 0);
+  const support = leftArm(pump, -0.01, -0.032, 0);
   B(g, 0.046, 0.08, 0.18, VM.wood, 0, -0.07, 0.17, 0.08);
   B(g, 0.044, 0.11, 0.16, VM.wood, 0, -0.1, 0.31, 0.18);
   B(g, 0.046, 0.122, 0.022, VM.rubber, 0, -0.11, 0.396, 0.18);
@@ -189,7 +197,10 @@ function buildShotgun() {
   }
   const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0026, 8, 8), VM.brass); bead.position.set(0, -0.0005, -0.62); g.add(bead);
   rightArm(g, 0, -0.105, 0.08);
-  return { g, flash: addFlash(g, 0, -0.016, -0.67), pump };
+  const shell = new THREE.Group(); g.add(shell); shell.visible = false;
+  C(shell, 0.0095, 0.05, VM.shell, 0, 0, 0, 12);
+  C(shell, 0.0098, 0.014, VM.brass, 0, 0, 0.032, 12);
+  return { g, support, shell, flash: addFlash(g, 0, -0.016, -0.67), pump };
 }
 
 /* ---------- PLAZMOVÁ PUŠKA (ukořistěná) ---------- */
@@ -203,8 +214,9 @@ function buildPlasma() {
   const core = C(g, 0.007, 0.24, VM.glow, 0, -0.072, -0.46);
   const coils = [];
   for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.005, 8, 20), VM.glow.clone()); t.position.set(0, -0.072, -0.38 - i * 0.045); g.add(t); coils.push(t); }
-  const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.07, 16), VM.cell); cell.position.set(0, -0.135, -0.07); g.add(cell);
-  for (const y of [-0.098, -0.172]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16), VM.metal); c.position.set(0, y, -0.07); g.add(c); }
+  const magazine = new THREE.Group(); g.add(magazine);
+  const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.07, 16), VM.cell); cell.position.set(0, -0.135, -0.07); magazine.add(cell);
+  for (const y of [-0.098, -0.172]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16), VM.metal); c.position.set(0, y, -0.07); magazine.add(c); }
   B(g, 0.033, 0.1, 0.046, VM.alienDark, 0, -0.15, 0.06, -0.35);
   B(g, 0.042, 0.06, 0.2, VM.alien, 0, -0.085, 0.17);
   B(g, 0.03, 0.08, 0.02, VM.alienDark, 0, -0.1, 0.27, 0.3);
@@ -213,8 +225,9 @@ function buildPlasma() {
   B(g, 0.035, 0.003, 0.006, VM.alienDark, 0, 0.006, -0.1);
   const ret = new THREE.Mesh(new THREE.TorusGeometry(0.0055, 0.0008, 6, 24), VM.glow); ret.position.set(0, 0, -0.1); g.add(ret);
   const rd = new THREE.Mesh(new THREE.SphereGeometry(0.0008, 6, 6), VM.glow); rd.position.set(0, 0, -0.1); g.add(rd);
-  rightArm(g, 0, -0.15, 0.06); leftArm(g, -0.01, -0.12, -0.3);
-  return { g, flash: addFlash(g, 0, -0.072, -0.6, plasmaFlashMat), coils, cell, core };
+  rightArm(g, 0, -0.15, 0.06);
+  const support = leftArm(g, -0.01, -0.12, -0.3);
+  return { g, support, magazine, flash: addFlash(g, 0, -0.072, -0.6, plasmaFlashMat), coils, cell, core };
 }
 
 /* ---------- RAKETOMET ---------- */
@@ -236,6 +249,7 @@ function buildRocket() {
   B(g, 0.004, 0.024, 0.004, VM.metal, 0, -0.014, 0.02);
   B(g, 0.0035, 0.03, 0.004, VM.metal, 0, -0.015, -0.3);
   B(g, 0.012, 0.008, 0.012, VM.metal, 0, -0.026, -0.3);
-  rightArm(g, 0, -0.165, -0.04); leftArm(g, -0.006, -0.16, -0.3);
-  return { g, flash: addFlash(g, 0, -0.075, -0.78), warhead };
+  rightArm(g, 0, -0.165, -0.04);
+  const support = leftArm(g, -0.006, -0.16, -0.3);
+  return { g, support, flash: addFlash(g, 0, -0.075, -0.78), warhead };
 }

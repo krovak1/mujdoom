@@ -179,11 +179,15 @@ function currentSpread() {
 function startReload() {
   const w = W[P.wi], s = WS[P.wi];
   if (P.reloadT > 0 || P.switchT > 0 || s.ammo >= magOf(w) || s.res <= 0) return;
-  P.reloadT = P.reloadMax = w.reload * P.mods.reload; SFX.reload(P.reloadT, w.id);
+  P.reloadT = P.reloadMax = w.reload * P.mods.reload;
+  if (w.shell) {
+    vm.shellCount = Math.min(magOf(w) - s.ammo, s.res);
+    vm.inserted = 0;
+  } else SFX.reload(P.reloadT, w.id);
 }
 function switchWeapon(n) {
   if (n === P.wi || P.switchT > 0 || !W[n] || !W[n].unlocked) return;
-  P.wi = n; P.switchT = 0.4 * P.mods.reload; P.reloadT = 0; vm.pumpT = 0; SFX.swap();
+  P.wi = n; P.switchT = 0.4 * P.mods.reload; P.reloadT = 0; resetWeaponMotion(); SFX.swap();
   updateSlots();
 }
 function cycleWeapon(dir) {
@@ -221,7 +225,12 @@ function tryFire() {
   P.pitch = clamp(P.pitch + w.recoil * k * 0.35, -1.5, 1.5);
   P.recoilP += w.recoil * k * 0.65; P.recoilY += rand(-1, 1) * w.recoil * 0.4 * k;
   s.bloom = Math.min(0.035, s.bloom + w.bloomAdd);
-  vm.kick += w.kick; flashT = 0.05; vm.heat = Math.min(1, vm.heat + 0.12);
+  vm.kickSpeed += w.kick * 54;
+  vm.slideT = w.slide ? 0.105 : 0;
+  flashT = 0.05;
+  w.flash.rotation.z = R() * Math.PI * 2;
+  vm.flashScale = rand(0.9, 1.15) * (w.warhead ? 1.8 : w.pump ? 1.4 : 1);
+  vm.heat = Math.min(1, vm.heat + 0.12);
   P.shake = Math.max(P.shake, w.id === 'shotgun' || w.id === 'rocket' ? 0.5 : 0.15);
   SFX.shot(w.sound);
   if (w.pump && s.ammo > 0) { vm.pumpT = 0.55; SFX.pump(); }

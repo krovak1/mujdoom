@@ -250,8 +250,10 @@ const SFX = (() => {
     empty() { noise(0.018, 3400, 0.5, { type: 'bandpass', q: 6 }); tone(1900, 1500, 0.03, 0.08, { type: 'square', lp: 3000 }); },
     reload(t, kind = 'rifle') {
       const clk = (d, f = 2200, vv = 0.5) => { noise(0.03, f, vv, { type: 'bandpass', q: 5, delay: d }); tone(f * 0.4, f * 0.3, 0.03, vv * 0.25, { type: 'square', lp: 2500, delay: d }); };
-      if (kind === 'shotgun') { const n = Math.max(2, Math.round(t / 0.5)); for (let i = 0; i < n; i++) { noise(0.06, 900, 0.45, { type: 'bandpass', q: 2, delay: 0.15 + i * (t * 0.8 / n) }); clk(0.2 + i * (t * 0.8 / n), 1800, 0.3); } }
-      else if (kind === 'plasma') { tone(300, 1400, t * 0.6, 0.12, { type: 'sawtooth', lp: 1800, delay: 0.1 }); clk(t * 0.8, 2600, 0.5); tone(1200, 2400, 0.12, 0.15, { type: 'triangle', delay: t * 0.85 }); }
+      if (kind === 'shotgun') {
+        noise(0.06, 900, 0.45, { type: 'bandpass', q: 2 });
+        clk(0.03, 1800, 0.3);
+      } else if (kind === 'plasma') { tone(300, 1400, t * 0.6, 0.12, { type: 'sawtooth', lp: 1800, delay: 0.1 }); clk(t * 0.8, 2600, 0.5); tone(1200, 2400, 0.12, 0.15, { type: 'triangle', delay: t * 0.85 }); }
       else if (kind === 'rocket') { noise(0.2, 600, 0.4, { delay: 0.1 }); noise(0.25, 1100, 0.35, { type: 'bandpass', delay: t * 0.55 }); clk(t * 0.85, 1500, 0.6); }
       else { // pistole / puška: zásobník ven, dovnitř, závěr
         noise(0.05, 1400, 0.45, { type: 'bandpass', q: 3, delay: 0.1 }); tone(220, 160, 0.05, 0.2, { delay: 0.1 });
@@ -2759,16 +2761,19 @@ function rightArm(p, x, y, z) {
   arm(B(p, 0.06, 0.03, 0.04, VM.glove, x - 0.012, y + 0.04, z - 0.04));
   arm(limb(p, new V3(x + 0.01, y - 0.04, z + 0.06), new V3(x + 0.1, y - 0.22, z + 0.42), 0.078, VM.sleeve));
 }
-function leftArm(p, x, y, z) {
+function leftArm(parent, x, y, z) {
+  const p = new THREE.Group(); parent.add(p);
   arm(B(p, 0.052, 0.062, 0.1, VM.glove, x, y, z));
   arm(limb(p, new V3(x - 0.02, y - 0.03, z + 0.05), new V3(x - 0.2, y - 0.3, z + 0.4), 0.078, VM.sleeve));
+  return p;
 }
 
 /* ---------- PISTOLE ---------- */
 function buildPistol() {
   const g = new THREE.Group();
-  B(g, 0.03, 0.034, 0.2, VM.slide, 0, -0.02, -0.02);
-  B(g, 0.002, 0.012, 0.035, VM.dark, 0.0156, -0.012, -0.035);
+  const slide = new THREE.Group(); g.add(slide);
+  B(slide, 0.03, 0.034, 0.2, VM.slide, 0, -0.02, -0.02);
+  B(slide, 0.002, 0.012, 0.035, VM.dark, 0.0156, -0.012, -0.035);
   C(g, 0.0075, 0.012, VM.metal, 0, -0.024, -0.123);
   B(g, 0.028, 0.022, 0.17, VM.poly, 0, -0.048, -0.02);
   B(g, 0.022, 0.01, 0.05, VM.poly, 0, -0.063, -0.07);
@@ -2777,16 +2782,19 @@ function buildPistol() {
   B(g, 0.006, 0.005, 0.045, VM.poly, 0, -0.077, -0.022);
   B(g, 0.004, 0.018, 0.005, VM.metal, 0, -0.065, -0.004, 0.2);
   B(g, 0.008, 0.014, 0.01, VM.metal, 0, -0.012, 0.083, -0.4);
-  B(g, 0.033, 0.012, 0.056, VM.metal, 0, -0.158, 0.07, -0.22);
-  B(g, 0.004, 0.007, 0.006, VM.metal, 0, -0.0005, -0.108);
+  const magazine = new THREE.Group(); g.add(magazine);
+  B(magazine, 0.023, 0.105, 0.038, VM.blued, 0, -0.105, 0.058, -0.22);
+  B(magazine, 0.033, 0.012, 0.056, VM.metal, 0, -0.158, 0.07, -0.22);
+  B(slide, 0.004, 0.007, 0.006, VM.metal, 0, -0.0005, -0.108);
   const td = new THREE.SphereGeometry(0.0012, 8, 6);
-  const t1 = new THREE.Mesh(td, VM.tritium); t1.position.set(0, 0.0015, -0.1047); g.add(t1);
-  for (const sx of [-0.009, 0.009]) { B(g, 0.007, 0.008, 0.008, VM.metal, sx, -0.0005, 0.065); const t = new THREE.Mesh(td, VM.tritium); t.position.set(sx, 0.001, 0.0608); g.add(t); }
+  const t1 = new THREE.Mesh(td, VM.tritium); t1.position.set(0, 0.0015, -0.1047); slide.add(t1);
+  for (const sx of [-0.009, 0.009]) { B(slide, 0.007, 0.008, 0.008, VM.metal, sx, -0.0005, 0.065); const t = new THREE.Mesh(td, VM.tritium); t.position.set(sx, 0.001, 0.0608); slide.add(t); }
   arm(B(g, 0.06, 0.1, 0.086, VM.glove, 0.005, -0.11, 0.06));
-  arm(B(g, 0.05, 0.072, 0.082, VM.glove, -0.026, -0.1, 0.046));
+  const support = new THREE.Group(); g.add(support);
+  arm(B(support, 0.05, 0.072, 0.082, VM.glove, -0.026, -0.1, 0.046));
   arm(limb(g, new V3(0.01, -0.14, 0.09), new V3(0.1, -0.3, 0.45), 0.078, VM.sleeve));
-  arm(limb(g, new V3(-0.03, -0.13, 0.08), new V3(-0.16, -0.3, 0.42), 0.078, VM.sleeve));
-  return { g, flash: addFlash(g, 0, -0.022, -0.145) };
+  arm(limb(support, new V3(-0.03, -0.13, 0.08), new V3(-0.16, -0.3, 0.42), 0.078, VM.sleeve));
+  return { g, support, slide, magazine, flash: addFlash(g, 0, -0.022, -0.145) };
 }
 
 /* ---------- M4A1 ---------- */
@@ -2804,9 +2812,10 @@ function buildRifle() {
   B(g, 0.062, 0.06, 0.30, VM.mlok, 0, -0.065, -0.37);            // předpažbí M-LOK
   C(g, 0.011, 0.16, VM.blued, 0, -0.065, -0.6);
   C(g, 0.016, 0.065, VM.blued, 0, -0.065, -0.705, 6);            // tlumič plamene
-  B(g, 0.031, 0.12, 0.068, VM.pmag, 0, -0.21, -0.088, 0.12);     // PMAG
-  B(g, 0.031, 0.075, 0.064, VM.pmag, 0, -0.3, -0.064, 0.3);
-  B(g, 0.035, 0.016, 0.076, VM.poly, 0, -0.34, -0.05, 0.3);
+  const magazine = new THREE.Group(); g.add(magazine);
+  B(magazine, 0.031, 0.12, 0.068, VM.pmag, 0, -0.21, -0.088, 0.12);     // PMAG
+  B(magazine, 0.031, 0.075, 0.064, VM.pmag, 0, -0.3, -0.064, 0.3);
+  B(magazine, 0.035, 0.016, 0.076, VM.poly, 0, -0.34, -0.05, 0.3);
   B(g, 0.032, 0.1, 0.046, VM.tanGrip, 0, -0.165, 0.06, -0.35);   // pažbička
   B(g, 0.006, 0.006, 0.062, VM.metal, 0, -0.143, 0.0);
   B(g, 0.004, 0.02, 0.005, VM.metal, 0, -0.13, 0.006, 0.2);
@@ -2824,8 +2833,9 @@ function buildRifle() {
   B(g, 0.01, 0.012, 0.012, VM.blued, 0.024, 0, -0.1);            // knoflík jasu
   const gl = new THREE.Mesh(new THREE.CircleGeometry(0.02, 24), VM.glass); gl.position.set(0, 0, -0.127); g.add(gl);
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0011, 8, 8), VM.red); dot.position.set(0, 0, -0.128); g.add(dot);
-  rightArm(g, 0, -0.15, 0.06); leftArm(g, -0.006, -0.14, -0.4);
-  return { g, flash: addFlash(g, 0, -0.065, -0.76) };
+  rightArm(g, 0, -0.15, 0.06);
+  const support = leftArm(g, -0.006, -0.14, -0.4);
+  return { g, support, magazine, flash: addFlash(g, 0, -0.065, -0.76) };
 }
 
 /* ---------- M870 ---------- */
@@ -2840,7 +2850,7 @@ function buildShotgun() {
   const pump = new THREE.Group(); pump.position.set(0, -0.048, -0.33); g.add(pump);
   B(pump, 0.054, 0.05, 0.16, VM.wood, 0, 0, 0);
   for (let i = 0; i < 6; i++) B(pump, 0.055, 0.003, 0.004, VM.dark, 0, -0.012, -0.05 + i * 0.02);
-  leftArm(pump, -0.01, -0.032, 0);
+  const support = leftArm(pump, -0.01, -0.032, 0);
   B(g, 0.046, 0.08, 0.18, VM.wood, 0, -0.07, 0.17, 0.08);
   B(g, 0.044, 0.11, 0.16, VM.wood, 0, -0.1, 0.31, 0.18);
   B(g, 0.046, 0.122, 0.022, VM.rubber, 0, -0.11, 0.396, 0.18);
@@ -2855,7 +2865,10 @@ function buildShotgun() {
   }
   const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0026, 8, 8), VM.brass); bead.position.set(0, -0.0005, -0.62); g.add(bead);
   rightArm(g, 0, -0.105, 0.08);
-  return { g, flash: addFlash(g, 0, -0.016, -0.67), pump };
+  const shell = new THREE.Group(); g.add(shell); shell.visible = false;
+  C(shell, 0.0095, 0.05, VM.shell, 0, 0, 0, 12);
+  C(shell, 0.0098, 0.014, VM.brass, 0, 0, 0.032, 12);
+  return { g, support, shell, flash: addFlash(g, 0, -0.016, -0.67), pump };
 }
 
 /* ---------- PLAZMOVÁ PUŠKA (ukořistěná) ---------- */
@@ -2869,8 +2882,9 @@ function buildPlasma() {
   const core = C(g, 0.007, 0.24, VM.glow, 0, -0.072, -0.46);
   const coils = [];
   for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.005, 8, 20), VM.glow.clone()); t.position.set(0, -0.072, -0.38 - i * 0.045); g.add(t); coils.push(t); }
-  const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.07, 16), VM.cell); cell.position.set(0, -0.135, -0.07); g.add(cell);
-  for (const y of [-0.098, -0.172]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16), VM.metal); c.position.set(0, y, -0.07); g.add(c); }
+  const magazine = new THREE.Group(); g.add(magazine);
+  const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.07, 16), VM.cell); cell.position.set(0, -0.135, -0.07); magazine.add(cell);
+  for (const y of [-0.098, -0.172]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16), VM.metal); c.position.set(0, y, -0.07); magazine.add(c); }
   B(g, 0.033, 0.1, 0.046, VM.alienDark, 0, -0.15, 0.06, -0.35);
   B(g, 0.042, 0.06, 0.2, VM.alien, 0, -0.085, 0.17);
   B(g, 0.03, 0.08, 0.02, VM.alienDark, 0, -0.1, 0.27, 0.3);
@@ -2879,8 +2893,9 @@ function buildPlasma() {
   B(g, 0.035, 0.003, 0.006, VM.alienDark, 0, 0.006, -0.1);
   const ret = new THREE.Mesh(new THREE.TorusGeometry(0.0055, 0.0008, 6, 24), VM.glow); ret.position.set(0, 0, -0.1); g.add(ret);
   const rd = new THREE.Mesh(new THREE.SphereGeometry(0.0008, 6, 6), VM.glow); rd.position.set(0, 0, -0.1); g.add(rd);
-  rightArm(g, 0, -0.15, 0.06); leftArm(g, -0.01, -0.12, -0.3);
-  return { g, flash: addFlash(g, 0, -0.072, -0.6, plasmaFlashMat), coils, cell, core };
+  rightArm(g, 0, -0.15, 0.06);
+  const support = leftArm(g, -0.01, -0.12, -0.3);
+  return { g, support, magazine, flash: addFlash(g, 0, -0.072, -0.6, plasmaFlashMat), coils, cell, core };
 }
 
 /* ---------- RAKETOMET ---------- */
@@ -2902,8 +2917,9 @@ function buildRocket() {
   B(g, 0.004, 0.024, 0.004, VM.metal, 0, -0.014, 0.02);
   B(g, 0.0035, 0.03, 0.004, VM.metal, 0, -0.015, -0.3);
   B(g, 0.012, 0.008, 0.012, VM.metal, 0, -0.026, -0.3);
-  rightArm(g, 0, -0.165, -0.04); leftArm(g, -0.006, -0.16, -0.3);
-  return { g, flash: addFlash(g, 0, -0.075, -0.78), warhead };
+  rightArm(g, 0, -0.165, -0.04);
+  const support = leftArm(g, -0.006, -0.16, -0.3);
+  return { g, support, flash: addFlash(g, 0, -0.075, -0.78), warhead };
 }
 
 /* =====================================================================
@@ -3086,11 +3102,15 @@ function currentSpread() {
 function startReload() {
   const w = W[P.wi], s = WS[P.wi];
   if (P.reloadT > 0 || P.switchT > 0 || s.ammo >= magOf(w) || s.res <= 0) return;
-  P.reloadT = P.reloadMax = w.reload * P.mods.reload; SFX.reload(P.reloadT, w.id);
+  P.reloadT = P.reloadMax = w.reload * P.mods.reload;
+  if (w.shell) {
+    vm.shellCount = Math.min(magOf(w) - s.ammo, s.res);
+    vm.inserted = 0;
+  } else SFX.reload(P.reloadT, w.id);
 }
 function switchWeapon(n) {
   if (n === P.wi || P.switchT > 0 || !W[n] || !W[n].unlocked) return;
-  P.wi = n; P.switchT = 0.4 * P.mods.reload; P.reloadT = 0; vm.pumpT = 0; SFX.swap();
+  P.wi = n; P.switchT = 0.4 * P.mods.reload; P.reloadT = 0; resetWeaponMotion(); SFX.swap();
   updateSlots();
 }
 function cycleWeapon(dir) {
@@ -3128,7 +3148,12 @@ function tryFire() {
   P.pitch = clamp(P.pitch + w.recoil * k * 0.35, -1.5, 1.5);
   P.recoilP += w.recoil * k * 0.65; P.recoilY += rand(-1, 1) * w.recoil * 0.4 * k;
   s.bloom = Math.min(0.035, s.bloom + w.bloomAdd);
-  vm.kick += w.kick; flashT = 0.05; vm.heat = Math.min(1, vm.heat + 0.12);
+  vm.kickSpeed += w.kick * 54;
+  vm.slideT = w.slide ? 0.105 : 0;
+  flashT = 0.05;
+  w.flash.rotation.z = R() * Math.PI * 2;
+  vm.flashScale = rand(0.9, 1.15) * (w.warhead ? 1.8 : w.pump ? 1.4 : 1);
+  vm.heat = Math.min(1, vm.heat + 0.12);
   P.shake = Math.max(P.shake, w.id === 'shotgun' || w.id === 'rocket' ? 0.5 : 0.15);
   SFX.shot(w.sound);
   if (w.pump && s.ammo > 0) { vm.pumpT = 0.55; SFX.pump(); }
@@ -4111,7 +4136,7 @@ const P = {
   hp: 100, maxHp: 100, armor: 0, wi: 1, ads: 0, reloadT: 0, reloadMax: 1, switchT: 0, throwT: 0, meleeT: 0, recoilP: 0, recoilY: 0, shake: 0, bob: 0, lastHurt: -99,
   grenades: 2, maxGrenades: 3, mods: { dmg: 1, reload: 1, mag: 1, head: 1, speed: 1 }, regenBonus: 0, regenMul: 1, vamp: 0, flashlight: false,
 };
-const vm = { kick: 0, swayX: 0, swayY: 0, sprint: 0, land: 0, pumpT: 0, heat: 0 };
+const vm = { kick: 0, kickSpeed: 0, slideT: 0, shellCount: 0, inserted: 0, flashScale: 1, swayX: 0, swayY: 0, sprint: 0, land: 0, pumpT: 0, heat: 0 };
 let flashT = 0, dmgFlashT = 0, hitT = 0, centerT = 0, pickupT = 0, streakT = 0, heartT = 0;
 try { G.best = +localStorage.getItem('mujdoom_best2') || 0; } catch (e) { /* nic */ }
 function playerEye(out = new V3()) { return out.set(P.pos.x, P.pos.y + P.eye, P.pos.z); }
@@ -4423,12 +4448,70 @@ function updateCamera() {
     flashlight.target.updateMatrixWorld();
   }
 }
+function resetWeaponMotion() {
+  vm.kick = vm.kickSpeed = vm.slideT = vm.pumpT = vm.heat = flashT = 0;
+  vmLight.intensity = muzzleLight.intensity = 0;
+  for (const w of W) w.flash.visible = false;
+}
+
+function shellProgress(t) {
+  return clamp((t - 0.14) / 0.7, 0, 1) * vm.shellCount;
+}
+
+function moveWeaponParts(w, dt, t) {
+  const smooth = THREE.MathUtils.smoothstep;
+  const ammo = WS[w.idx].ammo;
+  const reach = smooth(t, 0, 0.12) - smooth(t, w.cell || w.shell || w.warhead ? 0.84 : 0.6, 1);
+  if (w.magazine) {
+    const out = smooth(t, 0.09, 0.32) - smooth(t, 0.41, w.cell ? 0.8 : 0.55);
+    const travel = out * (w.cell ? 0.115 : w.slide ? 0.14 : 0.18);
+    w.magazine.position.set(-0.02 * out, -travel, w.cell ? 0 : travel * 0.2);
+    w.magazine.rotation.z = -0.07 * out;
+    // Posun od přední rukojeti ke spodní části zásobníku.
+    if (w.slide) w.support.position.set(-0.012, -0.053, 0.025);
+    else if (w.cell) w.support.position.set(-0.025, -0.045, 0.23);
+    else w.support.position.set(-0.026, -0.16, 0.34);
+    w.support.position.multiplyScalar(reach).add(w.magazine.position);
+  }
+  if (w.slide) {
+    vm.slideT = Math.max(0, vm.slideT - dt);
+    const cycle = Math.sin(Math.PI * vm.slideT / 0.105);
+    const lock = ammo === 0 ? 1 - smooth(t, 0.78, 0.86) : 0;
+    w.slide.position.z = 0.032 * Math.max(cycle, lock);
+  }
+  if (w.shell) {
+    const phase = shellProgress(t) % 1;
+    w.shell.visible = t > 0.14 && t < 0.84 && phase < 0.85;
+    const insert = smooth(phase, 0, 0.8);
+    w.shell.position.set(-0.065 * (1 - insert), -0.14 + 0.081 * insert, 0.04 - 0.11 * insert);
+    w.shell.rotation.x = (1 - insert) * 0.5;
+    // Návrat ruky pro další náboj bez skoku na hranici cyklu.
+    const push = insert - smooth(phase, 0.8, 1);
+    w.support.position.set(-0.068 + 0.05 * push, -0.08 + 0.065 * push, 0.37 - 0.11 * push).multiplyScalar(reach);
+    vm.pumpT = Math.max(0, vm.pumpT - dt);
+    const pump = smooth(1 - vm.pumpT / 0.55, 0.3, 1);
+    w.pump.position.z = w.pumpZ + 0.09 * Math.sin(Math.PI * pump);
+  }
+  if (w.warhead) {
+    w.warhead.visible = ammo > 0 || t >= 0.45;
+    const approach = t >= 0.45 ? 1 - smooth(t, 0.45, 0.85) : 0;
+    w.warhead.position.set(-0.09 * approach, 0.04 * approach, -0.26 * approach);
+    const load = smooth(t, 0.18, 0.45) - smooth(t, 0.85, 1);
+    w.support.position.set(-0.045, 0.06, -0.34).multiplyScalar(load).add(w.warhead.position);
+    if (t < 0.45) w.support.position.addScaledVector(tmpA.set(-0.09, 0.04, -0.26), load);
+  }
+}
 function updateWeapon(dt) {
   const w = W[P.wi], s = WS[P.wi];
   s.bloom = Math.max(0, s.bloom - dt * 0.08);
   if (P.switchT > 0) P.switchT -= dt;
   if (P.reloadT > 0) {
-    P.reloadT -= dt;
+    P.reloadT = Math.max(0, P.reloadT - dt);
+    if (w.shell) {
+      // Zvuk až při zasunutí náboje, aby po zrušení nepokračoval.
+      const count = Math.floor(shellProgress(1 - P.reloadT / P.reloadMax) + 0.3);
+      while (vm.inserted < count) { SFX.reload(P.reloadMax, w.id); vm.inserted++; }
+    }
     if (P.reloadT <= 0) { const take = Math.min(magOf(w) - s.ammo, s.res); s.ammo += take; if (s.res !== Infinity) s.res -= take; }
   }
   const wantAds = mouse.right && P.switchT <= 0 && P.reloadT <= 0 && !P.sprinting && P.throwT <= 0 && P.meleeT <= 0;
@@ -4448,8 +4531,24 @@ function updateViewmodel(dt) {
   px -= 0.04 * vm.sprint; py -= 0.05 * vm.sprint; ry += 0.6 * vm.sprint; rx -= 0.25 * vm.sprint; rz += 0.15 * vm.sprint;
   vm.swayX *= 1 - damp(8, dt); vm.swayY *= 1 - damp(8, dt);
   px += vm.swayX * adsK; py += vm.swayY * adsK; ry += vm.swayX * 2 * adsK; rx += vm.swayY * 2 * adsK;
-  vm.kick *= 1 - damp(16, dt); pz += vm.kick; rx += vm.kick * 2.2 * (1 - P.ads * 0.6);
-  if (P.reloadT > 0) { const d = Math.sin((1 - P.reloadT / P.reloadMax) * Math.PI); rx -= 0.7 * d; rz += 0.5 * d; py -= 0.06 * d; }
+  // Přesné řešení kriticky tlumené pružiny nezávisí na délce snímku.
+  const omega = w.pump || w.warhead ? 19 : 25;
+  const decay = Math.exp(-omega * dt), slope = vm.kickSpeed + omega * vm.kick;
+  vm.kick = (vm.kick + slope * dt) * decay;
+  vm.kickSpeed = (vm.kickSpeed - omega * slope * dt) * decay;
+  pz += vm.kick * (1 - P.ads * 0.45);
+  rx += vm.kick * 2.2 * (1 - P.ads * 0.6);
+  rz -= vm.kick * 0.38 * adsK;
+  const reload = P.reloadT > 0 ? 1 - P.reloadT / P.reloadMax : 0;
+  moveWeaponParts(w, dt, reload);
+  if (reload > 0) {
+    const tilt = THREE.MathUtils.smoothstep(reload, 0, 0.18) - THREE.MathUtils.smoothstep(reload, 0.83, 1);
+    rz -= tilt * (w.shell ? 1.65 : w.warhead ? 0.38 : 1.02);
+    rx += tilt * (w.warhead ? -0.22 : 0.18);
+    py += tilt * (w.warhead ? 0.015 : 0.085);
+    pz -= tilt * 0.09;
+    px += tilt * (w.shell ? 0.015 : 0.045);
+  }
   if (P.switchT > 0) { const d = P.switchT / (0.4 * P.mods.reload); py -= 0.25 * d; rx -= 0.8 * d; }
   if (P.throwT > 0) { const d = Math.sin((1 - P.throwT / 0.6) * Math.PI); py -= 0.2 * d; rz -= 0.6 * d; px -= 0.05 * d; }
   updateThrowHand();
@@ -4457,20 +4556,18 @@ function updateViewmodel(dt) {
   if (P.crouch) rz += 0.04 * adsK;
   vm.land *= 1 - damp(10, dt); py -= vm.land;
   w.g.position.set(px, py, pz); w.g.rotation.set(rx, ry, rz);
-  if (w.pump) {
-    if (vm.pumpT > 0) { vm.pumpT -= dt; const t = 1 - vm.pumpT / 0.55; const d = t > 0.3 ? Math.sin((t - 0.3) / 0.7 * Math.PI) : 0; w.pump.position.z = w.pumpZ + 0.09 * d; }
-    else w.pump.position.z = w.pumpZ;
-  }
   if (w.coils) {
     const k = 0.5 + vm.heat * 1.3 + Math.sin(G.time * 8) * 0.12;
     w.coils.forEach((c, i) => { const kk = k * (0.8 + 0.2 * Math.sin(G.time * 10 + i)); c.material.color.setRGB(0.37 * kk, 0.99 * kk, kk); });
-    w.cell.material.opacity = WS[3] && WS[3].ammo > 0 ? 0.7 + Math.sin(G.time * 5) * 0.2 : 0.15;
+    w.cell.material.opacity = WS[w.idx].ammo > 0 || reload > 0.55 ? 0.7 + Math.sin(G.time * 5) * 0.2 : 0.15;
   }
-  if (w.warhead) w.warhead.visible = WS[4] && (WS[4].ammo > 0 || (P.reloadT > 0 && P.reloadT < P.reloadMax * 0.5));
   if (flashT > 0) {
-    flashT -= dt; w.flash.visible = true; w.flash.rotation.z = R() * 6; w.flash.scale.setScalar(rand(0.8, 1.35) * (w.id === 'rocket' ? 1.8 : 1));
-    vmLight.intensity = 1.2; vmLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
-    muzzleLight.intensity = 30; muzzleLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
+    const strength = flashT / 0.05;
+    flashT = Math.max(0, flashT - dt);
+    w.flash.visible = true;
+    w.flash.scale.setScalar(vm.flashScale * (0.45 + 0.55 * strength));
+    vmLight.intensity = 1.2 * strength * strength; vmLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
+    muzzleLight.intensity = 30 * strength * strength; muzzleLight.color.setHex(w.id === 'plasma' ? 0x40ffc8 : 0xffb84d);
     muzzleLight.position.copy(camera.position).addScaledVector(tmpA.set(0, 0, -1).applyQuaternion(camera.quaternion), 1.2);
   } else { w.flash.visible = false; vmLight.intensity = 0; muzzleLight.intensity = 0; }
 }
@@ -4568,6 +4665,7 @@ function resetGame() {
   TOUCH.crouch = false; mouse.right = false; mouse.left = false;
   P.pos.set(MAP.spawn[0], H(MAP.spawn[0], MAP.spawn[1]), MAP.spawn[1]); P.vel.set(0, 0, 0);
   W[3].unlocked = false; W[4].unlocked = false;
+  resetWeaponMotion();
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
   P.dead = false; NET.upPending = null;
   Object.assign(G, { wave: 0, list: [], spawnT: 0, interT: 3, clearT: 0, score: 0, kills: 0, time: 0, streak: 0, streakT: -9, slowmo: 0, boss: null, upgradesTaken: 0 });
@@ -5310,7 +5408,7 @@ function spawnPlayer(pl, full) {
 function respawnLocal(p, yaw, full) {
   P.dead = false; P.pos.set(p[0], p[1], p[2]); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = 0; P.eye = 1.65; P.hp = P.maxHp; P.armor = 0;
   if (full && NET.gm !== 'coop') {
-    WS = W.map((w) => ({ ammo: magOf(w), res: w.res, next: 0, bloom: 0 })); P.grenades = 2; P.reloadT = 0; P.wi = 1; updateSlots();
+    WS = W.map((w) => ({ ammo: magOf(w), res: w.res, next: 0, bloom: 0 })); P.grenades = 2; P.reloadT = 0; resetWeaponMotion(); P.wi = 1; updateSlots();
   }
   camera.position.set(p[0], p[1] + 1.65, p[2]);
 }

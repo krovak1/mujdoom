@@ -250,8 +250,10 @@ const SFX = (() => {
     empty() { noise(0.018, 3400, 0.5, { type: 'bandpass', q: 6 }); tone(1900, 1500, 0.03, 0.08, { type: 'square', lp: 3000 }); },
     reload(t, kind = 'rifle') {
       const clk = (d, f = 2200, vv = 0.5) => { noise(0.03, f, vv, { type: 'bandpass', q: 5, delay: d }); tone(f * 0.4, f * 0.3, 0.03, vv * 0.25, { type: 'square', lp: 2500, delay: d }); };
-      if (kind === 'shotgun') { const n = Math.max(2, Math.round(t / 0.5)); for (let i = 0; i < n; i++) { noise(0.06, 900, 0.45, { type: 'bandpass', q: 2, delay: 0.15 + i * (t * 0.8 / n) }); clk(0.2 + i * (t * 0.8 / n), 1800, 0.3); } }
-      else if (kind === 'plasma') { tone(300, 1400, t * 0.6, 0.12, { type: 'sawtooth', lp: 1800, delay: 0.1 }); clk(t * 0.8, 2600, 0.5); tone(1200, 2400, 0.12, 0.15, { type: 'triangle', delay: t * 0.85 }); }
+      if (kind === 'shotgun') {
+        noise(0.06, 900, 0.45, { type: 'bandpass', q: 2 });
+        clk(0.03, 1800, 0.3);
+      } else if (kind === 'plasma') { tone(300, 1400, t * 0.6, 0.12, { type: 'sawtooth', lp: 1800, delay: 0.1 }); clk(t * 0.8, 2600, 0.5); tone(1200, 2400, 0.12, 0.15, { type: 'triangle', delay: t * 0.85 }); }
       else if (kind === 'rocket') { noise(0.2, 600, 0.4, { delay: 0.1 }); noise(0.25, 1100, 0.35, { type: 'bandpass', delay: t * 0.55 }); clk(t * 0.85, 1500, 0.6); }
       else { // pistole / puška: zásobník ven, dovnitř, závěr
         noise(0.05, 1400, 0.45, { type: 'bandpass', q: 3, delay: 0.1 }); tone(220, 160, 0.05, 0.2, { delay: 0.1 });
