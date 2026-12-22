@@ -3820,7 +3820,7 @@ function createEnemy(type, x, z) {
     nextShot: G.time + rand(1.2, 2.5), burstLeft: 0, hasLos: false, losT: rand(0, 0.25), seenT: 0, phase: rand(0, 6),
     strafe: R() < 0.5 ? -1 : 1, strafeT: rand(1, 3), prefer: T.prefer ? rand(T.prefer[0], T.prefer[1]) : 0,
     detour: 0, detourT: 0, stuckT: 0, hitT: 0, knock: new V3(), vy: 0, air: false, leapCD: rand(1, 3), meleeCD: 0,
-    spawnT: 0.8, flinchT: 0, flyH: rand(MAP.droneH[0], MAP.droneH[1]), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, gibbed: false, r: T.rad * T.scale * (T.h > 2 ? 1.0 : 0.85),
+    spawnT: 0.8, flinchT: 0, flyH: rand(MAP.droneH[0], MAP.droneH[1]), orbit: rand(0, 6), orbitR: rand(13, 20), bossT: 4, bossPhase: 0, volley: 0, volleyT: 0, gibbed: false, r: T.rad * T.scale * (T.h > 2 ? 1.0 : 0.85),
   };
   if (type === 'grey') modelGrey(e);
   else if (type === 'hunter') modelHunter(e);
@@ -3921,26 +3921,34 @@ function enemyBolt(e, from, spec, spreadMul = 1, aimAt) {
   const d = from.distanceTo(camera.position);
   SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, SFX.spatial(from), spec.kind !== 'bolt');
 }
+function canMelee(e, target) {
+  const p = e.g.position;
+  if (!e.hasLos || Math.abs(target.pos.y - p.y) > 1.8 * e.T.scale) return false;
+  return lineOfSight(tmpA.set(p.x, p.y + Math.min(e.T.eye, 1.4), p.z),
+    tmpB.set(target.pos.x, target.pos.y + target.eye * 0.7, target.pos.z));
+}
 function enemyMeleeHit(e, dmg) {
   const tg = e.tg; if (!tg) return;
   applyDamage(tg.id, dmg, e.g.position.clone(), -1);
   if (tg.local) { P.vel.add(tmpA.set(P.pos.x - e.g.position.x, 0, P.pos.z - e.g.position.z).normalize().multiplyScalar(6)); P.vel.y += 2; }
 }
 function bossAttack(e, dist) {
-  e.bossT -= 1;
   const phase = e.bossPhase++ % 4;
-  const from = e.muzzles[phase % 2].getWorldPosition(new V3());
   if (phase === 0 || phase === 2) { // vějíř
-    const tp = (e.tg || { pos: P.pos }).pos, base = tmpC.set(tp.x, tp.y + 1, tp.z);
+    const from = e.muzzles[phase === 2 ? 1 : 0].getWorldPosition(new V3());
+    const tp = e.tg.pos, base = new V3(tp.x, tp.y + 1, tp.z);
+    if (!lineOfSight(from, base)) { e.hasLos = false; e.losT = 0; return 0; }
+    const spacing = dist < 12 ? 0.13 : 0.075;
     for (let i = -4; i <= 4; i++) {
-      const dir = base.clone().sub(from); const ang = i * 0.09;
+      const dir = base.clone().sub(from); const ang = (i + (phase === 2 ? 0.5 * e.strafe : 0)) * spacing;
       const c = Math.cos(ang), s = Math.sin(ang); const x = dir.x * c - dir.z * s; dir.z = dir.x * s + dir.z * c; dir.x = x;
       enemyBolt(e, from, { dmg: 10, speed: 26, size: 0.18, kind: 'boss' }, 0.2, from.clone().add(dir));
     }
     return 2.2;
   }
   if (phase === 1) { // smršť
-    for (let i = 0; i < 10; i++) setTimeout(() => { if (!e.dead && G.state === 'playing') enemyBolt(e, e.muzzles[i % 2].getWorldPosition(new V3()), { dmg: 7, speed: 34, size: 0.14, kind: 'boss' }, 0.8); }, i * 110);
+    e.volley = 10;
+    e.volleyT = 0;
     return 2.6;
   }
   // povolá lovce
@@ -3949,6 +3957,27 @@ function bossAttack(e, dist) {
   SFX.bossRoar();
   return 3;
 }
+// Dávka běží v čase simulace. Pauza ji zastaví, ztráta cíle ji zruší.
+function updateBossAttack(e, dt, dist) {
+  if (!e.hasLos || !e.tg) { e.volley = 0; return; }
+  e.bossT -= dt;
+  if (e.bossT <= 0 && !e.volley) {
+    e.bossT = (bossAttack(e, dist) + 1) * D().pause;
+  }
+  if (!e.volley) return;
+  e.volleyT -= dt;
+  if (e.volleyT > 0) return;
+  const from = e.muzzles[e.volley % 2].getWorldPosition(new V3());
+  const target = e.tg;
+  if (!lineOfSight(from, tmpA.set(target.pos.x, target.pos.y + target.eye, target.pos.z))) {
+    e.volley = 0;
+    return;
+  }
+  enemyBolt(e, from, { dmg: 7, speed: 34, size: 0.14, kind: 'boss' }, 0.8);
+  e.volley--;
+  e.volleyT += e.hp < e.maxHp * 0.5 ? 0.09 : 0.11;
+}
+
 function alertNoise() { for (const e of enemies) if (!e.dead && e.seenT === 0) e.seenT = G.time - 0.3; }
 
 
@@ -3958,6 +3987,7 @@ function buildNav() {
   navDirty = false;
   const cell = BOUND < 120 ? 1 : 2, n = Math.ceil((BOUND * 2) / cell) + 2;
   NAV.cell = cell; NAV.n = n; NAV.half = BOUND + cell;
+  NAV.height = new Float32Array(n * n);
   NAV.blocked = new Uint8Array(n * n); NAV.dist = new Int32Array(n * n); NAV.queue = new Int32Array(n * n);
   const r = 0.55;
   for (const c of colliders) {
@@ -3974,6 +4004,7 @@ function buildNav() {
   }
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const x = (i + 0.5) * cell - NAV.half, z = (j + 0.5) * cell - NAV.half;
+    NAV.height[i * n + j] = H(x, z);
     if (Math.abs(x) > BOUND - 0.5 || Math.abs(z) > BOUND - 0.5) NAV.blocked[i * n + j] = 1;
   }
   NAV.pcell = -1; NAV.pkey = ''; NAV.t = 0;
@@ -3987,10 +4018,18 @@ function freeCellNear(c) {
   for (let rr = 1; rr < 6; rr++) for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) return i * n + j; }
   return -1;
 }
+// Stejná pravidla při hledání cesty i při provádění kroku.
+function navStep(c, next) {
+  const { n, blocked, height, cell } = NAV;
+  if (blocked[next] || Math.abs(height[c] - height[next]) > 0.8 * cell) return false;
+  const dz = next % n - c % n;
+  if (!dz || next - c === dz) return true;
+  return !blocked[c + dz] && !blocked[next - dz];
+}
 function updateFlow() { // BFS ze všech živých hráčů zároveň → každý ufoun jde k nejbližšímu
-  const n = NAV.n, B = NAV.blocked, Dd = NAV.dist, Q = NAV.queue;
+  const n = NAV.n, Dd = NAV.dist, Q = NAV.queue;
   const starts = [...new Set(netTargets().map((t) => freeCellNear(navCell(t.pos.x, t.pos.z))).filter((c) => c >= 0))];
-  if (!starts.length) return;
+  if (!starts.length) { NAV.pkey = ''; Dd.fill(-1); return; }
   const key = starts.join(',');
   if (key === NAV.pkey) return;
   NAV.pkey = key;
@@ -4003,8 +4042,7 @@ function updateFlow() { // BFS ze všech živých hráčů zároveň → každý
       const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
       if (i < 0 || j < 0 || i >= n || j >= n) continue;
       const id = i * n + j;
-      if (B[id] || Dd[id] >= 0) continue;
-      if (k >= 4 && (B[ci * n + j] || B[i * n + cj])) continue;
+      if (Dd[id] >= 0 || !navStep(c, id)) continue;
       Dd[id] = nd; Q[qt++] = id;
     }
   }
@@ -4017,7 +4055,7 @@ function flowDir(x, z, out) {
     const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
     if (i < 0 || j < 0 || i >= n || j >= n) continue;
     const d = NAV.dist[i * n + j];
-    if (d >= 0 && d < best) { best = d; bi = i; bj = j; }
+    if (d >= 0 && d < best && navStep(c, i * n + j)) { best = d; bi = i; bj = j; }
   }
   if (bi < 0) return null;
   const tx = (bi + 0.5) * NAV.cell - NAV.half, tz = (bj + 0.5) * NAV.cell - NAV.half;
@@ -4044,22 +4082,40 @@ function updateEnemies(dt) {
       if (e.spawnT <= 0) { e.g.scale.setScalar(T.scale); rebuildShootables(); SFX.screech(0.5, SFX.spatial(gp), e.type === 'brute' || e.type === 'boss' ? 0.5 : 1); }
       continue;
     }
-    // cíl = nejbližší živý hráč
-    let tg = null, bd = 1e9;
-    for (const t of TG) { const d = (t.pos.x - gp.x) ** 2 + (t.pos.z - gp.z) ** 2; if (d < bd) { bd = d; tg = t; } }
-    if (!tg) { e.hasLos = false; e.burstLeft = 0; animateEnemy(e, 0, dt); continue; }
-    if (e.tg && e.tg.id !== tg.id) e.losT = 0;
+    // Drž viditelný cíl, dokud není jiný hráč výrazně blíž.
+    let tg = null, nearest = null, best = Infinity;
+    for (const t of TG) {
+      if (e.tg?.id === t.id) tg = t;
+      const d = t.pos.distanceToSquared(gp);
+      if (d < best) { best = d; nearest = t; }
+    }
+    if (!nearest) {
+      e.tg = null; e.hasLos = false; e.burstLeft = e.volley = 0;
+      animateEnemy(e, 0, dt); continue;
+    }
+    e.losT -= dt;
+    if (!tg || e.losT <= 0) {
+      e.losT = 0.2 + R() * 0.1;
+      const eye = tmpB.set(gp.x, gp.y + (T.fly ? 0 : T.eye * T.scale), gp.z);
+      const visible = t => t.pos.distanceToSquared(gp) < 170 * 170 &&
+        lineOfSight(eye, pe.set(t.pos.x, t.pos.y + t.eye, t.pos.z));
+      const previous = tg;
+      if (!tg || !e.hasLos || best < tg.pos.distanceToSquared(gp) * 0.64) tg = nearest;
+      let seen = visible(tg);
+      if (!seen && TG.length > 1) {
+        // Nanejvýš jeden další paprsek. Ostatní hráče zkoušej postupně.
+        e.probe = ((e.probe ?? -1) + 1) % TG.length;
+        if (TG[e.probe] === tg) e.probe = (e.probe + 1) % TG.length;
+        const other = previous && previous !== tg && e.hasLos ? previous : TG[e.probe];
+        if (visible(other)) { tg = other; seen = true; }
+      }
+      if (e.tg?.id !== tg.id || !seen) e.volley = e.burstLeft = 0;
+      e.hasLos = seen;
+      if (seen && e.seenT <= 0) e.seenT = G.time;
+    }
     e.tg = tg;
-    pe.set(tg.pos.x, tg.pos.y + tg.eye, tg.pos.z);
     pd.set(tg.pos.x - gp.x, 0, tg.pos.z - gp.z);
     const dist = pd.length() || 1e-3; pd.divideScalar(dist);
-    e.losT -= dt;
-    if (e.losT <= 0) {
-      e.losT = 0.2 + R() * 0.1;
-      const had = e.hasLos;
-      e.hasLos = dist < 170 && lineOfSight(tmpB.set(gp.x, gp.y + (T.fly ? 0 : T.eye * T.scale), gp.z), pe);
-      if (e.hasLos && !had && e.seenT <= 0) e.seenT = G.time;
-    }
     if (e.flinchT > 0) e.flinchT -= dt;
     e.meleeCD -= dt;
     const ox = gp.x, oz = gp.z;
@@ -4075,8 +4131,8 @@ function updateEnemies(dt) {
       mx = bx - bz * zig; mz = bz + bx * zig;
       if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, SFX.spatial(gp), 1.3); }
       if (e.air) spd = e.leapV;
-      if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(tg.pos.y - gp.y) < 1.8) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
-      if (dist < 1.2) spd = 0;
+      if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(tg.pos.y - gp.y) < 1.8 && canMelee(e, tg)) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
+      if (e.hasLos && dist < 1.2) spd = 0;
     } else {
       if (!e.hasLos || dist > e.prefer) {
         const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
@@ -4085,10 +4141,20 @@ function updateEnemies(dt) {
       else if (dist < e.prefer * 0.45) { mx = -pd.x; mz = -pd.z; }
       else {
         e.strafeT -= dt; if (e.strafeT <= 0) { e.strafe *= -1; e.strafeT = rand(1, 2.6); }
+        // Změň stranu ještě před nárazem do překážky.
+        const cell = navCell(gp.x, gp.z);
+        const sideOpen = side => {
+          const next = navCell(gp.x - pd.z * side * NAV.cell, gp.z + pd.x * side * NAV.cell);
+          return cell >= 0 && next >= 0 && navStep(cell, next);
+        };
+        if (!sideOpen(e.strafe)) {
+          if (sideOpen(-e.strafe)) { e.strafe *= -1; e.strafeT = 1.2; }
+          else spd = 0;
+        }
         mx = -pd.z * e.strafe; mz = pd.x * e.strafe; spd *= 0.6;
       }
       if (e.burstLeft > 0) spd *= 0.35;
-      if (T.melee && dist < 2.6 * T.scale && e.meleeCD <= 0) { e.meleeCD = 1.6; enemyMeleeHit(e, T.melee); shockRing(gp, 3, 0xffaa55); P.shake = Math.max(P.shake, 0.6); SFX.meleeHit(); }
+      if (T.melee && dist < 2.6 * T.scale && e.meleeCD <= 0 && canMelee(e, tg)) { e.meleeCD = 1.6; enemyMeleeHit(e, T.melee); shockRing(gp, 3, 0xffaa55); P.shake = Math.max(P.shake, 0.6); SFX.meleeHit(); }
     }
     if (e.detourT > 0) { e.detourT -= dt; const c = Math.cos(e.detour), s = Math.sin(e.detour), tx = mx * c - mz * s; mz = mx * s + mz * c; mx = tx; }
     gp.x += (mx * spd + e.knock.x) * dt; gp.z += (mz * spd + e.knock.z) * dt;
@@ -4110,7 +4176,7 @@ function updateEnemies(dt) {
 
     // střelba
     if (e.type === 'boss') {
-      if (e.hasLos || dist < 40) { e.bossT -= dt; if (e.bossT <= 0) e.bossT = (bossAttack(e, dist) + 1) * D().pause; }
+      updateBossAttack(e, dt, dist);
     } else if (T.bolt && e.hasLos && dist < 95 && G.time - e.seenT > 0.6) {
       if (e.burstLeft <= 0 && G.time >= e.nextShot) e.burstLeft = T.burst;
       if (e.burstLeft > 0 && G.time >= e.nextShot) {
@@ -5920,7 +5986,7 @@ function removeBot() {
 /* --- navigace: BFS pole vzdáleností k cíli, bot jde z kopce --- */
 function botField(b, goalCell) {
   if (navDirty) buildNav();
-  const n = NAV.n, B = NAV.blocked;
+  const n = NAV.n;
   if (!b.field || b.field.length !== n * n) b.field = new Int32Array(n * n);
   const d = b.field; d.fill(-1);
   const g = freeCellNear(goalCell); if (g < 0) return;
@@ -5929,8 +5995,7 @@ function botField(b, goalCell) {
     const c = q[h++], i = Math.floor(c / n), j = c % n;
     for (const [di, dj] of DIRS8) {
       const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue;
-      const k = a * n + bb; if (d[k] >= 0 || B[k]) continue;
-      if (di && dj && (B[i * n + bb] || B[a * n + j])) continue; // neřezat rohy
+      const k = a * n + bb; if (d[k] >= 0 || !navStep(c, k)) continue;
       d[k] = d[c] + 1; q[t++] = k;
     }
   }
@@ -5943,7 +6008,7 @@ function botMoveDir(b, pos, out) {
   const c = navCell(pos.x, pos.z); if (c < 0) return false;
   let best = -1, bd = d[c] >= 0 ? d[c] : 1e9;
   const i = Math.floor(c / n), j = c % n;
-  for (const [di, dj] of DIRS8) { const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue; const k = a * n + bb; if (d[k] >= 0 && d[k] < bd) { bd = d[k]; best = k; } }
+  for (const [di, dj] of DIRS8) { const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue; const k = a * n + bb; if (d[k] >= 0 && d[k] < bd && navStep(c, k)) { bd = d[k]; best = k; } }
   if (best < 0) return false;
   out.set((Math.floor(best / n) + 0.5) * NAV.cell - NAV.half - pos.x, 0, ((best % n) + 0.5) * NAV.cell - NAV.half - pos.z);
   if (out.lengthSq() < 1e-6) return false;

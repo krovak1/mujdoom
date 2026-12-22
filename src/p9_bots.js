@@ -37,7 +37,7 @@ function removeBot() {
 /* --- navigace: BFS pole vzdáleností k cíli, bot jde z kopce --- */
 function botField(b, goalCell) {
   if (navDirty) buildNav();
-  const n = NAV.n, B = NAV.blocked;
+  const n = NAV.n;
   if (!b.field || b.field.length !== n * n) b.field = new Int32Array(n * n);
   const d = b.field; d.fill(-1);
   const g = freeCellNear(goalCell); if (g < 0) return;
@@ -46,8 +46,7 @@ function botField(b, goalCell) {
     const c = q[h++], i = Math.floor(c / n), j = c % n;
     for (const [di, dj] of DIRS8) {
       const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue;
-      const k = a * n + bb; if (d[k] >= 0 || B[k]) continue;
-      if (di && dj && (B[i * n + bb] || B[a * n + j])) continue; // neřezat rohy
+      const k = a * n + bb; if (d[k] >= 0 || !navStep(c, k)) continue;
       d[k] = d[c] + 1; q[t++] = k;
     }
   }
@@ -60,7 +59,7 @@ function botMoveDir(b, pos, out) {
   const c = navCell(pos.x, pos.z); if (c < 0) return false;
   let best = -1, bd = d[c] >= 0 ? d[c] : 1e9;
   const i = Math.floor(c / n), j = c % n;
-  for (const [di, dj] of DIRS8) { const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue; const k = a * n + bb; if (d[k] >= 0 && d[k] < bd) { bd = d[k]; best = k; } }
+  for (const [di, dj] of DIRS8) { const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue; const k = a * n + bb; if (d[k] >= 0 && d[k] < bd && navStep(c, k)) { bd = d[k]; best = k; } }
   if (best < 0) return false;
   out.set((Math.floor(best / n) + 0.5) * NAV.cell - NAV.half - pos.x, 0, ((best % n) + 0.5) * NAV.cell - NAV.half - pos.z);
   if (out.lengthSq() < 1e-6) return false;
