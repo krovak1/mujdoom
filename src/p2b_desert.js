@@ -332,11 +332,11 @@ const starsPts = sky.children.find((c) => c.isPoints);
 const MAPS = {
   park: {
     name: 'PARK – NOC', sub: 'braň park za každou cenu', h: Hpark, tgrid: [640, 160], bound: 185, gen: genPark, spawn: [0, 0, Math.PI], droneH: [6, 9],
-    look: { sky: [0x03040c, 0x120f2a, 0x1d1834], glow: 0x0f3b2c, stars: true, fog: [0x1d1834, 0.0075], exposure: 1.3, sun: [0xc0ccff, 2.3], sunDir: [-70, 130, -60], disc: [0xdfe6ff, 0x8899ff, 30], hemi: [0x8a8fd8, 0x3a3a2a, 1.25], bloom: [0.75, 0.82], beam: 1 },
+    look: { sky: [0x03040c, 0x120f2a, 0x1d1834], glow: 0x0f3b2c, stars: true, fog: [0x202c40, 0.009], exposure: 1.2, sun: [0xb9d3ff, 2.8], sunDir: [-70, 130, -60], disc: [0xdfe6ff, 0x8899ff, 30], hemi: [0x91a9df, 0x273b32, 0.95], bloom: [0.65, 0.85], beam: 1 },
   },
   desert: {
     name: 'POUŠTNÍ MĚSTO – DEN', sub: 'udrž město do posledního muže', h: Hdesert, tgrid: [620, 124], bound: 88.5, gen: genDesert, spawn: [0, 80, 0], droneH: [11, 14],
-    look: { sky: [0x2f6fc4, 0x86b6e6, 0xe9d8b4], glow: 0x000000, stars: false, fog: [0xe6d6b4, 0.0052], exposure: 1.0, sun: [0xfff0d4, 3.4], sunDir: [70, 120, 45], disc: [0xfffbe8, 0xffe7b0, 22], hemi: [0xbcd6ff, 0xc9a274, 1.05], bloom: [0.28, 0.97], beam: 0.5 },
+    look: { sky: [0x2f6fc4, 0x86b6e6, 0xe9d8b4], glow: 0x000000, stars: false, fog: [0xe8cda3, 0.0065], exposure: 1.05, sun: [0xffe6bd, 3.8], sunDir: [70, 120, 45], disc: [0xfffbe8, 0xffe7b0, 22], hemi: [0xb6d5ff, 0xb58a58, 0.9], bloom: [0.28, 0.97], beam: 0.5 },
   },
 };
 let MAP = MAPS.park;
