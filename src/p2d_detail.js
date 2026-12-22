@@ -306,12 +306,16 @@ function watchtower(x, z) {
   const y = H(x, z), top = y + 5.2;
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.4, 0.22), BD.wood); l.position.set(x + sx * 1.3, y + 2.7, z + sz * 1.3); solid(l, 'wood'); }
   for (const yy of [1.6, 3.4]) for (const [dx, dz, w, d] of [[0, -1.3, 2.8, 0.1], [0, 1.3, 2.8, 0.1], [-1.3, 0, 0.1, 2.8], [1.3, 0, 0.1, 2.8]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), BD.wood); b.position.set(x + dx, y + yy, z + dz); b.rotation[w > 1 ? 'z' : 'x'] = 0.6; world.add(b); }
-  platform(x, z, 3.4, 3.4, top, BD.wood, 0.2);
-  for (const [dx, dz, w, d] of [[0, -1.65, 3.4, 0.12], [0, 1.65, 3.4, 0.12], [-1.65, 0, 0.12, 3.4], [1.65, 0, 0.12, 3.4]]) { const wl = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, d), BD.hesco); wl.position.set(x + dx, top + 0.5, z + dz); solid(wl, 'dirt'); addBox(x + dx, z + dz, w / 2, d / 2, top + 1.0, 'wall'); }
+  const side = z>0 ? -1 : 1;
+  platform(x, z, 3.4, 3.4, top, BD.wood, 0.2).surface='wood';
+  for (const [dx, dz, w, d] of [[0, -1.65, 3.4, 0.12], [0, 1.65, 3.4, 0.12], [-1.65, 0, 0.12, 3.4], [1.65, 0, 0.12, 3.4]]) {
+    if (dz*side>0) continue;
+    const wl = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, d), BD.hesco); wl.position.set(x + dx, top + 0.5, z + dz); solid(wl, 'dirt'); addBox(x + dx, z + dz, w / 2, d / 2, top + 1.0, 'wall').bottom=top; }
   const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.1, 4), BD.tent); roof.position.set(x, top + 2.9, z); roof.rotation.y = Math.PI / 4; roof.castShadow = true; world.add(roof);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), BD.wood); p.position.set(x + sx * 1.55, top + 1.2, z + sz * 1.55); world.add(p); }
-  addCircle(x, z, 0.1, 999, 'tower'); // nohy (zjednodušeně)
-  stairs(x, z + 1.7 + 5 * 0.55 / 2 + 0.3, 0, -1, 10, 1.0, (top - y) / 10, 0.55, BD.wood);
+  for (const sx of [-1,1]) for (const sz of [-1,1]) addBox(x+sx*1.3,z+sz*1.3,0.11,0.11,top,'tower');
+  const start = z+side*(1.7+11.5*0.55);
+  stairs(x,start,0,-side,12,1.3,(top-H(x,start))/12,0.55,BD.wood);
 }
 function baseDetail() {
   const hi = HIGH();

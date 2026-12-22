@@ -1265,6 +1265,7 @@ function groundAt(x, z, feetY, radius = 0) {
 function stepSurface(p) {
   for (const c of colliders) {
     if (Math.abs(c.top-p.y)>0.08 || !touchesFootprint(c,p.x,p.z,PLAYER_RADIUS)) continue;
+    if (c.surface) return c.surface;
     if (c.kind==='platform' || c.kind==='container' || c.kind==='car') return 'metal';
     if (c.kind==='crate' || c.kind==='bench') return 'wood';
     if (c.kind==='sand') return 'sand';
@@ -1418,6 +1419,15 @@ function bld(x, z, w, d, h, o = {}) {
   // atika
   const pt = 0.25, ph = 0.6;
   for (const [px, pz, pw, pd] of [[x, z - d / 2 + pt / 2, w, pt], [x, z + d / 2 - pt / 2, w, pt], [x - w / 2 + pt / 2, z, pt, d], [x + w / 2 - pt / 2, z, pt, d]]) {
+    if (o.westStairs && px<x) {
+      const len = (d-1.8)/2;
+      for (const sign of [-1,1]) {
+        const part = new THREE.Mesh(boxUV(pt,ph,len),mat);
+        part.position.set(px,top+ph/2,z+sign*(len/2+0.9));
+        part.castShadow=true; world.add(part);
+      }
+      continue;
+    }
     const a = new THREE.Mesh(boxUV(pw, ph, pd), mat); a.position.set(px, top + ph / 2, pz); a.castShadow = true; world.add(a);
   }
   // fasády: okna, dveře, trámy
@@ -1477,7 +1487,8 @@ function stairs(x, z, dirX, dirZ, steps, width = 1.6, stepH = 0.42, stepD = 0.6,
     const cx = x + dirX * i * stepD, cz = z + dirZ * i * stepD, top = gy + (i + 1) * stepH;
     const w = dirX ? stepD : width, d = dirZ ? stepD : width;
     const m = new THREE.Mesh(boxUV(w, top - gy + 0.3, d), mat); m.position.set(cx, (top + gy - 0.3) / 2, cz); solid(m, 'concrete');
-    addBox(cx, cz, w / 2, d / 2, top, 'stairs');
+    const stepBox = addBox(cx, cz, w / 2, d / 2, top, 'stairs');
+    if (mat===BD.wood) stepBox.surface='wood';
   }
 }
 /* sklad – průchozí hala: obvodové zdi s vraty, střecha bez kolize */
@@ -1567,9 +1578,9 @@ function genDesert() {
   bld(-13, 27, 16, 10, 5.5); bld(13, 27, 16, 10, 6);
   bld(-27, -13, 10, 16, 6); bld(-27, 13, 10, 16, 7);
   bld(27, -13, 10, 16, 7); bld(27, 13, 10, 16, 5);
-  const c1 = bld(-27, -27, 10, 10, 9), c2 = bld(27, 27, 10, 10, 9);
+  const c1 = bld(-27, -27, 10, 10, 9, {westStairs:true}), c2 = bld(27, 27, 10, 10, 9);
   bld(27, -27, 10, 10, 8); bld(-27, 27, 10, 10, 8);
-  stairs(-27, -21.4, 0, 1, Math.floor(9 / 0.42) - 1, 1.6, 0.42, 0.55); // na věž SZ (z náměstí)
+  stairs(-32.8, -15.45, 0, -1, 22, 1.6, (c1.top-H(-32.8,-15.45))/22, 0.55); // na věž SZ (z náměstí)
   arch(0, -22, true, 8.6); arch(0, 22, true, 8.6); arch(-22, 0, false, 8.6); arch(22, 0, false, 8.6);
   well(0, 0);
   palm(-14, -14); palm(14, -14); palm(-14, 14); palm(14, 14);
@@ -1579,8 +1590,8 @@ function genDesert() {
 
   // --- hlavní ulice na sever ---
   bld(-15, -42, 18, 12, 6); bld(-15, -60, 18, 12, 8);
-  bld(15, -44, 18, 14, 7); bld(15, -61, 18, 10, 5.5);
-  stairs(7.8, -57, 0, 1, 13, 1.4); // na střechu východní budovy
+  bld(15, -44, 18, 14, 7); const eastRoof = bld(15, -61, 18, 10, 5.5, {westStairs:true});
+  stairs(5.3, -53.2, 0, -1, 14, 1.4, (eastRoof.top-H(5.3,-53.2))/14); // na střechu východní budovy
   arch(0, -52, true, 11.6, 6.5, DM.plaster);
   dCar(-3, -40, 0.1); crate(4.5, -47); crate(4.5, -48.3, 2); barrel(-4.5, -63); barrel(-4.8, -64.3, true);
   // severní dvůr
@@ -2296,12 +2307,16 @@ function watchtower(x, z) {
   const y = H(x, z), top = y + 5.2;
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.4, 0.22), BD.wood); l.position.set(x + sx * 1.3, y + 2.7, z + sz * 1.3); solid(l, 'wood'); }
   for (const yy of [1.6, 3.4]) for (const [dx, dz, w, d] of [[0, -1.3, 2.8, 0.1], [0, 1.3, 2.8, 0.1], [-1.3, 0, 0.1, 2.8], [1.3, 0, 0.1, 2.8]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), BD.wood); b.position.set(x + dx, y + yy, z + dz); b.rotation[w > 1 ? 'z' : 'x'] = 0.6; world.add(b); }
-  platform(x, z, 3.4, 3.4, top, BD.wood, 0.2);
-  for (const [dx, dz, w, d] of [[0, -1.65, 3.4, 0.12], [0, 1.65, 3.4, 0.12], [-1.65, 0, 0.12, 3.4], [1.65, 0, 0.12, 3.4]]) { const wl = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, d), BD.hesco); wl.position.set(x + dx, top + 0.5, z + dz); solid(wl, 'dirt'); addBox(x + dx, z + dz, w / 2, d / 2, top + 1.0, 'wall'); }
+  const side = z>0 ? -1 : 1;
+  platform(x, z, 3.4, 3.4, top, BD.wood, 0.2).surface='wood';
+  for (const [dx, dz, w, d] of [[0, -1.65, 3.4, 0.12], [0, 1.65, 3.4, 0.12], [-1.65, 0, 0.12, 3.4], [1.65, 0, 0.12, 3.4]]) {
+    if (dz*side>0) continue;
+    const wl = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, d), BD.hesco); wl.position.set(x + dx, top + 0.5, z + dz); solid(wl, 'dirt'); addBox(x + dx, z + dz, w / 2, d / 2, top + 1.0, 'wall').bottom=top; }
   const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.1, 4), BD.tent); roof.position.set(x, top + 2.9, z); roof.rotation.y = Math.PI / 4; roof.castShadow = true; world.add(roof);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), BD.wood); p.position.set(x + sx * 1.55, top + 1.2, z + sz * 1.55); world.add(p); }
-  addCircle(x, z, 0.1, 999, 'tower'); // nohy (zjednodušeně)
-  stairs(x, z + 1.7 + 5 * 0.55 / 2 + 0.3, 0, -1, 10, 1.0, (top - y) / 10, 0.55, BD.wood);
+  for (const sx of [-1,1]) for (const sz of [-1,1]) addBox(x+sx*1.3,z+sz*1.3,0.11,0.11,top,'tower');
+  const start = z+side*(1.7+11.5*0.55);
+  stairs(x,start,0,-side,12,1.3,(top-H(x,start))/12,0.55,BD.wood);
 }
 function baseDetail() {
   const hi = HIGH();

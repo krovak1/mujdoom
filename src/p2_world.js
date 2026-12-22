@@ -521,6 +521,7 @@ function groundAt(x, z, feetY, radius = 0) {
 function stepSurface(p) {
   for (const c of colliders) {
     if (Math.abs(c.top-p.y)>0.08 || !touchesFootprint(c,p.x,p.z,PLAYER_RADIUS)) continue;
+    if (c.surface) return c.surface;
     if (c.kind==='platform' || c.kind==='container' || c.kind==='car') return 'metal';
     if (c.kind==='crate' || c.kind==='bench') return 'wood';
     if (c.kind==='sand') return 'sand';

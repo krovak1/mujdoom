@@ -108,6 +108,15 @@ function bld(x, z, w, d, h, o = {}) {
   // atika
   const pt = 0.25, ph = 0.6;
   for (const [px, pz, pw, pd] of [[x, z - d / 2 + pt / 2, w, pt], [x, z + d / 2 - pt / 2, w, pt], [x - w / 2 + pt / 2, z, pt, d], [x + w / 2 - pt / 2, z, pt, d]]) {
+    if (o.westStairs && px<x) {
+      const len = (d-1.8)/2;
+      for (const sign of [-1,1]) {
+        const part = new THREE.Mesh(boxUV(pt,ph,len),mat);
+        part.position.set(px,top+ph/2,z+sign*(len/2+0.9));
+        part.castShadow=true; world.add(part);
+      }
+      continue;
+    }
     const a = new THREE.Mesh(boxUV(pw, ph, pd), mat); a.position.set(px, top + ph / 2, pz); a.castShadow = true; world.add(a);
   }
   // fasády: okna, dveře, trámy
@@ -167,7 +176,8 @@ function stairs(x, z, dirX, dirZ, steps, width = 1.6, stepH = 0.42, stepD = 0.6,
     const cx = x + dirX * i * stepD, cz = z + dirZ * i * stepD, top = gy + (i + 1) * stepH;
     const w = dirX ? stepD : width, d = dirZ ? stepD : width;
     const m = new THREE.Mesh(boxUV(w, top - gy + 0.3, d), mat); m.position.set(cx, (top + gy - 0.3) / 2, cz); solid(m, 'concrete');
-    addBox(cx, cz, w / 2, d / 2, top, 'stairs');
+    const stepBox = addBox(cx, cz, w / 2, d / 2, top, 'stairs');
+    if (mat===BD.wood) stepBox.surface='wood';
   }
 }
 /* sklad – průchozí hala: obvodové zdi s vraty, střecha bez kolize */
@@ -257,9 +267,9 @@ function genDesert() {
   bld(-13, 27, 16, 10, 5.5); bld(13, 27, 16, 10, 6);
   bld(-27, -13, 10, 16, 6); bld(-27, 13, 10, 16, 7);
   bld(27, -13, 10, 16, 7); bld(27, 13, 10, 16, 5);
-  const c1 = bld(-27, -27, 10, 10, 9), c2 = bld(27, 27, 10, 10, 9);
+  const c1 = bld(-27, -27, 10, 10, 9, {westStairs:true}), c2 = bld(27, 27, 10, 10, 9);
   bld(27, -27, 10, 10, 8); bld(-27, 27, 10, 10, 8);
-  stairs(-27, -21.4, 0, 1, Math.floor(9 / 0.42) - 1, 1.6, 0.42, 0.55); // na věž SZ (z náměstí)
+  stairs(-32.8, -15.45, 0, -1, 22, 1.6, (c1.top-H(-32.8,-15.45))/22, 0.55); // na věž SZ (z náměstí)
   arch(0, -22, true, 8.6); arch(0, 22, true, 8.6); arch(-22, 0, false, 8.6); arch(22, 0, false, 8.6);
   well(0, 0);
   palm(-14, -14); palm(14, -14); palm(-14, 14); palm(14, 14);
@@ -269,8 +279,8 @@ function genDesert() {
 
   // --- hlavní ulice na sever ---
   bld(-15, -42, 18, 12, 6); bld(-15, -60, 18, 12, 8);
-  bld(15, -44, 18, 14, 7); bld(15, -61, 18, 10, 5.5);
-  stairs(7.8, -57, 0, 1, 13, 1.4); // na střechu východní budovy
+  bld(15, -44, 18, 14, 7); const eastRoof = bld(15, -61, 18, 10, 5.5, {westStairs:true});
+  stairs(5.3, -53.2, 0, -1, 14, 1.4, (eastRoof.top-H(5.3,-53.2))/14); // na střechu východní budovy
   arch(0, -52, true, 11.6, 6.5, DM.plaster);
   dCar(-3, -40, 0.1); crate(4.5, -47); crate(4.5, -48.3, 2); barrel(-4.5, -63); barrel(-4.8, -64.3, true);
   // severní dvůr

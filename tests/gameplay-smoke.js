@@ -25,16 +25,28 @@ window.checkGameplay = async () => {
     if (!(energy(0,t)+energy(1,t)>0.1)) throw Error('Missing footstep at '+t);
   }
   if (!(energy(0,4.9)>energy(1,4.9) && energy(1,6.82)>energy(0,6.82))) throw Error('Wrong stereo direction');
-  loadMap('base');
-  for (const fps of [20,60,144]) {
-    for (const z of [-44,0,44]) {
-      const body = {pos:new V3(-38,H(-38,z),z),vel:new V3(-8.6,0,0),onGround:true};
-      for (let i=0;i<fps;i++) {
-        body.vel.y=-22/fps;
-        const {g}=movePlayerBody(body,1/fps);
-        body.pos.y=Math.max(g,body.pos.y);
+  const routes = {
+    base: [[-38,0,-8.6,0,4.5],[-38,-44,-8.6,0,4.5],[-38,44,-8.6,0,4.5],
+      [-50,-57,0,-9,5],[50,57,0,9,5],[-7,50,0,6,-1],[7,-50,0,-6,-1]],
+    desert: [[-32.8,-14.5,0,-12.5,8.7],[5.3,-52.3,0,-8.7,5.3]]
+  };
+  for (const [id,paths] of Object.entries(routes)) {
+    loadMap(id);
+    for (const fps of [20,60,144]) for (const [x,z,vx,vz,minY] of paths) {
+      const body = {pos:new V3(x,H(x,z),z),vel:new V3(),onGround:true};
+      const walk = (dx,dz) => {
+        for (let i=0;i<fps;i++) {
+          body.vel.set(dx,-22/fps,dz);
+          const {g}=movePlayerBody(body,1/fps);
+          body.pos.y=Math.max(g,body.pos.y);
+        }
+      };
+      walk(vx,vz);
+      if (id==='desert') walk(2,0);
+      if (Math.abs(body.pos.x-x-vx-(id==='desert'?2:0))>0.1 ||
+          Math.abs(body.pos.z-z-vz)>0.1 || body.pos.y<minY) {
+        throw Error('Route blocked at '+[id,x,z,fps,body.pos.toArray()]);
       }
-      if (body.pos.x>-46 || body.pos.y<4.5) throw Error('Walkway blocked at '+z+' / '+fps);
     }
   }
   return channels.map(ch=>Array.from(ch,v=>Math.round(clamp(v,-1,1)*32767)));
