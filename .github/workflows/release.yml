@@ -1,10 +1,11 @@
 name: Sestavení a vydání
 
+# Na developer sestaví [rc-build] pouze testovací artefakty.
 # Spouští se: tagem v*, ručně (Actions → Run workflow), nebo pushem do main se značkou [release] ve zprávě commitu
 on:
   push:
     tags: ['v*']
-    branches: [main]
+    branches: [main, developer]
   workflow_dispatch:
 
 permissions:
@@ -12,12 +13,14 @@ permissions:
 
 jobs:
   linux:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && contains(github.event.head_commit.message, '[rc-build]'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - run: sh src/build.sh && git diff --exit-code -- game/game.js
+      - run: node --input-type=module --check < game/game.js
       - run: npm ci
       - run: npx electron-builder --linux deb AppImage --publish never
       - uses: actions/upload-artifact@v4
@@ -28,7 +31,7 @@ jobs:
             dist/*.AppImage
 
   rpm:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && contains(github.event.head_commit.message, '[rc-build]'))
     # rpm 4.20+ (Fedora 41, Ubuntu 26.04) nespolupracuje s fpm v electron-builderu → Ubuntu 24.04 (rpm 4.18)
     runs-on: ubuntu-24.04
     steps:
@@ -44,7 +47,7 @@ jobs:
           path: dist/*.rpm
 
   windows:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && contains(github.event.head_commit.message, '[rc-build]'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +61,7 @@ jobs:
           path: dist/*.exe
 
   android:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && contains(github.event.head_commit.message, '[rc-build]'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -91,12 +94,19 @@ jobs:
         run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Herní balíček pro prohlížeč
         run: zip -qr out/mujdoom-web-${{ steps.ver.outputs.tag }}.zip game start.sh start.bat serve.ps1 README.md
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/developer'
+        with:
+          name: web
+          path: out/mujdoom-web-*.zip
       - uses: softprops/action-gh-release@v2
+        if: github.ref != 'refs/heads/developer'
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: MUJDOOM Invaze ${{ steps.ver.outputs.tag }}
-          make_latest: true
+          prerelease: ${{ contains(steps.ver.outputs.tag, '-') }}
+          make_latest: ${{ !contains(steps.ver.outputs.tag, '-') }}
           files: out/*
           body: |
             ## Ke stažení

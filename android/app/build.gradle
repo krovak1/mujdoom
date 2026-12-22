@@ -2,7 +2,12 @@ apply plugin: 'com.android.application'
 
 // verze se bere z package.json (1.2.3 → versionCode 10203)
 def pkgVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
-def pkgParts = pkgVersion.tokenize('.').collect { it as int }
+def pkgParts = pkgVersion.split('-', 2)[0].tokenize('.').collect { it as int }
+def buildCode = pkgParts[0] * 10000 + pkgParts[1] * 100 + pkgParts[2]
+// Pro 2.0 RC rezervujeme 19901–19999 mezi 1.8.0 (10800) a 2.0.0 (20000).
+if (pkgVersion ==~ /2\.0\.0-rc\.[1-9][0-9]?/) {
+    buildCode = 19900 + pkgVersion.tokenize('.').last().toInteger()
+}
 
 android {
     namespace "cz.krovak1.mujdoom"
@@ -11,7 +16,7 @@ android {
         applicationId "cz.krovak1.mujdoom"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode pkgParts[0] * 10000 + pkgParts[1] * 100 + pkgParts[2]
+        versionCode buildCode
         versionName pkgVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

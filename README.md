@@ -5,6 +5,20 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
+## 2.0 RC1 – testovací verze
+
+Ve větvi `developer` je první kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.1`.
+
+- Čtyři profily grafiky. Vysoká a Ultra přidávají reliéf povrchů, přízemní mlhu a světelné paprsky.
+- V parku přibyly směrovky, na tržišti praporky a na základně osvětlený heliport.
+- Každá z pěti zbraní má vlastní animaci přebíjení. Nepřátelé reagují podle místa zásahu.
+- Výbuchy, kouř a prostorový zvuk se přizpůsobují vzdálenosti. Každá mapa má vlastní zvukové prostředí.
+- Nepřátelé lépe obcházejí překážky a Vládce přeruší dávku při ztrátě cíle.
+
+### Ověření před vydáním
+
+Na každé mapě vyzkoušejte změnu grafiky, přerušení přebíjení a souboj s Vládcem v páté vlně. Při hře po LAN ověřte připojení druhého zařízení, zvuk vzdálené střelby a návrat do lobby. Při hlášení chyby uveďte platformu, mapu, profil grafiky a postup, jak chybu zopakovat.
+
 ## Stažení
 Hotové balíčky najdeš v **[Releases](https://github.com/krovak1/mujdoom/releases)**:
 
@@ -112,7 +126,9 @@ npm run android      # APK (potřebuje JDK 17 + Android SDK) → android/app/bui
 ```
 Hra v prohlížeči bez instalace: `./start.sh` (Linux, python3) nebo `start.bat` (Windows, PowerShell).
 
-Nové vydání: zvyš `version` v `package.json` a pushni commit se slovem `[release]` ve zprávě (nebo pushni tag `v*`, případně Actions → *Sestavení a vydání* → Run workflow). GitHub Actions sestaví všechny balíčky a vytvoří Release.
+Testovací balíčky sestaví GitHub Actions po odeslání commitu se značkou `[rc-build]` do `developer`. Po úspěšném sestavení jsou v sekci Artifacts příslušného běhu. Stabilní vydání zůstává beze změny.
+
+Pro stabilní vydání sjednoťte verzi v balíčku, zdrojích, nabídce a dokumentaci, spusťte `npm run build:src` a použijte značku `[release]` ve zprávě commitu do `main`.
 
 ### Struktura
 ```

@@ -1,7 +1,7 @@
 {
   "name": "mujdoom",
   "productName": "MUJDOOM",
-  "version": "1.8.0",
+  "version": "2.0.0-rc.1",
   "description": "MUJDOOM: INVAZE – FPS střílečka s ufouny (Three.js)",
   "author": {
     "name": "Marek Chromý",
