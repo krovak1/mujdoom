@@ -50,6 +50,14 @@ function updateAmbient(dt, t) {
 
 /* ---------- PARK: fontána, dětské hřiště, světlušky ---------- */
 const XM = {
+  asphalt: new THREE.MeshStandardMaterial({ roughness: 0.94, map: canvasTex(256, (g, size) => {
+    const rnd = mulberry32(731);
+    g.fillStyle = '#494b4e'; g.fillRect(0, 0, size, size);
+    for (let i = 0; i < 18000; i++) {
+      g.fillStyle = rnd() < 0.6 ? 'rgba(12,14,18,.42)' : 'rgba(205,198,185,.32)';
+      g.fillRect(rnd() * size, rnd() * size, 1 + rnd(), 1 + rnd());
+    }
+  }, 4) }),
   stone: new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xb8b0a0, roughness: 0.85 }),
   water: new THREE.MeshStandardMaterial({ color: 0x2a5a78, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.75, emissive: 0x0a2030 }),
   red: new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.5, metalness: 0.2 }),
@@ -143,7 +151,7 @@ function laundryLine(x1, z1, x2, z2, h) {
 /* ---------- ZÁKLADNA: heliport, vrtulník, radar, větrný rukáv ---------- */
 function helipad(x, z) {
   const y = H(x, z);
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.2, 40), XM.stone); pad.position.set(x, y + 0.08, z); pad.receiveShadow = true; world.add(pad);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.2, 40), XM.asphalt); pad.position.set(x, y + 0.08, z); pad.receiveShadow = true; world.add(pad);
   const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 40), new THREE.MeshBasicMaterial({ color: 0xe0b020 })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.2, z); world.add(ring);
   for (const [w, d, ox] of [[0.6, 4, -1.3], [0.6, 4, 1.3], [2.0, 0.6, 0]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d), XM.white); b.rotation.x = -Math.PI / 2; b.position.set(x + ox, y + 0.2, z); world.add(b); }
 }
@@ -220,4 +228,59 @@ function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (le
     setAmbient('embers');
   };
 }
+// Červený kanál nese výšku, zelený drsnost. Oba sledují kresbu původní textury.
+const reliefCache = new WeakMap();
+function reliefFor(map) {
+  if (reliefCache.has(map)) return reliefCache.get(map);
+  const detail = canvasTex(map.image.width, (g, size) => {
+    g.drawImage(map.image, 0, 0);
+    const pixels = g.getImageData(0, 0, size, size), d = pixels.data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = (d[i] + 2 * d[i + 1] + d[i + 2]) / 4;
+      sum += d[i];
+    }
+    const mean = sum / (size * size);
+    for (let i = 0; i < d.length; i += 4) {
+      const delta = d[i] - mean;
+      d[i] = 128 + delta * 2;
+      d[i + 1] = 243 - delta * 0.8;
+    }
+    g.putImageData(pixels, 0, 0);
+  }, map.repeat.x, map.repeat.y, false);
+  reliefCache.set(map, detail);
+  return detail;
+}
+
+const reliefMaterials = [
+  [M.ground, 0.32], [M.concrete, 0.24], [M.crate, 0.22], [M.bark, 0.42],
+  [pathMat, 0.3], [DM.sand, 0.18], [DM.stone, 0.35], [DM.plaster, 0.22],
+  [DM.wood, 0.24], [BM.ground, 0.32], [BM.concrete, 0.24], [BM.grate, 0.28],
+  [XM.stone, 0.24], [XM.asphalt, 0.22], ...BM.cont.map(m => [m, 0.4]),
+];
+let brushedSteel;
+function applySurfaceQuality() {
+  const high = HIGH();
+  for (const [mat, scale] of reliefMaterials) {
+    const detail = high ? reliefFor(mat.map) : null;
+    if (mat.bumpMap === detail) continue;
+    mat.bumpMap = mat.roughnessMap = detail;
+    mat.bumpScale = scale;
+    mat.needsUpdate = true;
+  }
+  if (high && !brushedSteel) {
+    brushedSteel = surfaceSet({ size: 256, seed: 319, base: '#eeeeee', rough: 0.88,
+      pattern: P_BRUSHED, scratches: 34, noise: 2400 });
+  }
+  for (const mat of [M.metal, BM.steel]) {
+    const set = high ? brushedSteel : null;
+    if (mat.map === (set?.map ?? null)) continue;
+    mat.map = set?.map ?? null;
+    mat.bumpMap = set?.bumpMap ?? null;
+    mat.roughnessMap = set?.roughnessMap ?? null;
+    mat.bumpScale = 0.16;
+    mat.needsUpdate = true;
+  }
+}
+applySurfaceQuality();
 loadMap(settings.map);

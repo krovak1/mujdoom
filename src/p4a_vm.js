@@ -13,7 +13,7 @@ function wmat(set, o = {}) {
   return m;
 }
 const VM = (() => {
-  const metalSet = surfaceSet({ seed: 11, base: '#4b5058', rough: 0.36, pattern: P_BRUSHED, scratches: 110, edge: '#c2c8d0', edgeWidth: 16 });
+  const metalSet = surfaceSet({ seed: 11, base: '#4b5058', rough: 0.32, pattern: P_BRUSHED, scratches: 85, edge: '#c2c8d0', edgeWidth: 11 });
   const bluedSet = surfaceSet({ seed: 12, base: '#2b2f37', rough: 0.26, pattern: P_BRUSHED, scratches: 70, edge: '#9aa3ae', edgeWidth: 10 });
   const slideSet = surfaceSet({ seed: 13, base: '#2d3139', rough: 0.3, pattern: (g, S, m, r) => { P_BRUSHED(g, S, m, r); P_SERRATIONS(g, S, m); }, scratches: 60, edge: '#a7afba', edgeWidth: 10,
     decal: (g, S) => { g.fillStyle = 'rgba(200,205,210,.55)'; g.font = 'bold 34px Arial'; g.fillText('P226 · 9mm', S * 0.08, S * 0.58); } });

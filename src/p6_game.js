@@ -495,6 +495,7 @@ $('btnRestart').onclick = () => { SFX.init(); if (isMP()) { if (isHost()) hostSt
 $('btnMenu').onclick = () => { if (isMP()) { if (isHost()) { NET.inMatch = false; bcast({ t: 'lobby' }); G.state = 'menu'; $('hud').classList.add('hidden'); enemies.forEach((e) => scene.remove(e.g)); enemies.length = 0; showLobby(); } else leaveMP(); return; } G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
 $('btnQuit').onclick = () => { if (isMP()) { leaveMP(); return; } G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
 function applyQuality() {
+  applySurfaceQuality();
   const hi = HIGH();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfile().ratio));
   renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
