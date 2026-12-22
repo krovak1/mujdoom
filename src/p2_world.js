@@ -105,6 +105,13 @@ sky.add(new THREE.Mesh(new THREE.SphereGeometry(1100, 32, 16), new THREE.ShaderM
     ' float a = sin(atan(vP.z, vP.x) * 5.0 + time * 0.12) * 0.5 + 0.5;',
     ' float band = smoothstep(0.05, 0.22, h) * (1.0 - smoothstep(0.22, 0.5, h));',
     ' c += glow * band * (0.6 + 0.8 * a);',
+    ' if (glow.g > 0.01) {',
+    '   float az = atan(vP.z,vP.x);',
+    '   float fold = sin(az*6.0+time*0.06)+0.4*sin(az*13.0-time*0.09);',
+    '   float dy = h - 0.32 - 0.085*fold;',
+    '   float veil = exp(-abs(dy)*12.0)*(0.75+0.15*sin(az*127.0+fold*5.0)+0.1*sin(az*59.0));',
+    '   c += mix(vec3(0.02,0.42,0.33),vec3(0.22,0.06,0.5),smoothstep(0.0,0.16,dy))*veil;',
+    ' }',
     ' gl_FragColor = vec4(c, 1.0);',
     '#include <tonemapping_fragment>',
     '#include <colorspace_fragment>',
@@ -316,6 +323,70 @@ function place(n, rad, fn) {
   }
 }
 
+// Centrální stanoviště. Vlastní generátor zachová rozmístění překážek.
+const courtTile = canvasTex(512, (g,n) => {
+  const rnd = mulberry32(194);
+  g.fillStyle = '#202632'; g.fillRect(0,0,n,n);
+  for (let j=0;j<4;j++) for(let i=0;i<4;i++) {
+    const x=i*128,y=j*128;
+    g.fillStyle='hsl(208,12%,'+(40+rnd()*14)+'%)'; g.fillRect(x+2,y+2,124,124);
+    g.strokeStyle='#a7b3b6'; g.strokeRect(x+3,y+3,122,122);
+    for(let k=0;k<700;k++) {
+      g.fillStyle=rnd()<0.5?'#ffffff24':'#090c2033';
+      g.fillRect(x+3+rnd()*120,y+3+rnd()*120,2,2);
+    }
+  }
+}, 4);
+const plazaMat = new THREE.MeshStandardMaterial({map:courtTile, roughness:0.48, metalness:0.23});
+const amberStrip = new THREE.MeshBasicMaterial({color:new THREE.Color(2.4,0.65,0.09)});
+const cyanStrip = new THREE.MeshBasicMaterial({color:new THREE.Color(0.12,1.8,2.1)});
+const sectorMat = new THREE.MeshBasicMaterial({map:canvasTex(512,(g,n)=>{
+  g.fillStyle='#13222f';g.fillRect(0,0,n,n);g.scale(1,2);
+  g.fillStyle='#ffae40';g.fillRect(0,0,18,256);
+  g.fillStyle='#e6ffff';g.font='bold 144px sans-serif';g.fillText('P  01',60,164);
+  g.fillStyle='#60ebea';g.font='bold 36px sans-serif';g.fillText('P A R K   /   S E V E R',62,224,410);
+})});
+function parkStation(){
+  const floor = new THREE.PlaneGeometry(16,16,32,32).rotateX(-Math.PI/2);
+  const a=floor.attributes.position;
+  for(let i=0;i<a.count;i++) a.setY(i,H(a.getX(i),a.getZ(i))+0.028);
+  floor.computeVertexNormals();
+  const court=new THREE.Mesh(floor,plazaMat);court.receiveShadow=true; world.add(court);
+  const steel=[],lights=[],rails=[],bags=[],rnd=mulberry32(65);
+  for(const side of [-1,1]){
+    for(const axis of [0,1]){
+      const x=axis?side*8:0,z=axis?0:side*8;
+      for(let j=0;j<3;j++)for(let i=0;i<6;i++){
+        const d=(i-2.5)*0.82+(j%2?0.08:-0.08);
+        bags.push({x:x+(axis?0:d),y:H(x,z)+0.13+j*0.32,z:z+(axis?d:0),
+          ry:axis*Math.PI/2+rnd()*0.06,sx:0.84,sy:0.36,sz:0.73,c:rnd()<0.5?0xc0ad89:0xe5cc98});
+      }
+    }
+    const x=side*2.15,z=8,y=H(0,z);
+    for(const [w,h,d,dy] of [[0.56,4.4,0.6,2.2],[0.83,1.3,0.78,0.65],[0.78,0.32,0.78,4.35],[0.24,1.3,0.24,4.9]])
+      steel.push({x,y:y+dy,z,sx:w,sy:h,sz:d});
+    lights.push({x,y:y+2.78,z:z-0.31,sx:0.105,sy:2.55,sz:0.035});
+    rails.push({x,y:y+5.6,z,sx:0.2,sy:0.22,sz:0.2});
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.56,4.4,0.6),M.metal);
+    post.visible=false;post.position.set(x,y+2.2,z);solid(post,'metal');addBox(x,z,0.28,0.30,y+4.4,'post');
+    for(let i=0;i<15;i++){
+      const px=side*3.3,pz=i-7;
+      rails.push({x:px,y:H(px,pz)+0.052,z:pz,sx:0.055,sy:0.025,sz:0.68});
+    }
+    const light=new THREE.PointLight(side>0?0xff9348:0x52dfff,24,10,2);
+    light.position.set(x,y+2.7,z-0.8);world.add(light);
+  }
+  const y=H(0,8);
+  steel.push({x:0,y:y+4.1,z:8,sx:4.25,sy:0.5,sz:0.5});
+  lights.push({x:0,y:y+3.86,z:7.73,sx:3.6,sy:0.045,sz:0.055});
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.9,0.95),sectorMat);
+  sign.rotation.y=Math.PI;sign.position.set(0,y+4.19,7.71);world.add(sign);
+  scatter(new THREE.BoxGeometry(),M.metal,steel,{shadow:true});
+  scatter(new THREE.BoxGeometry(),cyanStrip,lights);
+  scatter(new THREE.BoxGeometry(),amberStrip,rails);
+  scatter(new RoundedBoxGeometry(1,1,1,2,0.24),M.sand,bags,{shadow:true});
+}
+
 function genPark() {
   const cA = new THREE.Color(0x52683c), cB = new THREE.Color(0x3a4e2e), cC = new THREE.Color(0x6a6046);
   terrain = makeTerrain(640, 160, M.ground, (c, x, z) => {
@@ -325,6 +396,7 @@ function genPark() {
   });
   // základna hráče
   sandbags(0, -8, 5, true); sandbags(0, 8, 5, true); sandbags(-8, 0, 5, false); sandbags(8, 0, 5, false);
+  for (const mesh of solidMeshes.slice(-4)) mesh.visible = false;
   crate(-5.5, -5.5); crate(5.5, 5.5, 2);
   lamp(3, -3);
   place(3, 12, ufoWreck);
@@ -338,6 +410,7 @@ function genPark() {
   place(10, 2.5, (x, z) => bench(x, z, srnd() < 0.5 ? 0 : Math.PI / 2));
   place(16, 2, lamp);
   place(25, 3, (x, z) => groundDecal(x, z, sr(1.5, 3.5), M.scorch, sr(0, 6)));
+  parkStation();
   for (let i = 0; i < 90; i++) { const a = sr(0, Math.PI * 2), d = sr(BOUND + 6, 300); tree(Math.cos(a) * d, Math.sin(a) * d, false); }
 }
 
