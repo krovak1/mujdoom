@@ -121,6 +121,7 @@ function marketStall(x, z, rot) {
   for (const [lx, lz] of [[-1.2, -0.5], [1.2, -0.5], [-1.2, 0.5], [1.2, 0.5]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), XM.wood); l.position.set(lx, 0.42, lz); g.add(l); }
   for (const [lx, lz, h] of [[-1.35, -0.75, 2.5], [1.35, -0.75, 2.5], [-1.35, 0.75, 2.1], [1.35, 0.75, 2.1]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h, 6), XM.wood); p.position.set(lx, h / 2, lz); g.add(p); }
   const awn = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.8), AWN[Math.floor(srnd() * AWN.length)]); awn.position.set(0, 2.32, 0); awn.rotation.x = -Math.PI / 2 + 0.22; awn.castShadow = true; g.add(awn);
+  marketFlags(g, x * 0.35 + z * 0.2);
   // bedýnky s ovocem
   for (let k = 0; k < 3; k++) {
     const cr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.45), XM.wood); cr.position.set(-0.8 + k * 0.8, 1.02, 0); g.add(cr);
@@ -151,6 +152,7 @@ function laundryLine(x1, z1, x2, z2, h) {
 /* ---------- ZÁKLADNA: heliport, vrtulník, radar, větrný rukáv ---------- */
 function helipad(x, z) {
   const y = H(x, z);
+  padLights(x, y, z);
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.2, 40), XM.asphalt); pad.position.set(x, y + 0.08, z); pad.receiveShadow = true; world.add(pad);
   const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 40), new THREE.MeshBasicMaterial({ color: 0xe0b020 })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.2, z); world.add(ring);
   for (const [w, d, ox] of [[0.6, 4, -1.3], [0.6, 4, 1.3], [2.0, 0.6, 0]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d), XM.white); b.rotation.x = -Math.PI / 2; b.position.set(x + ox, y + 0.2, z); world.add(b); }
@@ -194,6 +196,89 @@ function windsock(x, z) {
   worldAnims.push((dt, t) => { sock.rotation.y = Math.sin(t * 0.5) * 0.3; sock.rotation.x = Math.sin(t * 3.1) * 0.06; });
 }
 
+// Směrovky na existujících lampách, bez změny kolizí a náhodného generátoru mapy.
+const parkSigns = new Map();
+function signFace(label, reverse) {
+  const key = label + reverse;
+  if (!parkSigns.has(key)) {
+    const map = canvasTex(512, g => {
+      g.scale(1, 4);
+      g.fillStyle = '#123b38'; g.fillRect(0, 0, 512, 128);
+      g.strokeStyle = '#efe9c6'; g.lineWidth = 5; g.strokeRect(7, 7, 498, 114);
+      g.fillStyle = '#fff6db'; g.font = 'bold 68px sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(label, reverse ? 305 : 207, 67, 335);
+      if (reverse) { g.translate(512, 0); g.scale(-1, 1); }
+      g.fillStyle = '#ffc65a'; g.beginPath();
+      g.moveTo(480, 64); g.lineTo(430, 23); g.lineTo(430, 51);
+      g.lineTo(397, 51); g.lineTo(397, 77); g.lineTo(430, 77);
+      g.lineTo(430, 105); g.closePath(); g.fill();
+    });
+    parkSigns.set(key, new THREE.MeshBasicMaterial({ map }));
+  }
+  return parkSigns.get(key);
+}
+function parkWayfinding() {
+  const poles = colliders.filter(c => c.kind === 'lamp');
+  for (const [kind, x, z] of EXTRA_POS) {
+    if (kind !== 'fontana' && kind !== 'hriste') continue;
+    const distance = c => Math.hypot(x - c.x, z - c.z);
+    const pole = poles.filter(c => distance(c) > 7).sort((a, b) => distance(a) - distance(b))[0];
+    if (!pole) continue;
+    poles.splice(poles.indexOf(pole), 1);
+    const board = new THREE.Group();
+    board.name = 'parkSign';
+    board.position.set(pole.x, H(pole.x, pole.z) + 3.15, pole.z);
+    board.rotation.y = Math.atan2(pole.z - z, x - pole.x);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2, 0.5, 0.08), XM.steel);
+    back.position.x = 1.03; board.add(back);
+    for (const side of [1, -1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.5),
+        signFace(kind === 'fontana' ? 'FONTÁNA' : 'HŘIŠTĚ', side < 0));
+      face.position.set(1.03, 0, side * 0.041);
+      if (side < 0) face.rotation.y = Math.PI;
+      board.add(face);
+    }
+    world.add(board);
+  }
+}
+
+// Jeden pás trojúhelníků na stánek. Závěs je na přední hraně markýzy.
+const pennantMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 });
+function marketFlags(stall, phase) {
+  const positions = [], colors = [], palette = [0xce422b, 0xffc553, 0x188d89, 0xffe6af];
+  for (let i = 0; i < 9; i++) {
+    const x = (i - 4) * 0.31;
+    positions.push(x - 0.145, 0, 0, x, -0.29, 0, x + 0.145, 0, 0);
+    const rgb = new THREE.Color(palette[i % palette.length]).toArray();
+    colors.push(...rgb, ...rgb, ...rgb);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const flags = new THREE.Mesh(geo, pennantMat);
+  flags.name = 'marketFlags'; flags.position.set(0, 2.125, 0.875);
+  stall.add(flags);
+  worldAnims.push((dt, t) => {
+    flags.rotation.x = 0.18 + 0.25 * Math.sin(t * 2.4 + phase) + 0.09 * Math.sin(t * 5 + phase);
+  });
+}
+
+const padLightMat = new THREE.MeshBasicMaterial({ color: 0x43ffad });
+function padLights(x, y, z) {
+  const lights = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.16, 0.1, 8), padLightMat, 16);
+  lights.name = 'padLights';
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < lights.count; i++) {
+    const angle = i * Math.PI / 8;
+    lights.setMatrixAt(i, matrix.makeTranslation(6.5 * Math.cos(angle), 0, 6.5 * Math.sin(angle)));
+  }
+  lights.position.set(x, y + 0.23, z);
+  world.add(lights);
+  worldAnims.push((dt, t) => padLightMat.color.setHex(0x43ffad).multiplyScalar(1.35 + 0.45 * Math.sin(t * 3)));
+}
+
 /* ---------- napojení na mapy ---------- */
 function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (let k = 0; k < (d ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * d, pz = z + Math.sin(k * 0.785) * d; if (spotFree(px, pz, r)) return [px, pz]; } return null; }
 {
@@ -203,6 +288,7 @@ function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (le
     let p = freeNear(26, -24, 4.2, 14); if (p) fountain(p[0], p[1]);
     p = freeNear(-30, 26, 4.8, 16); if (p) playground(p[0], p[1], 0.6);
     p = freeNear(-58, -40, 4.2, 16); if (p) fountain(p[0], p[1]);
+    parkWayfinding();
     setAmbient('fireflies');
   };
   MAPS.desert.detail = () => {
@@ -221,7 +307,8 @@ function freeNear(x, z, r, rad = 10) { for (let d = 0; d <= rad; d += 2) for (le
   };
   MAPS.base.detail = () => {
     dBase();
-    let p = null; for (const [cx, cz] of [[-28, 0], [22, -2], [0, 28], [-22, -26], [26, 24], [0, -24]]) { p = freeNear(cx, cz, 6.5, 16); if (p) break; }
+    // Rovná plocha za severními kontejnery. Kontroluj celý poloměr podstavce.
+    let p = freeNear(41, -65, 7.2, 4);
     if (p) { helipad(p[0], p[1]); helicopter(p[0], p[1], 0.4); }
     p = freeNear(44, 40, 1.6, 10); if (p) radar(p[0], p[1]);
     p = freeNear(-6, -30, 0.6, 8); if (p) windsock(p[0], p[1]);
