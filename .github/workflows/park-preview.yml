@@ -38,7 +38,7 @@ jobs:
                 await p.waitForFunction(()=>window.frameGame&&window.__mujdoom?.dbg.PROPS_READY(),null,{polling:200});
                 if(!path) {
                   await p.evaluate(()=>{window.frameGame(performance.now());});
-                  await p.screenshot({path:'shots/MUJDOOM-RC4-menu.png'});
+                  await p.screenshot({path:'shots/MUJDOOM-RC5-menu.png'});
                   await p.setViewportSize({width:740,height:360});
                   await p.evaluate(()=>{window.frameGame(performance.now());});
                   await p.screenshot({path:'shots/mobile.png'});
@@ -70,7 +70,7 @@ jobs:
                   wav.writeUInt16LE(4,32); wav.writeUInt16LE(16,34);
                   wav.write('data',36); wav.writeUInt32LE(wav.length-44,40);
                   for(let i=0;i<l.length;i++){wav.writeInt16LE(l[i],44+4*i);wav.writeInt16LE(r[i],46+4*i)}
-                  require('fs').writeFileSync('shots/MUJDOOM-RC4.wav',wav);
+                  require('fs').writeFileSync('shots/MUJDOOM-RC5.wav',wav);
                 }
                 await p.close();
               }

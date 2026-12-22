@@ -20,9 +20,23 @@ class Context{
 for(const type of 'Panner StereoPanner BufferSource Delay Gain DynamicsCompressor Oscillator BiquadFilter Convolver'.split(' ')) Context.prototype['create'+type]=function(){let a=new Node(type);a.kind=type;this.nodes.push(a);return a};
 const window={AudioContext:Context};
 eval(require('fs').readFileSync('game/radio-cs.js','utf8'));
+eval(require('fs').readFileSync('game/weapon-samples.js','utf8'));
 const src=require('fs').readFileSync('game/game.js','utf8'),start=src.indexOf('const SFX =');
 const SFX=eval(src.slice(start,src.indexOf('\n})();',start)+6)+';SFX');
 SFX.setEnv('base');assert.equal(SFX.spatial(new V3()),0);SFX.init();
+function directSources(play) {
+ const before=ctx.nodes.length;
+ play();
+ return ctx.nodes.slice(before).filter(n=>n.kind==='BufferSource' && !n.loop);
+}
+const shots = Array.from({length:4},()=>directSources(()=>SFX.shot('rifle')));
+assert(shots.every(s=>s.length===1 && s[0].buffer.duration<.09));
+assert.equal(new Set(shots.map(s=>s[0].buffer)).size,3);
+assert.equal(shots[0][0].buffer,shots[3][0].buffer);
+assert(directSources(()=>SFX.shot('shotgun'))[0].buffer.duration>1.6);
+const frag = directSources(()=>SFX.explosion(1,0,true));
+assert(frag.length===1 && frag[0].buffer.duration>2.2);
+assert(directSources(()=>SFX.explosion())[0].buffer!==frag[0].buffer);
 const delays=ctx.nodes.filter(n=>n.kind==='Delay');
 assert.equal(delays.length,3);assert.equal(delays[0].delayTime.value,.55);
 for(const [id,d,first] of [['park',.42,.075],['desert',.16,.036],['base',.55,.115]]){

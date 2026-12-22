@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0-rc.4';
+const VERSION = '2.0.0-rc.5';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -174,6 +174,7 @@ const SFX = (() => {
     lfo.connect(lg); lg.connect(hf.frequency); lfo.start();
     hf.connect(hg); hg.connect(sfx);
     loadRadio();
+    loadRecordings();
     nextNote = ctx.currentTime + 0.1;
   }
   const now = () => (ctx ? ctx.currentTime : 0);
@@ -315,6 +316,39 @@ const SFX = (() => {
     source.start(t);
     return true;
   }
+  // Rozbalit jednou při startu zvuku i v offline režimu bez načítání přes síť.
+  const recordings = new Map();
+  function loadRecordings() {
+    for (const [kind,[rate,...clips]] of Object.entries(window.MUJ_WEAPONS || {})) {
+      const buffers = clips.map(clip=>{
+        const raw = atob(clip);
+        const buffer = ctx.createBuffer(1,raw.length/2,rate);
+        const data = buffer.getChannelData(0);
+        for (let i=0;i<data.length;i++) {
+          const word = raw.charCodeAt(2*i) | (raw.charCodeAt(2*i+1)<<8);
+          data[i] = ((word<<16)>>16)/32768;
+        }
+        return buffer;
+      });
+      if (buffers.length) recordings.set(kind,{buffers,index:0});
+    }
+  }
+  function playRecording(kind,vol,pan) {
+    const bank = recordings.get(kind);
+    if (!bank) return false;
+    const source = ctx.createBufferSource();
+    source.buffer = bank.buffers[bank.index];
+    bank.index = (bank.index+1)%bank.buffers.length;
+    const filter = ctx.createBiquadFilter();
+    filter.type='lowpass';
+    filter.frequency.value=Math.min(ctx.sampleRate*0.47,18000/(1+clamp(1-vol,0,1)*7));
+    filter.Q.value=0.5;
+    const gain=kind==='rifle' ? 0.96 : kind==='shotgun' ? 1.16 : 1.08;
+    source.connect(filter);
+    filter.connect(out(vol*gain,pan,null,kind==='rifle' ? 0.32 : 0.12));
+    source.start(now());
+    return true;
+  }
   const profiles = {
     pistol: [0.42, 0.0024, 192, 0.034, 0.085],
     rifle: [0.55, 0.0016, 148, 0.048, 0.105],
@@ -400,7 +434,7 @@ const SFX = (() => {
       // vrstvy: prásknutí (crack) + úder (body) + sub + mechanika + dozvuk; vzdálené výstřely tlumené
       const far = clamp(1 - vol, 0, 1), lp = 1 - far * 0.75, v = (a, b) => rand(a, b), wet = 0.55 + far * 0.6;
       if (kind === 'pistol' || kind === 'rifle' || kind === 'shotgun') {
-        report(kind,vol,pan);
+        if (!playRecording(kind,vol,pan)) report(kind,vol,pan);
         if (vol>0.65) {
           const delay = kind==='rifle' ? 0.022 : 0.047;
           noise(0.027,4100,0.24*vol,{pan,type:'bandpass',delay,q:2});
@@ -431,7 +465,8 @@ const SFX = (() => {
       tone(1250 * pitch, 500 * pitch, 0.3, 0.12 * vol, { type: 'square', lp: 1800, pan, delay: 0.03 });
     },
     alienDie(vol, pan, pitch = 1) { tone(700 * pitch, 80 * pitch, 0.6, 0.3 * vol, { type: 'sawtooth', lp: 1500, pan }); noise(0.3, 900, 0.3 * vol, { pan }); },
-    explosion(vol = 1, pan = 0) {
+    explosion(vol = 1, pan = 0, grenade = false) {
+      if (grenade && playRecording('grenade',vol,pan)) return;
       report('blast',vol,pan);
       noise(1.75,650,0.82*vol,{pan,f2:90,wet:0.34,delay:0.055});
       if (vol>0.45) for (let i=0;i<5;i++) {
@@ -3470,7 +3505,7 @@ function updateProjectiles(dt) {
       }
       p.mesh.rotation.x += dt * 10; p.mesh.rotation.z += dt * 3;
       { const led = p.mesh.userData.led; if (led) led.visible = Math.sin(G.time * (8 + (2 - Math.max(0, p.fuse)) * 14)) > 0; } // bliká rychleji před výbuchem
-      if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by); removeProjectile(i); continue; }
+      if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by, true); removeProjectile(i); continue; }
       continue;
     }
     if (p.vis) { // jen vizuální kopie u klienta – zásahy počítá hostitel
@@ -3521,14 +3556,14 @@ function updateProjectiles(dt) {
 }
 
 /* ---------- exploze s poškozením ---------- */
-function explodeAt(pos, radius, dmg, owner, kind, from, by) {
+function explodeAt(pos, radius, dmg, owner, kind, from, by, grenade = false) {
   explosionFX(pos, radius, kind);
   const dist = pos.distanceTo(camera.position), source = SFX.spatial(pos);
-  if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), source);
+  if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), source, grenade);
   else SFX.plasmaImpact(clamp(1 - dist / 60, 0.1, 1), source);
   P.shake = Math.max(P.shake, clamp(1.6 - dist / (radius * 4), 0, 1.4));
   if (isClient()) return;                       // poškození počítá hostitel
-  if (isHost()) bcast({ t: 'ex', p: [r2(pos.x), r2(pos.y), r2(pos.z)], r: radius, k: kind });
+  if (isHost()) bcast({ t: 'ex', p: [r2(pos.x), r2(pos.y), r2(pos.z)], r: radius, k: kind, grenade });
   if (by === undefined && owner === 'player') by = NET.id;
   if (owner === 'player' || owner === 'strike') {
     const mul = owner === 'player' && by === NET.id ? P.mods.dmg : 1;
@@ -5840,7 +5875,7 @@ function onClientMsg(m) {
       else if (m.k === 'rocket' || m.k === 'plasma') { const p = new V3(...m.p), d = p.distanceTo(camera.position); if (d > 2) SFX.shot(m.k, clamp(1 - d / 120, 0.05, 1) * 0.8, SFX.spatial(p)); }
       break;
     case 'ex': { const p = new V3(...m.p); explosionFX(p, m.r, m.k); const d = p.distanceTo(camera.position), source = SFX.spatial(p);
-      if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), source); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), source);
+      if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), source, m.grenade === true); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), source);
       P.shake = Math.max(P.shake, clamp(1.6 - d / (m.r * 4), 0, 1.4)); break; }
     case 'dm': dmgFlashT = 0.12; SFX.hurt(); P.shake = Math.max(P.shake, 0.4); if (m.f) damageIndicator(m.f[0], m.f[1]); break;
     case 'die': localDeath(m.by); break;

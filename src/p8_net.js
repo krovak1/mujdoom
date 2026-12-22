@@ -311,7 +311,7 @@ function onClientMsg(m) {
       else if (m.k === 'rocket' || m.k === 'plasma') { const p = new V3(...m.p), d = p.distanceTo(camera.position); if (d > 2) SFX.shot(m.k, clamp(1 - d / 120, 0.05, 1) * 0.8, SFX.spatial(p)); }
       break;
     case 'ex': { const p = new V3(...m.p); explosionFX(p, m.r, m.k); const d = p.distanceTo(camera.position), source = SFX.spatial(p);
-      if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), source); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), source);
+      if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), source, m.grenade === true); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), source);
       P.shake = Math.max(P.shake, clamp(1.6 - d / (m.r * 4), 0, 1.4)); break; }
     case 'dm': dmgFlashT = 0.12; SFX.hurt(); P.shake = Math.max(P.shake, 0.4); if (m.f) damageIndicator(m.f[0], m.f[1]); break;
     case 'die': localDeath(m.by); break;

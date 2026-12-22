@@ -82,7 +82,7 @@ function updateProjectiles(dt) {
       }
       p.mesh.rotation.x += dt * 10; p.mesh.rotation.z += dt * 3;
       { const led = p.mesh.userData.led; if (led) led.visible = Math.sin(G.time * (8 + (2 - Math.max(0, p.fuse)) * 14)) > 0; } // bliká rychleji před výbuchem
-      if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by); removeProjectile(i); continue; }
+      if (p.fuse <= 0) { if (!p.vis) explodeAt(p.pos, p.splashR, p.splash, 'player', 'fire', null, p.by, true); removeProjectile(i); continue; }
       continue;
     }
     if (p.vis) { // jen vizuální kopie u klienta – zásahy počítá hostitel
@@ -133,14 +133,14 @@ function updateProjectiles(dt) {
 }
 
 /* ---------- exploze s poškozením ---------- */
-function explodeAt(pos, radius, dmg, owner, kind, from, by) {
+function explodeAt(pos, radius, dmg, owner, kind, from, by, grenade = false) {
   explosionFX(pos, radius, kind);
   const dist = pos.distanceTo(camera.position), source = SFX.spatial(pos);
-  if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), source);
+  if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), source, grenade);
   else SFX.plasmaImpact(clamp(1 - dist / 60, 0.1, 1), source);
   P.shake = Math.max(P.shake, clamp(1.6 - dist / (radius * 4), 0, 1.4));
   if (isClient()) return;                       // poškození počítá hostitel
-  if (isHost()) bcast({ t: 'ex', p: [r2(pos.x), r2(pos.y), r2(pos.z)], r: radius, k: kind });
+  if (isHost()) bcast({ t: 'ex', p: [r2(pos.x), r2(pos.y), r2(pos.z)], r: radius, k: kind, grenade });
   if (by === undefined && owner === 'player') by = NET.id;
   if (owner === 'player' || owner === 'strike') {
     const mul = owner === 'player' && by === NET.id ? P.mods.dmg : 1;

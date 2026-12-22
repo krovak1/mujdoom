@@ -19,13 +19,14 @@ window.checkGameplay = async () => {
   ];
   const demo = [
     [8.1,()=>SFX.radio('locknload')], [9.5,()=>SFX.shot('pistol')],
-    [10.45,()=>SFX.shot('rifle')], [10.55,()=>SFX.shot('rifle')], [10.65,()=>SFX.shot('rifle')],
+    [10.45,()=>SFX.shot('rifle')], [10.53333,()=>SFX.shot('rifle')], [10.61667,()=>SFX.shot('rifle')],
     [11.65,()=>SFX.shot('shotgun')], [12.1,()=>SFX.pump()],
     [13.2,()=>SFX.throwG()], [14.32,()=>SFX.clink(new V3(2,1,-4),9)],
     [14.67,()=>SFX.clink(new V3(2,1,-5),4)],
-    [15.2,()=>SFX.explosion(1,SFX.spatial(new V3(2,1,-5)))],
+    [15.2,()=>SFX.explosion(1,SFX.spatial(new V3(2,1,-5)),true)],
     [16.7,()=>SFX.radio('clear',3)]
   ];
+  if (!window.MUJ_WEAPONS?.grenade || !window.MUJ_WEAPONS.shotgun || window.MUJ_WEAPONS.rifle.length!==4) throw Error('Missing recordings');
   if (!window.MUJ_RADIO?.ct_fireinhole) throw Error('Missing radio');
   for (const [t,play] of [...cues,...demo]) audio.suspend(t).then(()=>{ try { play(); } finally { audio.resume(); } });
   const result = await audio.startRendering();

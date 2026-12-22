@@ -5,10 +5,11 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.0 RC4 – testovací verze
+## 2.0 RC5 – testovací verze
 
-Ve větvi `developer` je čtvrtý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.4`.
+Ve větvi `developer` je pátý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.5`.
 
+- RC5 používá tři střídající se výstřely pro karabinu, nahrávku brokovnice Saiga 12 a samostatný výbuch ručního granátu.
 - RC4 přidává živý náhled Parku, české hlasové hlášky a nový zvuk střelby a výbuchů. Hlasitost hlášek lze nastavit samostatně až na nulu.
 - RC3 opravuje pohyb v rozích, úzkých průchodech a na schodech. Na západní lávce už cestu neblokují kolize skály.
 - Kroky reagují na povrch. Blízké postavy slyšíte prostorově, za zdí tlumeně.
@@ -145,3 +146,13 @@ build/           ikony
 ```
 
 Three.js © three.js authors, licence MIT.
+
+### Zvukové podklady RC5
+
+Pro offline přehrávání jsou výřezy z dodaných nahrávek uložené v souboru `game/weapon-samples.js` jako mono PCM16.
+
+- Karabina – microsammy, `microsammy-ak-47-firing-8760.mp3`
+- Brokovnice – sovetsky_rastov72, `sovetsky_rastov72-saiga-12-sound-effect-303483.mp3`
+- Ruční granát – `grenade-explosion-sound.mp3`
+
+Licence zdrojových nahrávek se řídí podmínkami jejich autorů.
