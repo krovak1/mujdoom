@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0-rc.3';
+const VERSION = '2.0.0-rc.4';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -55,7 +55,7 @@ try { NET.name = localStorage.getItem('mujdoom_name') || 'Hráč' + Math.floor(R
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /* ---------------- nastavení ---------------- */
-const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, music: true, difficulty: 'normal', assist: true, map: 'park', botDiff: 'normal', skin: 'std' };
+const settings = { sens: 1, quality: IS_TOUCH ? 'low' : 'high', volume: 0.7, voice: 0.9, music: true, difficulty: 'normal', assist: true, map: 'park', botDiff: 'normal', skin: 'std' };
 try {
   const s = JSON.parse(localStorage.getItem('mujdoom_settings') || '{}');
   Object.assign(settings, s);
@@ -173,6 +173,7 @@ const SFX = (() => {
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.15; const lg = ctx.createGain(); lg.gain.value = 60;
     lfo.connect(lg); lg.connect(hf.frequency); lfo.start();
     hf.connect(hg); hg.connect(sfx);
+    loadRadio();
     nextNote = ctx.currentTime + 0.1;
   }
   const now = () => (ctx ? ctx.currentTime : 0);
@@ -277,6 +278,84 @@ const SFX = (() => {
     footfall(stepSurface(pos),gain,spatial(pos,blocked),heavy ? 0.66 : 1);
     if (!blocked && d<8) duckUntil = t+0.18;
   }
+  // Krátké tlakové impulzy a nezávislé odrazy, bez smyčky při dávce.
+  const reports = new Map(), radioBuffers = new Map(), radioTimes = new Map();
+  let speaking = null, radioGain, voicePriority = 0, speechEnd = 0;
+  function loadRadio() {
+    radioGain = ctx.createGain();
+    radioGain.gain.value = settings.voice ?? 0.9;
+    radioGain.connect(master);
+    for (const [key,encoded] of Object.entries(window.MUJ_RADIO || {})) {
+      const raw = atob(encoded), buf = ctx.createBuffer(1,raw.length,22050);
+      const samples = buf.getChannelData(0);
+      let dc = 0, peak = 0;
+      for (let i=0;i<raw.length;i++) {
+        const v = (raw.charCodeAt(i)-128)/128;
+        dc += (v-dc)*0.024;
+        samples[i] = (v-dc)*Math.min(1,i/80,(raw.length-i)/150);
+        peak = Math.max(peak,Math.abs(samples[i]));
+      }
+      const gain=Math.min(2,0.94/Math.max(peak,0.01));
+      for(let i=0;i<samples.length;i++) samples[i]*=gain;
+      radioBuffers.set(key,buf);
+    }
+  }
+  function radio(key,priority=1,cooldown=5) {
+    const buffer=radioBuffers.get(key), t=now();
+    if (!buffer || !radioGain.gain.value || t<(radioTimes.get(key)??-1)) return false;
+    if (t<speechEnd && priority<=voicePriority) return false;
+    if (speaking) { speaking.onended=null; speaking.stop(); }
+    const source=ctx.createBufferSource();
+    source.buffer=buffer;
+    source.connect(radioGain);
+    source.onended=()=>{ if (speaking===source) speaking=null; source.disconnect(); };
+    speaking=source; voicePriority=priority;
+    speechEnd=t+buffer.duration+0.12;
+    radioTimes.set(key,t+cooldown);
+    source.start(t);
+    return true;
+  }
+  const profiles = {
+    pistol: [0.42, 0.0024, 192, 0.034, 0.085],
+    rifle: [0.55, 0.0016, 148, 0.048, 0.105],
+    shotgun: [0.88, 0.0038, 102, 0.088, 0.17],
+    blast: [2.4, 0.009, 71, 0.22, 0.46]
+  };
+  function makeReport(kind) {
+    const [duration,shock,freq,body,tail]=profiles[kind];
+    const rate=ctx.sampleRate, buffer=ctx.createBuffer(1,Math.ceil(rate*duration),rate);
+    const data=buffer.getChannelData(0);
+    let low=0, mid=0, phase=0;
+    for(let i=0;i<data.length;i++) {
+      const t=i/rate, u=t/shock, white=R()*2-1;
+      low+=(white-low)*Math.min(1,2*Math.PI*freq/rate);
+      mid+=(white-mid)*Math.min(1,2*Math.PI*1800/rate);
+      phase+=2*Math.PI*freq*(0.57+0.8*Math.exp(-t/0.022))/rate;
+      const front=(1-u)*Math.exp(-u*1.65);
+      const crack=(white-mid)*Math.exp(-t/(shock*2.7));
+      const punch=(0.38*Math.sin(phase)+1.4*mid)*Math.exp(-t/body);
+      const rumble=(low*3.1+mid*0.32)*Math.exp(-t/tail);
+      data[i]=Math.tanh(front*2.4+crack+punch+rumble)*Math.min(1,i/5,(data.length-i)/120);
+    }
+    return buffer;
+  }
+  function report(kind,vol,pan) {
+    if (!ctx) return;
+    const variant=kind+Math.floor(R()*3);
+    if (!reports.has(variant)) reports.set(variant,makeReport(kind));
+    const buffer=reports.get(variant), blast=kind==='blast', t=now();
+    const rate=rand(0.955,1.05), far=clamp(1-vol,0,1);
+    const gap=envId==='base' ? 0.102 : envId==='desert' ? 0.032 : 0.066;
+    const play=(delay,gain,hz,wet)=>{
+      const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter();
+      src.buffer=buffer; src.playbackRate.value=rate;
+      filter.type='lowpass'; filter.frequency.value=hz; filter.Q.value=0.45;
+      src.connect(filter);filter.connect(out(gain*vol,pan,null,wet));src.start(t+delay);
+    };
+    play(0,blast ? 1.15 : kind==='pistol'?0.79:0.94,14500/(1+far*8),blast?0.48:0.27);
+    if(vol>0.28) play(gap*rand(0.9,1.1),0.23,1850,0.16);
+    if(blast || kind==='shotgun') play(gap*2.4,0.14,960,0.18);
+  }
   // hudba – jednoduchý temný synth loop
   const BASS = [55, 0, 55, 0, 65.4, 0, 55, 0, 49, 0, 49, 0, 43.65, 0, 49, 58.3];
   const ARP = [440, 523, 659, 523, 392, 494, 587, 494, 349, 440, 523, 440, 330, 392, 494, 392];
@@ -297,7 +376,7 @@ const SFX = (() => {
     if (!ctx) return;
     updateListener();
     updateAmbience();
-    const duck = now() < duckUntil;
+    const duck = now() < duckUntil || now() < speechEnd;
     musicLevel += (level * (duck ? 0.55 : 1) - musicLevel) * (duck ? 0.24 : 0.035);
     music.gain.value = settings.music ? musicLevel : 0;
     const spb = 60 / 112 / 4;
@@ -320,22 +399,13 @@ const SFX = (() => {
     shot(kind, vol = 1, pan = 0) {
       // vrstvy: prásknutí (crack) + úder (body) + sub + mechanika + dozvuk; vzdálené výstřely tlumené
       const far = clamp(1 - vol, 0, 1), lp = 1 - far * 0.75, v = (a, b) => rand(a, b), wet = 0.55 + far * 0.6;
-      if (kind === 'pistol') {
-        noise(0.03, 5200 * lp, 0.75 * vol, { type: 'highpass', pan, wet });
-        noise(0.14, 2600 * lp * v(0.9, 1.1), 0.85 * vol, { pan, f2: 500, wet });
-        tone(170 * v(0.95, 1.05), 45, 0.12, 0.6 * vol, { pan });
-        if (vol > 0.6) noise(0.025, 3200, 0.18, { type: 'bandpass', q: 4, pan, delay: 0.045 });           // závěr
-      } else if (kind === 'rifle') {
-        noise(0.025, 6000 * lp, 0.8 * vol, { type: 'highpass', pan, wet });
-        noise(0.17, 2100 * lp * v(0.92, 1.08), 1.0 * vol, { pan, f2: 380, wet });
-        tone(135 * v(0.95, 1.05), 38, 0.14, 0.7 * vol, { pan });
-        noise(0.5, 520 * lp, 0.16 * vol, { pan, wet: wet * 0.5 });
-        if (vol > 0.6) noise(0.02, 3800, 0.14, { type: 'bandpass', q: 5, pan, delay: 0.03 });
-      } else if (kind === 'shotgun') {
-        noise(0.04, 4200 * lp, 0.9 * vol, { type: 'highpass', pan, wet });
-        noise(0.42, 1250 * lp * v(0.93, 1.07), 1.3 * vol, { pan, f2: 180, wet });
-        tone(95 * v(0.95, 1.05), 28, 0.3, 1.0 * vol, { pan });
-        noise(1.1, 380 * lp, 0.32 * vol, { pan, wet: wet * 0.6 });
+      if (kind === 'pistol' || kind === 'rifle' || kind === 'shotgun') {
+        report(kind,vol,pan);
+        if (vol>0.65) {
+          const delay = kind==='rifle' ? 0.022 : 0.047;
+          noise(0.027,4100,0.24*vol,{pan,type:'bandpass',delay,q:2});
+          noise(0.044,1450,0.19*vol,{pan,delay:delay+0.019});
+        }
       } else if (kind === 'plasma') {
         tone(1700 * v(0.95, 1.05), 200, 0.16, 0.34 * vol, { type: 'square', lp: 3200 * lp, pan, wet });
         tone(820, 110, 0.24, 0.38 * vol, { type: 'sawtooth', lp: 1500 * lp, pan, wet });
@@ -362,8 +432,12 @@ const SFX = (() => {
     },
     alienDie(vol, pan, pitch = 1) { tone(700 * pitch, 80 * pitch, 0.6, 0.3 * vol, { type: 'sawtooth', lp: 1500, pan }); noise(0.3, 900, 0.3 * vol, { pan }); },
     explosion(vol = 1, pan = 0) {
-      noise(1.6, 1400, 1.4 * vol, { pan, f2: 120, wet: 0.8 }); tone(90, 25, 0.9, 1.2 * vol, { pan });
-      noise(0.08, 5000, 0.6 * vol, { pan, type: 'highpass' }); noise(2.5, 300, 0.4 * vol, { pan, delay: 0.1 });
+      report('blast',vol,pan);
+      noise(1.75,650,0.82*vol,{pan,f2:90,wet:0.34,delay:0.055});
+      if (vol>0.45) for (let i=0;i<5;i++) {
+        noise(rand(0.026,0.09),rand(900,4800),rand(0.08,0.24)*vol,
+          {pan,type:'bandpass',q:1.6,delay:rand(0.13,0.76)});
+      }
     },
     whiz(pan) { noise(0.14, 4500, 0.35, { pan, type: 'bandpass', q: 3 }); },
     plasmaImpact(vol = 1, pan = 0) { noise(0.2, 2500, 0.4 * vol, { pan, f2: 400 }); tone(600, 100, 0.15, 0.2 * vol, { pan, type: 'triangle' }); },
@@ -385,9 +459,10 @@ const SFX = (() => {
     setEnv,
     tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); master.connect(d); return d.stream; }, // pro nahrávání ukázek
     hit(head) { if (head) tone(1900, 2500, 0.1, 0.22, { type: 'triangle' }); else tone(1300, 1200, 0.05, 0.16, { type: 'square' }); },
-    kill(head) { tone(700, 1400, 0.14, 0.2, { type: 'triangle' }); if (head) tone(1400, 2800, 0.18, 0.18, { type: 'triangle', delay: 0.05 }); },
-    hurt() { noise(0.25, 500, 0.7); tone(95, 55, 0.2, 0.35); },
-    nearbyStep,
+    kill(head) { if (head) radio('enemydown',1,14); tone(700, 1400, 0.14, 0.2, { type: 'triangle' }); if (head) tone(1400, 2800, 0.18, 0.18, { type: 'triangle', delay: 0.05 }); },
+    hurt() { radio('ct_imhit',1,21); noise(0.25, 500, 0.7); tone(95, 55, 0.2, 0.35); },
+    nearbyStep, radio,
+    setVoice(v) { if (radioGain) radioGain.gain.value=v; },
     step(v, surface = envId === 'park' ? 'grass' : 'sand') {
       footSide *= -1;
       footfall(surface,v,footSide*0.085);
@@ -395,11 +470,18 @@ const SFX = (() => {
     jump() { noise(0.08, 400, 0.25); },
     land(surface='concrete') { footfall(surface,0.62,0,0.76); tone(80,40,0.14,0.28); },
     pickup() { tone(600, 1200, 0.12, 0.25, { type: 'triangle' }); tone(900, 1800, 0.12, 0.18, { type: 'triangle', delay: 0.08 }); },
-    wave() { tone(110, 220, 1.2, 0.25, { type: 'sawtooth', lp: 900 }); tone(165, 330, 1.2, 0.18, { type: 'sawtooth', lp: 900, delay: 0.2 }); tone(220, 440, 1.0, 0.15, { type: 'sawtooth', lp: 1200, delay: 0.4 }); },
+    wave() { if (radio(['go','ct_enemys','letsgo'][Math.floor(R()*3)],2,1)) return; tone(110, 220, 1.2, 0.25, { type: 'sawtooth', lp: 900 }); tone(165, 330, 1.2, 0.18, { type: 'sawtooth', lp: 900, delay: 0.2 }); tone(220, 440, 1.0, 0.15, { type: 'sawtooth', lp: 1200, delay: 0.4 }); },
     swap() { noise(0.05, 1800, 0.35, { type: 'highpass' }); noise(0.05, 1200, 0.3, { type: 'highpass', delay: 0.15 }); },
     beam(vol, pan) { tone(150, 900, 1.3, 0.12 * vol, { type: 'sine', pan, attack: 0.3 }); tone(152, 905, 1.3, 0.08 * vol, { type: 'triangle', pan, attack: 0.3 }); },
-    clink() { tone(2400, 2200, 0.08, 0.15, { type: 'triangle' }); },
-    throwG() { tone(3800, 3500, 0.06, 0.08, { type: 'triangle' }); noise(0.03, 3000, 0.25, { type: 'bandpass', q: 4, delay: 0.05 }); noise(0.18, 900, 0.3, { type: 'bandpass', delay: 0.1 }); },
+    clink(pos,speed) {
+      const v=clamp(speed/10,0.15,1)*clamp(1-pos.distanceTo(camera.position)/38,0,1);
+      if (!v) return;
+      const pan=spatial(pos);
+      noise(0.055,1800,v*0.47,{pan,f2:420});
+      tone(rand(850,1200),650,0.08,v*0.16,{pan,wet:0.18});
+      noise(0.025,3600,v*0.22,{pan,delay:0.022,type:'bandpass'});
+    },
+    throwG() { radio('ct_fireinhole',4,1.8); noise(0.035,4700,0.28,{type:'highpass'}); tone(2900,2200,0.07,0.09,{delay:0.024}); noise(0.03, 3000, 0.25, { type: 'bandpass', q: 4, delay: 0.05 }); noise(0.18, 900, 0.3, { type: 'bandpass', delay: 0.1 }); },
     melee() { noise(0.12, 700, 0.45, { type: 'bandpass' }); },
     meleeHit() { tone(160, 60, 0.12, 0.5); noise(0.1, 1500, 0.5); },
     flashlight() { noise(0.02, 3000, 0.3, { type: 'highpass' }); },

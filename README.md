@@ -5,10 +5,11 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.0 RC3 – testovací verze
+## 2.0 RC4 – testovací verze
 
-Ve větvi `developer` je třetí kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.3`.
+Ve větvi `developer` je čtvrtý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.4`.
 
+- RC4 přidává živý náhled Parku, české hlasové hlášky a nový zvuk střelby a výbuchů. Hlasitost hlášek lze nastavit samostatně až na nulu.
 - RC3 opravuje pohyb v rozích, úzkých průchodech a na schodech. Na západní lávce už cestu neblokují kolize skály.
 - Kroky reagují na povrch. Blízké postavy slyšíte prostorově, za zdí tlumeně.
 - Park začíná u osvětlené brány P 01 s polární září nad korunami stromů. Nové stanoviště je vidět i na nízkou kvalitu.

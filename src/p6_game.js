@@ -174,10 +174,11 @@ function updateWaves(dt) {
     G.spawnT = rand(0.7, 1.5);
   }
   if (G.wave > 0 && !G.list.length && alive === 0) {
+    SFX.radio('clear',3,2);
     const bonus = G.wave * 250; G.score += bonus;
     W.forEach((w, k) => { if (w.unlocked) WS[k].res = Math.min(maxResOf(w), WS[k].res + magOf(w)); });
     showCenter(`VLNA ${G.wave} ODRAŽENA`, `bonus +${bonus} · doplněna munice`, 2.5);
-    if (isHost()) bcast({ t: 'cs', a: `VLNA ${G.wave} ODRAŽENA`, b: 'vyber si vylepšení', d: 2.5 });
+    if (isHost()) bcast({ t: 'cs', a: `VLNA ${G.wave} ODRAŽENA`, b: 'vyber si vylepšení', d: 2.5, cleared: true });
     G.clearT = 2.2;
   }
 }
@@ -543,6 +544,7 @@ function resetGame() {
   rebuildShootables(); resetAirstrike();
   $('killfeed').innerHTML = '';
   updateSlots();
+  SFX.radio('locknload',2,1);
   showCenter('INVAZE ZAČALA', MAP.sub, 2.8);
 }
 function lockPointer() {
@@ -585,7 +587,22 @@ document.querySelectorAll('.vol').forEach((inp) => { inp.value = settings.volume
 document.querySelectorAll('.qual').forEach((b) => { b.onclick = () => { settings.quality = QUALITY_ORDER[(QUALITY_ORDER.indexOf(settings.quality) + 1) % QUALITY_ORDER.length]; saveSettings(); applyQuality(); syncBtns(); }; });
 document.querySelectorAll('.diff').forEach((b) => { b.onclick = () => { settings.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(settings.difficulty) + 1) % DIFF_ORDER.length]; saveSettings(); syncBtns(); }; });
 document.querySelectorAll('.assist').forEach((b) => { b.onclick = () => { settings.assist = !settings.assist; saveSettings(); syncBtns(); }; });
-document.querySelectorAll('.mapBtn').forEach((b) => { b.onclick = () => { const ids = Object.keys(MAPS); settings.map = ids[(ids.indexOf(settings.map) + 1) % ids.length]; saveSettings(); loadMap(settings.map); applyQuality(); syncBtns(); }; });
+function cycleMap(direction) {
+  const ids = Object.keys(MAPS);
+  settings.map = ids[(ids.indexOf(settings.map)+direction+ids.length)%ids.length];
+  saveSettings(); loadMap(settings.map); applyQuality(); syncBtns();
+}
+$('prevMap').onclick = () => cycleMap(-1);
+$('nextMap').onclick = () => cycleMap(1);
+document.querySelectorAll('.mapBtn').forEach(b=>b.onclick=()=>cycleMap(1));
+document.querySelectorAll('.voice').forEach(inp=>{
+  inp.value=settings.voice;
+  inp.oninput=()=>{
+    settings.voice=+inp.value; SFX.setVoice(settings.voice); saveSettings();
+    document.querySelectorAll('.voice').forEach(o=>o.value=inp.value);
+  };
+  inp.onchange=()=>{ if (settings.voice>0) { SFX.init(); SFX.radio('go',2,0.5); } };
+});
 document.querySelectorAll('.mus').forEach((b) => { b.onclick = () => { settings.music = !settings.music; saveSettings(); syncBtns(); }; });
 function syncBtns() {
   document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + qualityProfile().label));
@@ -617,6 +634,8 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
+const previewShip=buildSaucer(8,true);
+previewShip.visible=false; scene.add(previewShip);
 let last = performance.now(), menuT = 0, frame = 0, worldT = 0, touchShown = null;
 P.pos.set(0, H(0, 0), 0);
 WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
@@ -629,6 +648,7 @@ function loop(now) {
   if (G.slowmo > 0) { G.slowmo -= realDt; dt *= G.slowmo > 0.5 ? 0.3 : 0.3 + (0.5 - G.slowmo) * 1.4; }
   worldT += dt;
   const playing = G.state === 'playing';
+  previewShip.visible = G.state==='menu' && MAP.id==='park';
   const mp = isMP() && NET.inMatch && G.state !== 'menu';
   if (playing || G.state === 'dead' || mp) {
     if (playing || mp) {
@@ -649,8 +669,16 @@ function loop(now) {
   } else if (G.state === 'menu' || G.state === 'starting' && !G.wave && !G.time) {
     if (isMP()) netTick(realDt);
     menuT += realDt * 0.035;
-    camera.position.set(Math.sin(menuT) * 50, H(0, 0) + 12, Math.cos(menuT) * 50);
-    camera.lookAt(10, 25, -30);
+    if (previewShip.visible) {
+      const sway=Math.sin(menuT*3);
+      camera.position.set(sway*0.52,H(0,0)+1.32,-2.5);
+      camera.lookAt(Math.min(5.8,3.5*camera.aspect),4.3,8);
+      previewShip.position.set(-1+sway*2,22+Math.sin(menuT*8),34);
+      previewShip.rotation.set(0.08,menuT*4,0.15);
+    } else {
+      camera.position.set(Math.sin(menuT)*50,H(0,0)+12,Math.cos(menuT)*50);
+      camera.lookAt(10,25,-30);
+    }
     updateFX(realDt); updateSpawns(realDt);
   }
   updateWorld(dt, worldT);

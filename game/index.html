@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MUJDOOM: INVAZE – 2.0 RC3</title>
+<title>MUJDOOM: INVAZE – 2.0 RC4</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.png">
 </head>
@@ -50,14 +50,20 @@
 
 <div id="menu" class="overlay">
   <div class="card">
+    <div class="fleet"><svg viewBox="0 0 42 32" width="38" height="28" fill="currentColor" aria-hidden="true"><path d="M1 3h12l8 13 8-13h12L21 31zM17 3h8l-4 7z"/></svg> OBRANA ZEMĚ <i></i> 2.0 RC4</div>
     <h1>MUJ<span>DOOM</span></h1>
-    <div class="sub">INVAZE · OBRANA ZEMĚ · 2.0 RC3</div>
-    <button class="btn" id="btnStart">HRÁT</button>
-    <button class="btn" id="btnMP">MULTIPLAYER</button>
-    <div class="set"><button class="btn small mapBtn"></button></div>
+    <div class="invasion">INVAZE</div>
+    <button class="btn" id="btnStart"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3l16 9-16 9z"/></svg>HRÁT <b>›</b></button>
+    <button class="btn" id="btnMP"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q5 1 4 6"/></svg>MULTIPLAYER <b>›</b></button>
+    <div class="mapSwitch">
+      <button id="prevMap" aria-label="Předchozí mapa">‹</button>
+      <button class="btn small mapBtn" title="Další mapa"></button>
+      <button id="nextMap" aria-label="Další mapa">›</button>
+    </div>
     <details class="menuSection"><summary>NASTAVENÍ HRY</summary>
     <div class="set">Citlivost myši <input type="range" min="0.3" max="2.5" step="0.05" class="sens"></div>
     <div class="set">Hlasitost <input type="range" min="0" max="1" step="0.05" class="vol"></div>
+    <div class="set">České hlášky <input aria-label="Hlasitost českých hlášek" type="range" min="0" max="1" step="0.05" class="voice"></div>
     <div class="set"><button class="btn small diff"></button><div class="diffDesc"></div></div>
     <div class="set touchOnly"><button class="btn small assist"></button></div>
     <div class="set"><button class="btn small qual"></button> <button class="btn small mus"></button></div>
@@ -89,6 +95,7 @@
     <button class="btn" id="btnResume">POKRAČOVAT</button>
     <div class="set">Citlivost myši <input type="range" min="0.3" max="2.5" step="0.05" class="sens"></div>
     <div class="set">Hlasitost <input type="range" min="0" max="1" step="0.05" class="vol"></div>
+    <div class="set">České hlášky <input aria-label="Hlasitost českých hlášek" type="range" min="0" max="1" step="0.05" class="voice"></div>
     <div class="set"><button class="btn small diff"></button><div class="diffDesc"></div></div>
     <div class="set touchOnly"><button class="btn small assist"></button></div>
     <div class="set"><button class="btn small qual"></button> <button class="btn small mus"></button></div>
@@ -155,6 +162,7 @@
 </div>
 
 <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/" } }</script>
+<script src="radio-cs.js"></script>
 <script type="module" src="game.js"></script>
 </body>
 </html>

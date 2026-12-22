@@ -76,7 +76,9 @@ function updateProjectiles(dt) {
         p.pos.copy(p.prev);
         if (p.prev.y - gy < 0.3 || pointInSolid(tmpA.set(p.prev.x, p.prev.y - 0.2, p.prev.z))) { p.vel.y = Math.abs(p.vel.y) * 0.35; p.vel.x *= 0.6; p.vel.z *= 0.6; }
         else { p.vel.x *= -0.45; p.vel.z *= -0.45; p.vel.y *= 0.6; }
-        if (p.vel.length() > 2.5) SFX.clink();
+        if (p.vel.length()>2.5 && p.fuse<=(p.nextClink ?? Infinity)) {
+          SFX.clink(p.pos,p.vel.length()); p.nextClink=p.fuse-0.09;
+        }
       }
       p.mesh.rotation.x += dt * 10; p.mesh.rotation.z += dt * 3;
       { const led = p.mesh.userData.led; if (led) led.visible = Math.sin(G.time * (8 + (2 - Math.max(0, p.fuse)) * 14)) > 0; } // bliká rychleji před výbuchem

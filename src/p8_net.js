@@ -325,7 +325,7 @@ function onClientMsg(m) {
     case 'pu': spawnPickup(m.k, m.x, m.z, m.i); break;
     case 'pr': { const i = pickups.findIndex((p) => p.pid === m.i); if (i >= 0) { scene.remove(pickups[i].mesh); pickups.splice(i, 1); } break; }
     case 'got': gotPickup(m.k); break;
-    case 'cs': showCenter(m.a, m.b, m.d || 2.5); if (m.w) SFX.wave(); if (m.r) SFX.bossRoar(); break;
+    case 'cs': showCenter(m.a, m.b, m.d || 2.5); if (m.w) SFX.wave(); if (m.cleared) SFX.radio('clear',3,2); if (m.r) SFX.bossRoar(); break;
     case 'upg': openUpgrades(); break;
     case 'air': if (m.s === 'siren') { AIR.state = 'siren'; AIR.t = 10; showCenter('LETECKÝ ÚDER ZA 10 s', 'ukryj se pod střechou!', 3); } break;
     case 'end': showResults(m); break;

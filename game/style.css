@@ -234,3 +234,65 @@ html.touch #menu .card{padding:12px 20px}
 html.touch .menuSection summary{padding:9px 0;font-size:11px}
 html.touch .menuSection .controls{display:none}
 @media(max-height:500px){#menu .card{padding:12px 20px}#menu h1{font-size:clamp(30px,8vh,48px)}}
+
+/* Hlavní nabídka – živá mapa, ovládací panel po levé straně */
+html body #menu {
+  --signal:#8bffe0; --sun:#ffc85b;
+  justify-content:flex-start;align-items:flex-start;padding:clamp(16px,5vh,72px) 7vw;
+  background:linear-gradient(90deg,#030915fa 0%,#051020ec 22%,#04121d93 44%,transparent 73%),linear-gradient(0deg,#020815ba,transparent 30%);
+}
+html body #menu .card {
+  width:min(402px,100%);margin:auto 0;padding:0;text-align:left;background:none;border:0;
+}
+#menu .fleet,#menu .invasion{display:flex;align-items:center;font-weight:800;letter-spacing:.23em}
+#menu .fleet {color:#b4cad6;font:700 11px monospace;letter-spacing:.18em;gap:14px}
+#menu .fleet svg {color:var(--signal)}
+#menu .fleet i {width:28px;height:1px;background:#7a99a6}
+html body #menu h1 {
+  margin:clamp(16px,3.8vh,48px) 0 0 -0.035em;font:1000 clamp(56px,7.4vw,110px)/.93 'Arial Black',Arial,sans-serif;
+  letter-spacing:-.085em;transform:skew(-9deg) scaleX(.91);transform-origin:left;
+  color:#fff;text-shadow:0 6px 0 #536278,0 12px 30px #000b;-webkit-text-stroke:.024em currentColor;
+}
+#menu h1 span{color:var(--signal);text-shadow:0 6px 0 #206860,0 0 38px #22f4c433}
+#menu .invasion{margin:14px 0 clamp(20px,5vh,56px);gap:18px;letter-spacing:.58em;color:var(--sun);font-size:clamp(13px,1.45vw,20px)}
+#menu .invasion:before,#menu .invasion:after{content:'';height:2px;background:var(--sun);width:38px}
+#menu .invasion:after{flex:1;background:linear-gradient(90deg,var(--sun),transparent)}
+#menu #btnStart,#menu #btnMP {
+  width:100%;margin:0 0 10px;display:flex;align-items:center;gap:16px;border:1px solid #85bfc969;
+  border-radius:3px;padding:0 22px;min-height:clamp(48px,7.3vh,70px);font-size:16px;letter-spacing:.14em;
+  background:linear-gradient(105deg,#132b40f7,#0b2132c9);box-shadow:none;
+}
+#menu #btnStart{background:linear-gradient(110deg,#ffda79,#ffb742);color:#171409;border-color:#ffe8a5;font-size:19px;box-shadow:0 5px 28px #ffbd421a}
+#menu .btn svg{width:21px;height:21px}
+#menu .btn b{margin-left:auto;font:26px/1 Arial}
+#menu #btnStart:hover,#menu #btnMP:hover{transform:translateX(5px);filter:brightness(1.16)}
+#menu .mapSwitch{display:flex;align-items:stretch;border-block:1px solid #b1dbec45;margin:18px 0 5px;background:#051523a8}
+#menu .mapSwitch button{margin:0;cursor:pointer;background:none;border:0;box-shadow:none;color:var(--signal);font-size:25px;padding:8px 13px}
+#menu .mapSwitch .mapBtn{flex:1;font:bold 13px Arial;letter-spacing:.08em;text-transform:uppercase;color:#fff}
+#menu .mapSwitch button:hover{background:#96fbef19}
+#menu .menuSection {border:0;border-bottom:1px solid #b1dbec35;border-radius:0;background:#05152366;margin:0;padding:0 12px}
+#menu .menuSection summary{display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:15px 0;letter-spacing:.13em}
+#menu summary:after{content:'+';color:var(--signal);font:20px/14px monospace}
+#menu details[open] summary:after{content:'−'}
+#menu .menuSection[open]{background:#081627eb;padding-bottom:15px}
+#menu .menuSection .set{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+#menu .menuSection .btn{font-size:12px;padding:10px 12px;margin:0;letter-spacing:.05em}
+#menu .menuSection .touchOnly{display:none}
+html.touch #menu .menuSection .touchOnly{display:flex}
+#menu #bestNote{color:var(--sun);letter-spacing:.06em;font-weight:700}
+#menu #bestNote:empty{display:none}
+@media(max-width:740px),(max-height:520px){
+  html body #menu{padding:14px 5vw;background:linear-gradient(90deg,#030915f7,#04121da8 60%,#01070c40)}
+  html body #menu .card{width:min(330px,100%)}
+  html body #menu h1{font-size:clamp(36px,14vw,65px);margin-top:14px}
+  #menu .fleet{font-size:10px;gap:9px}
+}
+@media(max-height:520px){
+  html body #menu h1{font-size:42px;margin-top:8px}
+  #menu .fleet{display:none}
+  #menu .invasion{margin:9px 0 12px;font-size:11px}
+  #menu #btnStart,#menu #btnMP{font-size:14px;min-height:38px;margin-bottom:6px}
+  #menu .mapSwitch{margin:8px 0 0}
+  #menu .mapSwitch button{padding:3px 12px}
+  #menu .menuSection summary{padding:10px 0}
+}

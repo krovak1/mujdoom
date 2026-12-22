@@ -1,7 +1,7 @@
 // Appended to the game module by the Chromium preview job only.
 window.checkGameplay = async () => {
   const hz = 44100;
-  const audio = new OfflineAudioContext(2, 8*hz, hz);
+  const audio = new OfflineAudioContext(2, 18*hz, hz);
   window.AudioContext = function () { return audio; };
   settings.quality = 'medium';
   SFX.init();
@@ -17,7 +17,17 @@ window.checkGameplay = async () => {
     [3.8,()=>SFX.step(.4,'concrete')], [4.25,()=>SFX.step(.4,'concrete')],
     ...[-4,-2,0,2,4].map((x,i)=>[4.9+i*.48,()=>SFX.nearbyStep(new V3(x,H(x,-2),-2),true)])
   ];
-  for (const [t,play] of cues) audio.suspend(t).then(()=>{ play(); return audio.resume(); });
+  const demo = [
+    [8.1,()=>SFX.radio('locknload')], [9.5,()=>SFX.shot('pistol')],
+    [10.45,()=>SFX.shot('rifle')], [10.55,()=>SFX.shot('rifle')], [10.65,()=>SFX.shot('rifle')],
+    [11.65,()=>SFX.shot('shotgun')], [12.1,()=>SFX.pump()],
+    [13.2,()=>SFX.throwG()], [14.32,()=>SFX.clink(new V3(2,1,-4),9)],
+    [14.67,()=>SFX.clink(new V3(2,1,-5),4)],
+    [15.2,()=>SFX.explosion(1,SFX.spatial(new V3(2,1,-5)))],
+    [16.7,()=>SFX.radio('clear',3)]
+  ];
+  if (!window.MUJ_RADIO?.ct_fireinhole) throw Error('Missing radio');
+  for (const [t,play] of [...cues,...demo]) audio.suspend(t).then(()=>{ try { play(); } finally { audio.resume(); } });
   const result = await audio.startRendering();
   const channels = [result.getChannelData(0),result.getChannelData(1)];
   const energy = (i,t) => channels[i].slice(t*hz,(t+.15)*hz).reduce((a,v)=>a+v*v,0);
@@ -25,6 +35,9 @@ window.checkGameplay = async () => {
     if (!(energy(0,t)+energy(1,t)>0.1)) throw Error('Missing footstep at '+t);
   }
   if (!(energy(0,4.9)>energy(1,4.9) && energy(1,6.82)>energy(0,6.82))) throw Error('Wrong stereo direction');
+  for (const t of [8.45,9.5,10.45,11.65,13.58,15.2,17.1]) {
+    if (!(energy(0,t)+energy(1,t)>0.1)) throw Error('Missing demo sound at '+t);
+  }
   const routes = {
     base: [[-38,0,-8.6,0,4.5],[-38,-44,-8.6,0,4.5],[-38,44,-8.6,0,4.5],
       [-50,-57,0,-9,5],[50,57,0,9,5],[-7,50,0,6,-1],[7,-50,0,-6,-1]],

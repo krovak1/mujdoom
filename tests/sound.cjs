@@ -11,7 +11,7 @@ class Node{
  constructor(type){this.type=type;this.links=[];this.incoming=0;for(let p of 'positionX positionY positionZ upX upY upZ forwardX forwardY forwardZ frequency gain Q delayTime threshold ratio pan playbackRate'.split(' '))this[p]=new Param()}
  connect(dest){assert(dest);this.links.push(dest);dest.incoming++}
  start(t=0){starts++;this.startTime=t}
- stop(t){assert(t>this.startTime)}
+ stop(t=ctx.currentTime){assert(t>=this.startTime)}
 }
 class Context{
  constructor(){ctx=this;this.sampleRate=44100;this.nodes=[];this.currentTime=0;this.destination=new Node('destination');this.listener=new Node('listener')}
@@ -19,6 +19,7 @@ class Context{
 }
 for(const type of 'Panner StereoPanner BufferSource Delay Gain DynamicsCompressor Oscillator BiquadFilter Convolver'.split(' ')) Context.prototype['create'+type]=function(){let a=new Node(type);a.kind=type;this.nodes.push(a);return a};
 const window={AudioContext:Context};
+eval(require('fs').readFileSync('game/radio-cs.js','utf8'));
 const src=require('fs').readFileSync('game/game.js','utf8'),start=src.indexOf('const SFX =');
 const SFX=eval(src.slice(start,src.indexOf('\n})();',start)+6)+';SFX');
 SFX.setEnv('base');assert.equal(SFX.spatial(new V3()),0);SFX.init();
@@ -58,5 +59,13 @@ camera.position.set(1,2,3);camera.rotation.y=Math.PI/2;SFX.updateMusic(.1);
 assert.equal(ctx.listener.positionZ.value,3);assert(Math.abs(ctx.listener.forwardX.value+1)<.00001);
 ctx.createPanner=null;assert.equal(SFX.spatial(new V3(4,0,0)),.8);
 ctx.createStereoPanner=null;SFX.shot('pistol',.75,SFX.spatial(new V3(4,0,0)));
-assert(ctx.nodes.filter(n=>n.kind==='BufferSource').every(n=>n.loop===true));
+assert(ctx.nodes.some(n=>n.kind==='BufferSource' && n.loop===true));
+assert(ctx.nodes.some(n=>n.kind==='BufferSource' && !n.loop));
+assert.equal(SFX.radio('locknload'),true);
+assert.equal(SFX.radio('ct_imhit'),false);
+ctx.currentTime+=.02;
+assert.equal(SFX.radio('ct_fireinhole',4),true);
+SFX.setVoice(0);
+ctx.currentTime+=12;
+assert.equal(SFX.radio('clear'),false);
 console.log('listener, stereo, mono, noise, scheduling OK');
