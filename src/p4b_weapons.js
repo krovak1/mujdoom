@@ -123,7 +123,7 @@ function updateProjectiles(dt) {
       else {
         for (let k = 0; k < 8; k++) emit(glowSys, p.pos, tmpB.set(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).multiplyScalar(4), 0.35, 0.05, 0.3, p.color, { drag: 3 });
         emit(glowSys, p.pos, tmpB.set(0, 0, 0), 1.2, 0.2, 0.15, p.color);
-        if (p.owner === 'player') SFX.plasmaImpact(0.6);
+        if (p.owner === 'player') SFX.plasmaImpact(0.6, SFX.spatial(p.pos));
       }
       removeProjectile(i);
     }
@@ -133,9 +133,9 @@ function updateProjectiles(dt) {
 /* ---------- exploze s poškozením ---------- */
 function explodeAt(pos, radius, dmg, owner, kind, from, by) {
   explosionFX(pos, radius, kind);
-  const dist = pos.distanceTo(camera.position), rel = relAngle(pos.x, pos.z);
-  if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), -Math.sin(rel) * 0.7);
-  else SFX.plasmaImpact(clamp(1 - dist / 60, 0.1, 1), -Math.sin(rel) * 0.7);
+  const dist = pos.distanceTo(camera.position), source = SFX.spatial(pos);
+  if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), source);
+  else SFX.plasmaImpact(clamp(1 - dist / 60, 0.1, 1), source);
   P.shake = Math.max(P.shake, clamp(1.6 - dist / (radius * 4), 0, 1.4));
   if (isClient()) return;                       // poškození počítá hostitel
   if (isHost()) bcast({ t: 'ex', p: [r2(pos.x), r2(pos.y), r2(pos.z)], r: radius, k: kind });

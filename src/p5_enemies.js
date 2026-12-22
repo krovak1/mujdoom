@@ -152,7 +152,7 @@ function enemyBolt(e, from, spec, spreadMul = 1, aimAt) {
   spawnProjectile({ kind: spec.kind, owner: 'enemy', pos: from.clone(), vel: vel.clone(), dmg: spec.dmg, splash: spec.splash || 0, splashR: spec.splashR || 0, size: spec.size, color, from: e.g.position.clone(), life: 5 });
   emit(glowSys, from, tmpB.set(0, 0, 0), spec.size * 8, 0.1, 0.12, color);
   const d = from.distanceTo(camera.position);
-  SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, -Math.sin(relAngle(from.x, from.z)) * 0.8, spec.kind !== 'bolt');
+  SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, SFX.spatial(from), spec.kind !== 'bolt');
 }
 function enemyMeleeHit(e, dmg) {
   const tg = e.tg; if (!tg) return;
@@ -274,7 +274,7 @@ function updateEnemies(dt) {
       e.spawnT -= dt;
       const k = 1 - Math.max(0, e.spawnT) / 0.8;
       e.g.scale.set(T.scale * (0.3 + 0.7 * k), T.scale * k, T.scale * (0.3 + 0.7 * k));
-      if (e.spawnT <= 0) { e.g.scale.setScalar(T.scale); rebuildShootables(); SFX.screech(0.5, -Math.sin(relAngle(gp.x, gp.z)) * 0.7, e.type === 'brute' || e.type === 'boss' ? 0.5 : 1); }
+      if (e.spawnT <= 0) { e.g.scale.setScalar(T.scale); rebuildShootables(); SFX.screech(0.5, SFX.spatial(gp), e.type === 'brute' || e.type === 'boss' ? 0.5 : 1); }
       continue;
     }
     // cíl = nejbližší živý hráč
@@ -306,7 +306,7 @@ function updateEnemies(dt) {
       const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
       const bx = fl ? fl.x : pd.x, bz = fl ? fl.z : pd.z;
       mx = bx - bz * zig; mz = bz + bx * zig;
-      if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, -Math.sin(relAngle(gp.x, gp.z)) * 0.7, 1.3); }
+      if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, SFX.spatial(gp), 1.3); }
       if (e.air) spd = e.leapV;
       if (dist < 1.6 + T.rad && e.meleeCD <= 0 && Math.abs(tg.pos.y - gp.y) < 1.8) { e.meleeCD = 0.85 * D().pause; enemyMeleeHit(e, T.melee); }
       if (dist < 1.2) spd = 0;
@@ -480,8 +480,8 @@ function enemyDeathFX(e, head, gib, from, mine = false) {
   e.dead = true; e.deadT = 0;
   e.mats.forEach((m) => { m.emissiveIntensity = 0; });
   rebuildShootables();
-  const rel = relAngle(e.g.position.x, e.g.position.z), d = e.g.position.distanceTo(P.pos);
-  SFX.alienDie(clamp(1.2 - d / 90, 0.15, 1), -Math.sin(rel) * 0.7, e.type === 'brute' || e.type === 'boss' ? 0.45 : e.type === 'hunter' ? 1.4 : 1);
+  const d = e.g.position.distanceTo(P.pos);
+  SFX.alienDie(clamp(1.2 - d / 90, 0.15, 1), SFX.spatial(e.g.position), e.type === 'brute' || e.type === 'boss' ? 0.45 : e.type === 'hunter' ? 1.4 : 1);
   if (mine) SFX.kill(head);
   if (e.type === 'boss') { bossDeath(e); return; }
   if (e.type === 'drone') { e.droneFall = true; e.vy = 0; return; }
@@ -491,7 +491,7 @@ function bossDeath(e) {
   if (!isMP()) G.slowmo = 2.2;
   const c = e.g.position.clone();
   for (let i = 0; i < 6; i++) setTimeout(() => explosionFX(c.clone().add(tmpA.set(rand(-2, 2), rand(1, 5), rand(-2, 2))), 4, i % 2 ? 'fire' : 'plasma'), i * 180);
-  setTimeout(() => { if (!e.remove) { gibEnemy(e, c, 14); e.remove = true; scene.remove(e.g); SFX.explosion(1.3); } }, 1100);
+  setTimeout(() => { if (!e.remove) { gibEnemy(e, c, 14); e.remove = true; scene.remove(e.g); SFX.explosion(1.3, SFX.spatial(c)); } }, 1100);
 }
 function updateDeath(e, dt) {
   e.deadT += dt;

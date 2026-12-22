@@ -101,14 +101,35 @@ function Hpark(x, z) {
 const SFX = (() => {
   let ctx = null, master, sfx, music, noiseBuf, nextNote = 0, step = 0, musicLevel = 0;
   let verb, verbG, echo, echoFb, echoLp, echoG, send, envId = 'park';
+  const reflections = [];
+  let windFilter, windGain, nextAmbient = 0, appliedEnv;
+  const forward = new V3(), up = new V3();
+  const weather = {
+    park:   { cutoff: 310, volume: 0.036, echoHz: 1250 },
+    desert: { cutoff: 820, volume: 0.065, echoHz: 2300 },
+    base:   { cutoff: 460, volume: 0.052, echoHz: 1550 },
+  };
   const ENV = { // délka dozvuku, hlasitost dozvuku, zpoždění ozvěny, zpětná vazba ozvěny, hlasitost ozvěny
     park: [1.3, 0.22, 0.42, 0.18, 0.10],     // otevřený park v noci – měkký dozvuk
     desert: [1.0, 0.32, 0.16, 0.28, 0.16],   // ulice mezi domy – krátké odrazy
     base: [2.4, 0.3, 0.55, 0.38, 0.22],      // kaňon – dlouhá ozvěna od skal
   };
   function setEnv(id) {
-    envId = id; if (!ctx) return;
-    const [len, vg, ed, fb, eg] = ENV[id] || ENV.park;
+    envId = Object.hasOwn(ENV, id) ? id : 'park';
+    if (!ctx || envId === appliedEnv) return;
+    appliedEnv = envId;
+    const profile = weather[envId];
+    windFilter.frequency.setTargetAtTime(profile.cutoff, ctx.currentTime, 0.4);
+    windGain.gain.setTargetAtTime(profile.volume, ctx.currentTime, 0.5);
+    echoLp.frequency.setTargetAtTime(profile.echoHz, ctx.currentTime, 0.12);
+    nextAmbient = ctx.currentTime + 1;
+    // První odrazy přicházejí z obou stran před hlavní ozvěnou.
+    const spacing = { park: 0.075, desert: 0.036, base: 0.115 }[envId];
+    reflections.forEach(({ delay, gain }, i) => {
+      delay.delayTime.value = spacing * (i ? 1.37 : 1);
+      gain.gain.value = (i ? 0.42 : 0.6) * ENV[envId][4];
+    });
+    const [len, vg, ed, fb, eg] = ENV[envId];
     const n = Math.floor(ctx.sampleRate * len), ir = ctx.createBuffer(2, n, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (R() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < 80 ? i / 80 : 1); }
     verb.buffer = ir; verbG.gain.value = vg; echo.delayTime.value = ed; echoFb.gain.value = fb; echoG.gain.value = eg;
@@ -126,16 +147,25 @@ const SFX = (() => {
     echoG = ctx.createGain(); echoG.gain.value = 0;
     echo.connect(echoLp); echoLp.connect(echoFb); echoFb.connect(echo); echoLp.connect(echoG); echoG.connect(master);
     send = ctx.createGain(); send.connect(verb); send.connect(echo);
-    setEnv(envId);
+    if (ctx.createStereoPanner) for (const side of [-1, 1]) {
+      const delay = ctx.createDelay(0.25), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+      pan.pan.value = side * 0.65;
+      send.connect(delay); delay.connect(gain); gain.connect(pan); pan.connect(master);
+      reflections.push({ delay, gain });
+    }
     music = ctx.createGain(); music.gain.value = 0; music.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
     // vítr
     const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320;
-    const g = ctx.createGain(); g.gain.value = 0.045;
-    src.connect(f); f.connect(g); g.connect(sfx); src.start();
+    windFilter = ctx.createBiquadFilter(); windFilter.type = 'lowpass'; windFilter.frequency.value = 310;
+    windGain = ctx.createGain(); windGain.gain.value = 0;
+    src.connect(windFilter); windFilter.connect(windGain); windGain.connect(sfx); src.start();
+    const gust = ctx.createOscillator(), depth = ctx.createGain();
+    gust.frequency.value = 0.095; depth.gain.value = 110;
+    gust.connect(depth); depth.connect(windFilter.frequency); gust.start();
+    setEnv(envId);
     // hukot mateřské lodi
     const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 160;
     const hg = ctx.createGain(); hg.gain.value = 0.035;
@@ -146,9 +176,41 @@ const SFX = (() => {
     nextNote = ctx.currentTime + 0.1;
   }
   const now = () => (ctx ? ctx.currentTime : 0);
+  // Jeden prostorový uzel pro všechny vrstvy stejné události.
+  function spatial(position) {
+    if (!ctx) return 0;
+    const distance = position.distanceTo(camera.position);
+    if (!ctx.createPanner || !ctx.listener || !('positionX' in ctx.listener)) {
+      return -Math.sin(relAngle(position.x, position.z)) * 0.8;
+    }
+    const panner = ctx.createPanner();
+    if (!panner.positionX) return -Math.sin(relAngle(position.x, position.z)) * 0.8;
+    panner.panningModel = HIGH() ? 'HRTF' : 'equalpower';
+    panner.rolloffFactor = 0; // hlasitost podle vzdálenosti už počítá volající
+    panner.positionX.value = position.x;
+    panner.positionY.value = position.y;
+    panner.positionZ.value = position.z;
+    panner.connect(sfx);
+    if (distance < 8) return panner;
+    const air = ctx.createBiquadFilter();
+    air.type = 'lowpass';
+    air.frequency.value = Math.max(1300, 17000 / (1 + distance * 0.095));
+    air.connect(panner);
+    return air;
+  }
+  function updateListener() {
+    const l = ctx.listener;
+    if (!l || !l.positionX) return;
+    forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    l.positionX.value = camera.position.x; l.positionY.value = camera.position.y; l.positionZ.value = camera.position.z;
+    l.forwardX.value = forward.x; l.forwardY.value = forward.y; l.forwardZ.value = forward.z;
+    l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z;
+  }
   function out(vol, pan, dest, wet = 0) {
     const g = ctx.createGain(); g.gain.value = vol;
-    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(dest || sfx); }
+    if (pan && typeof pan === 'object') g.connect(pan);
+    else if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(dest || sfx); }
     else g.connect(dest || sfx);
     if (wet > 0 && send) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(send); }
     return g;
@@ -162,7 +224,7 @@ const SFX = (() => {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + (o.attack || 0.003)); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(f); f.connect(g); g.connect(out(vol, o.pan, o.dest, o.wet));
-    src.start(t, R()); src.stop(t + dur + 0.05);
+    src.loop = true; src.start(t, R()); src.stop(t + dur + 0.05);
   }
   function tone(f1, f2, dur, vol, o = {}) {
     if (!ctx) return;
@@ -178,11 +240,28 @@ const SFX = (() => {
   // hudba – jednoduchý temný synth loop
   const BASS = [55, 0, 55, 0, 65.4, 0, 55, 0, 49, 0, 49, 0, 43.65, 0, 49, 58.3];
   const ARP = [440, 523, 659, 523, 392, 494, 587, 494, 349, 440, 523, 440, 330, 392, 494, 392];
+  function updateAmbience() {
+    if (now() < nextAmbient) return;
+    nextAmbient = now() + rand(4, 9);
+    const pan = rand(-0.85, 0.85);
+    if (envId === 'park') {
+      const pitch = rand(3550, 4050);
+      for (let i = 0; i < 3; i++) tone(pitch, pitch * 1.05, 0.065, 0.012, { pan, delay: i * 0.11, attack: 0.016 });
+    } else if (envId === 'desert') {
+      noise(2.4, 850, 0.085, { type: 'bandpass', f2: 340, attack: 0.8, pan });
+    } else {
+      noise(1.8, 165, 0.1, { type: 'bandpass', q: 3, f2: 90, attack: 0.45, pan, wet: 0.3 });
+    }
+  }
   function updateMusic(level) {
     if (!ctx) return;
+    updateListener();
+    updateAmbience();
     musicLevel += (level - musicLevel) * 0.02;
     music.gain.value = settings.music ? musicLevel : 0;
     const spb = 60 / 112 / 4;
+    // Po návratu ze skryté karty nedohánět všechny zmeškané takty.
+    if (nextNote < ctx.currentTime - spb) nextNote = ctx.currentTime;
     while (nextNote < ctx.currentTime + 0.15) {
       const t = nextNote, s = step % 16, bar = Math.floor(step / 16) % 4;
       const tr = bar === 3 ? 1.122 : 1;
@@ -195,7 +274,7 @@ const SFX = (() => {
     }
   }
   return {
-    init, updateMusic,
+    init, updateMusic, spatial,
     setVolume(v) { if (master) master.gain.value = v; },
     shot(kind, vol = 1, pan = 0) {
       // vrstvy: prásknutí (crack) + úder (body) + sub + mechanika + dozvuk; vzdálené výstřely tlumené
@@ -204,13 +283,13 @@ const SFX = (() => {
         noise(0.03, 5200 * lp, 0.75 * vol, { type: 'highpass', pan, wet });
         noise(0.14, 2600 * lp * v(0.9, 1.1), 0.85 * vol, { pan, f2: 500, wet });
         tone(170 * v(0.95, 1.05), 45, 0.12, 0.6 * vol, { pan });
-        if (vol > 0.6) noise(0.025, 3200, 0.18, { type: 'bandpass', q: 4, delay: 0.045 });           // závěr
+        if (vol > 0.6) noise(0.025, 3200, 0.18, { type: 'bandpass', q: 4, pan, delay: 0.045 });           // závěr
       } else if (kind === 'rifle') {
         noise(0.025, 6000 * lp, 0.8 * vol, { type: 'highpass', pan, wet });
         noise(0.17, 2100 * lp * v(0.92, 1.08), 1.0 * vol, { pan, f2: 380, wet });
         tone(135 * v(0.95, 1.05), 38, 0.14, 0.7 * vol, { pan });
         noise(0.5, 520 * lp, 0.16 * vol, { pan, wet: wet * 0.5 });
-        if (vol > 0.6) noise(0.02, 3800, 0.14, { type: 'bandpass', q: 5, delay: 0.03 });
+        if (vol > 0.6) noise(0.02, 3800, 0.14, { type: 'bandpass', q: 5, pan, delay: 0.03 });
       } else if (kind === 'shotgun') {
         noise(0.04, 4200 * lp, 0.9 * vol, { type: 'highpass', pan, wet });
         noise(0.42, 1250 * lp * v(0.93, 1.07), 1.3 * vol, { pan, f2: 180, wet });
@@ -233,8 +312,8 @@ const SFX = (() => {
       if (vol > 0.95 && kind === 'shotgun') noise(0.05, 900, 0.12, { type: 'bandpass', q: 2, delay: v(0.6, 0.8) });
     },
     alienShot(vol, pan, big) {
-      if (big) { tone(400, 60, 0.45, 0.6 * vol, { type: 'sawtooth', lp: 900, pan }); noise(0.35, 600, 0.5 * vol, { pan }); }
-      else { tone(1800, 300, 0.16, 0.35 * vol, { type: 'square', lp: 2500, pan }); tone(900, 150, 0.2, 0.25 * vol, { type: 'triangle', pan }); }
+      if (big) { tone(400, 60, 0.45, 0.6 * vol, { type: 'sawtooth', lp: 900, pan, wet: 0.45 }); noise(0.35, 600, 0.5 * vol, { pan }); }
+      else { tone(1800, 300, 0.16, 0.35 * vol, { type: 'square', lp: 2500, pan, wet: 0.3 }); tone(900, 150, 0.2, 0.25 * vol, { type: 'triangle', pan }); }
     },
     screech(vol, pan, pitch = 1) {
       tone(900 * pitch, 300 * pitch, 0.35, 0.22 * vol, { type: 'sawtooth', lp: 2200, pan });
@@ -267,7 +346,12 @@ const SFX = (() => {
     hit(head) { if (head) tone(1900, 2500, 0.1, 0.22, { type: 'triangle' }); else tone(1300, 1200, 0.05, 0.16, { type: 'square' }); },
     kill(head) { tone(700, 1400, 0.14, 0.2, { type: 'triangle' }); if (head) tone(1400, 2800, 0.18, 0.18, { type: 'triangle', delay: 0.05 }); },
     hurt() { noise(0.25, 500, 0.7); tone(95, 55, 0.2, 0.35); },
-    step(v) { noise(0.07, rand(260, 420), v); },
+    step(v) {
+      noise(0.07, rand(260, 420), v);
+      if (envId === 'desert') noise(0.14, 1500, v * 0.42, { type: 'bandpass', f2: 550 });
+      else if (envId === 'base') tone(180, 95, 0.085, v * 0.32, { wet: 0.2 });
+      else noise(0.1, 2400, v * 0.23, { type: 'bandpass', f2: 950 });
+    },
     jump() { noise(0.08, 400, 0.25); },
     land() { noise(0.12, 260, 0.5); tone(80, 50, 0.08, 0.25); },
     pickup() { tone(600, 1200, 0.12, 0.25, { type: 'triangle' }); tone(900, 1800, 0.12, 0.18, { type: 'triangle', delay: 0.08 }); },

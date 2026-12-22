@@ -307,11 +307,11 @@ function onClientMsg(m) {
     case 'sb': NET.board = m.b; NET.teamScore = m.ts; NET.timeLeft = m.tm; syncBoardToPlayers(m.b); break;
     case 'sh': remoteShot(m.i, m.o, m.e, m.w); break;
     case 'pj': spawnProjectile({ kind: m.k, owner: m.o === 'e' ? 'enemy' : 'player', pos: new V3(...m.p), vel: new V3(...m.v), size: m.s, grav: m.g || 0, fuse: m.f, color: COL[m.c] || COL.plasma, vis: true, splash: 0, life: m.k === 'grenade' ? (m.f || 2) : 6 });
-      if (m.o === 'e') { const p = new V3(...m.p), d = p.distanceTo(camera.position); SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, -Math.sin(relAngle(p.x, p.z)) * 0.8, m.k !== 'bolt'); }
-      else if (m.k === 'rocket' || m.k === 'plasma') { const p = new V3(...m.p), d = p.distanceTo(camera.position); if (d > 2) SFX.shot(m.k, clamp(1 - d / 120, 0.05, 1) * 0.8, -Math.sin(relAngle(p.x, p.z)) * 0.8); }
+      if (m.o === 'e') { const p = new V3(...m.p), d = p.distanceTo(camera.position); SFX.alienShot(clamp(1 - d / 140, 0.06, 1) * 0.6, SFX.spatial(p), m.k !== 'bolt'); }
+      else if (m.k === 'rocket' || m.k === 'plasma') { const p = new V3(...m.p), d = p.distanceTo(camera.position); if (d > 2) SFX.shot(m.k, clamp(1 - d / 120, 0.05, 1) * 0.8, SFX.spatial(p)); }
       break;
-    case 'ex': { const p = new V3(...m.p); explosionFX(p, m.r, m.k); const d = p.distanceTo(camera.position), rel = relAngle(p.x, p.z);
-      if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), -Math.sin(rel) * 0.7); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), -Math.sin(rel) * 0.7);
+    case 'ex': { const p = new V3(...m.p); explosionFX(p, m.r, m.k); const d = p.distanceTo(camera.position), source = SFX.spatial(p);
+      if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), source); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), source);
       P.shake = Math.max(P.shake, clamp(1.6 - d / (m.r * 4), 0, 1.4)); break; }
     case 'dm': dmgFlashT = 0.12; SFX.hurt(); P.shake = Math.max(P.shake, 0.4); if (m.f) damageIndicator(m.f[0], m.f[1]); break;
     case 'die': localDeath(m.by); break;
@@ -529,7 +529,7 @@ function remoteShot(id, o, e, wi) {
   if (pl.model) { pl.model.flash.visible = true; pl.flashT = 0.06; if (pl.model.glb) { pl.model.muzzle(from); pl.model.flash.position.copy(pl.model.g.worldToLocal(from.clone())); } else pl.model.flash.getWorldPosition(from); }
   tracer(from, new V3(...e), w.id === 'plasma' ? 0x80ffe0 : 0xfff0b0);
   const d = from.distanceTo(camera.position);
-  if (w.type === 'hit') SFX.shot(w.sound, clamp(1 - d / 150, 0.05, 1) * 0.85, -Math.sin(relAngle(from.x, from.z)) * 0.8);
+  if (w.type === 'hit') SFX.shot(w.sound, clamp(1 - d / 150, 0.05, 1) * 0.85, SFX.spatial(from));
 }
 function damageIndicator(x, z) {
   const el = document.createElement('div'); el.className = 'dmgInd';
