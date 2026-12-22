@@ -290,7 +290,7 @@ function impact(h) {
   holeDecals.put(h.point, n);
   burst(h.point, n, COL[surf] || COL.dirt, 6, 2.5, 0.04, 9.8, 0.5);
   emit(smokeSys, h.point, tmpB.copy(n).multiplyScalar(0.8), 0.15, 0.7, 0.8, COL.smokeLight, { a: 0.5, fade: 1 });
-  if (surf === 'metal' || surf === 'concrete' || surf === 'rock' || surf === 'crystal') for (let k = 0; k < 4; k++) emit(glowSys, h.point, tmpB.copy(n).multiplyScalar(3).add(tmpC.set(rand(-3, 3), rand(-1, 3), rand(-3, 3))), 0.1, 0.03, 0.25, surf === 'crystal' ? COL.crystal : COL.spark, { grav: 10 });
+  if (surf === 'metal' || surf === 'concrete' || surf === 'rock' || surf === 'crystal') for (let k = 0; k < 4; k++) emit(glowSys, h.point, tmpB.copy(n).multiplyScalar(3).add(tmpC.set(rand(-3, 3), rand(-1, 3), rand(-3, 3))), 0.1, 0.03, 0.25, surf === 'crystal' ? COL.crystal : COL.spark, { grav: 10, streak: 0.035 });
 }
 
 /* ---------- granát ---------- */

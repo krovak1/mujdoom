@@ -64,23 +64,47 @@ function emit(sys, pos, vel, s0, s1, life, color, o = {}) {
   const i = sys.idx++ % sys.n, d = sys.data[i];
   d.p.copy(pos); d.v.copy(vel); d.life = d.max = life; d.s0 = s0; d.s1 = s1;
   d.grav = o.grav || 0; d.drag = o.drag || 0; d.rot = R() * 6; d.rv = o.rv ?? rand(-1, 1); d.a = o.a ?? 1; d.fade = o.fade || 0;
+  d.streak = o.streak || 0;
+  d.wind = o.wind || 0;
+  d.startColor = color;
+  d.endColor = o.endColor || null;
   sys.mesh.setColorAt(i, color);
   sys.mesh.instanceColor.needsUpdate = true;
 }
 const _bq = new THREE.Quaternion(), _bz = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bs = new V3(), _zAxis = new V3(0, 0, 1);
+const fxView = new THREE.Quaternion(), fxVelocity = new V3(), fxTint = new THREE.Color();
 function updateBillboards(sys, dt) {
-  let any = false;
+  let any = false, tinted = false;
+  fxView.copy(camera.quaternion).invert();
+  const breeze = MAP.id === 'desert' ? 2.2 : MAP.id === 'base' ? 0.8 : 0.45;
   for (let i = 0; i < sys.n; i++) {
     const d = sys.data[i]; if (d.life <= 0) continue;
     d.life -= dt; any = true;
     if (d.life <= 0) { sys.mesh.setMatrixAt(i, sys.zero); continue; }
     d.v.y -= d.grav * dt; if (d.drag) d.v.multiplyScalar(Math.max(0, 1 - d.drag * dt));
     d.p.addScaledVector(d.v, dt); d.rot += d.rv * dt;
+    if (d.wind) {
+      const drift = breeze * d.wind * dt * (1 - d.life / d.max);
+      d.p.x += drift;
+      d.p.z += drift * 0.4;
+    }
     const t = 1 - d.life / d.max, s = d.s0 + (d.s1 - d.s0) * t;
     sys.alpha.array[i] = d.a * (d.fade ? Math.sin(Math.PI * t) : Math.min(1, (1 - t) * 2.5)) * Math.min(1, t * 12 + 0.3);
-    _bq.copy(camera.quaternion).multiply(_bz.setFromAxisAngle(_zAxis, d.rot));
-    sys.mesh.setMatrixAt(i, _bm.compose(d.p, _bq, _bs.set(s, s, s)));
+    if (d.endColor) {
+      sys.mesh.setColorAt(i, fxTint.copy(d.startColor).lerp(d.endColor, THREE.MathUtils.smoothstep(t, 0.05, 0.82)));
+      tinted = true;
+    }
+    // Délka stopy odpovídá rychlosti v rovině obrazu, ne rychlosti směrem ke kameře.
+    let angle = d.rot, width = s;
+    if (d.streak) {
+      fxVelocity.copy(d.v).applyQuaternion(fxView);
+      angle = Math.atan2(fxVelocity.y, fxVelocity.x);
+      width += Math.min(s * 9, d.streak * Math.hypot(fxVelocity.x, fxVelocity.y));
+    }
+    _bq.copy(camera.quaternion).multiply(_bz.setFromAxisAngle(_zAxis, angle));
+    sys.mesh.setMatrixAt(i, _bm.compose(d.p, _bq, _bs.set(width, s, s)));
   }
+  if (tinted) sys.mesh.instanceColor.needsUpdate = true;
   if (any) { sys.mesh.instanceMatrix.needsUpdate = true; sys.alpha.needsUpdate = true; }
 }
 
@@ -126,9 +150,17 @@ function updateDebris(dt) {
 }
 
 /* ---------- rázové vlny ---------- */
+// RingGeometry používá souřadnice celé kružnice. Zesílit střed úzkého prstence.
+const waveTex = canvasTex(128, (g, n) => {
+  const r = n / 2, gradient = g.createRadialGradient(r, r, 0, r, r, r);
+  gradient.addColorStop(0.85, 'rgba(255,255,255,0)');
+  gradient.addColorStop(0.95, 'rgba(255,255,255,0.9)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gradient; g.fillRect(0, 0, n, n);
+}, 1, 1, false);
 const rings = [];
 for (let i = 0; i < 6; i++) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ map: softTex, color: 0xffaa55, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ map: waveTex, color: 0xffaa55, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
   m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); rings.push({ m, life: 0, max: 1, r: 1 });
 }
 let ringIdx = 0;
@@ -138,8 +170,8 @@ function shockRing(pos, radius, color) {
 }
 function updateRings(dt) {
   for (const o of rings) if (o.life > 0) {
-    o.life -= dt; const t = 1 - o.life / o.max;
-    o.m.scale.setScalar(0.5 + o.r * t * 1.6); o.m.material.opacity = (1 - t) * 0.9;
+    o.life = Math.max(0, o.life - dt); const t = 1 - o.life / o.max;
+    o.m.scale.setScalar(0.25 + o.r * t * (2 - t) * 1.35); o.m.material.opacity = (1 - t) ** 2 * 0.7;
     if (o.life <= 0) o.m.visible = false;
   }
 }
@@ -168,27 +200,65 @@ function updateBeams(dt) {
 }
 
 /* ---------- exploze ---------- */
+const hotFlash = new THREE.Color(0xfff4ce), ionFlash = new THREE.Color(0xd0ffff);
+const emberTint = new THREE.Color(0xde3810), ashTint = new THREE.Color(0x918a82);
+function fxDetail(pos) {
+  const distanceSq = pos.distanceToSquared(camera.position);
+  return (HIGH() ? 1 : 0.55) * (distanceSq > 90 * 90 ? 0.35 : distanceSq > 45 * 45 ? 0.65 : 1);
+}
+
 function explosionFX(pos, radius, kind = 'fire') {
-  const plasma = kind === 'plasma';
-  const c1 = plasma ? COL.plasma : COL.fire, c2 = plasma ? COL.plasmaB : COL.fire2;
-  for (let i = 0; i < 26; i++) emit(glowSys, pos, tmpB.set(R() - 0.5, R() * 0.8, R() - 0.5).normalize().multiplyScalar(rand(1, radius * 1.6)), rand(1.2, 2.2) * radius * 0.35, rand(2.5, 4) * radius * 0.35, rand(0.35, 0.8), R() < 0.5 ? c1 : c2, { drag: 3, grav: -2 });
-  for (let i = 0; i < 30; i++) emit(glowSys, pos, tmpB.set(R() - 0.5, R() * 0.9, R() - 0.5).normalize().multiplyScalar(rand(8, 22)), 0.18, 0.05, rand(0.4, 1.0), COL.spark, { grav: 14, drag: 0.5 });
-  if (!plasma) for (let i = 0; i < 16; i++) emit(smokeSys, tmpA.copy(pos).add(tmpB.set(rand(-1, 1), rand(0, 1), rand(-1, 1)).multiplyScalar(radius * 0.4)), tmpC.set(rand(-1, 1), rand(1.5, 3.5), rand(-1, 1)), radius * 0.5, radius * 1.4, rand(1.8, 3.2), R() < 0.5 ? COL.smoke : COL.smokeLight, { drag: 0.8, a: 0.75, fade: 1 });
-  burst(pos, UP, COL.dirt, 14, 9, 0.12, 14, 1.4);
-  flashLight(pos, plasma ? 0x40ffc8 : 0xff9a40, 80, radius * 5, 0.45);
-  shockRing(pos, radius, plasma ? 0x40ffc8 : 0xffaa55);
-  if (pos.y - H(pos.x, pos.z) < 1.5) scorchDecals.put(tmpA.set(pos.x, H(pos.x, pos.z), pos.z), groundNormal(pos.x, pos.z), radius * 0.45);
+  const plasma = kind === 'plasma', detail = fxDetail(pos);
+  const height = pos.y - H(pos.x, pos.z);
+  const hot = plasma ? ionFlash : hotFlash, cool = plasma ? COL.plasmaB : emberTint;
+  const color = plasma ? 0x40ffc8 : 0xff9a40;
+  // Krátký záblesk, rozpínající se oblak a rychlé úlomky.
+  emit(glowSys, pos, tmpB.set(0, 0, 0), radius * 1.7, radius * 0.35, 0.14, hot, { endColor: cool });
+  const clouds = Math.ceil(18 * detail), sparks = Math.ceil(28 * detail);
+  for (let i = 0; i < clouds; i++) {
+    const v = tmpB.set(R() - 0.5, height < 1 ? R() * 0.7 : R() - 0.4, R() - 0.5);
+    v.normalize().multiplyScalar(radius * rand(0.8, 2.1));
+    emit(glowSys, pos, v, radius * 0.35, radius * rand(0.65, 1.15), rand(0.35, 0.75),
+      plasma ? COL.plasma : COL.fire2, { drag: 3, grav: plasma ? 0 : -3, endColor: cool });
+  }
+  for (let i = 0; i < sparks; i++) {
+    const v = tmpB.set(R() - 0.5, R() * 0.9, R() - 0.5).normalize().multiplyScalar(rand(8, 22));
+    emit(glowSys, pos, v, 0.115, 0.035, rand(0.35, 0.9), hot,
+      { streak: 0.038, grav: plasma ? 3 : 14, drag: 0.7, endColor: plasma ? COL.plasma : COL.spark });
+  }
+  if (!plasma) {
+    for (let i = 0; i < Math.ceil(14 * detail); i++) {
+      const offset = tmpA.copy(pos).add(tmpB.set(rand(-1, 1), rand(0, 1), rand(-1, 1)).multiplyScalar(radius * 0.32));
+      emit(smokeSys, offset, tmpC.set(rand(-1, 1), rand(1.5, 3.5), rand(-1, 1)),
+        radius * 0.4, radius * 1.35, rand(1.8, 3.2), COL.smoke,
+        { drag: 0.8, grav: -0.75, a: 0.66, fade: 1, wind: 1, endColor: ashTint });
+    }
+  }
+  flashLight(pos, color, 80, radius * 5, 0.45);
+  if (height < 1.5) {
+    burst(pos, UP, COL.dirt, Math.ceil(14 * detail), 9, 0.12, 14, 1.4);
+    shockRing(pos, radius, plasma ? 0x40ffc8 : 0xffaa55);
+    scorchDecals.put(tmpA.set(pos.x, H(pos.x, pos.z), pos.z), groundNormal(pos.x, pos.z), radius * 0.45);
+  }
 }
 
 /* ---------- oheň ---------- */
 function updateFires(dt) {
   for (const f of fireEmitters) {
-    if (Math.abs(f.pos.x - camera.position.x) > 110 || Math.abs(f.pos.z - camera.position.z) > 110) continue;
-    f.t += dt * 26 * f.size;
-    while (f.t > 1) {
+    if (f.pos.distanceToSquared(camera.position) > 110 * 110) continue;
+    const detail = fxDetail(f.pos);
+    f.t += Math.min(dt, 0.1) * 26 * f.size * detail;
+    while (f.t >= 1) {
       f.t -= 1;
-      emit(glowSys, tmpA.copy(f.pos).add(tmpB.set(rand(-0.4, 0.4) * f.size, 0, rand(-0.4, 0.4) * f.size)), tmpC.set(rand(-0.3, 0.3), rand(1.5, 3) * f.size, rand(-0.3, 0.3)), 0.9 * f.size, 0.2, rand(0.5, 0.9), R() < 0.6 ? COL.fire : COL.fire2, { fade: 1 });
-      if (R() < 0.22) emit(smokeSys, tmpA.copy(f.pos).add(tmpB.set(0, 1.2 * f.size, 0)), tmpC.set(rand(-0.4, 0.4), rand(1.5, 2.5), rand(-0.4, 0.4)), 0.8 * f.size, 3 * f.size, rand(2.5, 4), COL.smoke, { a: 0.55, fade: 1, drag: 0.3 });
+      const base = tmpA.copy(f.pos).add(tmpB.set(rand(-0.4, 0.4) * f.size, 0, rand(-0.4, 0.4) * f.size));
+      const rise = tmpC.set(rand(-0.3, 0.3), rand(1.5, 3) * f.size, rand(-0.3, 0.3));
+      emit(glowSys, base, rise, 0.85 * f.size, 0.14, rand(0.5, 0.9), COL.fire2,
+        { fade: 1, endColor: emberTint, streak: 0.16, wind: 0.35 });
+      if (R() < 0.15) emit(glowSys, base, rise.multiplyScalar(1.7), 0.075, 0.018, rand(0.6, 1.4),
+        COL.spark, { drag: 1, streak: 0.035, endColor: emberTint, wind: 1 });
+      if (R() < 0.22) emit(smokeSys, tmpA.copy(f.pos).add(tmpB.set(0, 1.2 * f.size, 0)),
+        tmpC.set(rand(-0.4, 0.4), rand(1.5, 2.5), rand(-0.4, 0.4)), 0.8 * f.size, 3 * f.size,
+        rand(2.5, 4), COL.smoke, { a: 0.55, fade: 1, drag: 0.3, wind: 1, endColor: COL.smokeLight });
     }
   }
 }
