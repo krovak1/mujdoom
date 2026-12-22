@@ -65,3 +65,29 @@ window.checkGameplay = async () => {
   }
   return channels.map(ch=>Array.from(ch,v=>Math.round(clamp(v,-1,1)*32767)));
 };
+
+window.checkRoster = () => {
+  if(!CHAR.ready) throw Error('Character rigs not ready');
+  NET.mode='host';NET.id=0;NET.gm='tdm';NET.inMatch=false;
+  NET.players.set(0,mkPlayer(0,'Test'));
+  NET.players.set(1,mkPlayer(1,'Luna'));
+  showLobby();
+  document.querySelector('[data-avatar="Alien"]').click();
+  onFromClient(1,{t:'avatar',id:'Hazmat'});
+  const wire=JSON.parse(JSON.stringify(playerList()));
+  if(wire[0][8]!=='Alien' || wire[1][8]!=='Hazmat') throw Error('Lobby mismatch');
+  NET.mode='client';NET.id=1;NET.inMatch=true;
+  syncPlayerList(wire);
+  const alien=NET.players.get(0).model;
+  const soldier=buildSoldier(0,PCOL[0],null,'Soldier');
+  if(alien.meshes.length!==soldier.meshes.length || alien.meshes[0].children.length<5) throw Error('Alien mismatch');
+  for(const rig of [alien,soldier]) {
+    rig.setGun(2);rig.play('Run_Shoot');rig.mixer.update(.25);rig.g.updateMatrixWorld(true);
+  }
+  alien.meshes.forEach((m,i)=>{
+    if(!m.matrixWorld.equals(soldier.meshes[i].matrixWorld)) throw Error('Hitbox mismatch');
+  });
+  NET.mode='host';NET.id=0;
+  onFromClient(1,{t:'avatar',id:'Enemy'});
+  if(NET.players.get(1).avatar!=='Hazmat') throw Error('Mid-round change');
+};

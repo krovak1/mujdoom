@@ -63,7 +63,10 @@ jobs:
                   wav.writeUInt16LE(4,32); wav.writeUInt16LE(16,34);
                   wav.write('data',36); wav.writeUInt32LE(wav.length-44,40);
                   for(let i=0;i<l.length;i++){wav.writeInt16LE(l[i],44+4*i);wav.writeInt16LE(r[i],46+4*i)}
-                  require('fs').writeFileSync('shots/MUJDOOM-RC6.wav',wav);
+                  require('fs').writeFileSync('shots/MUJDOOM-2.wav',wav);
+                  await p.waitForFunction(()=>window.__mujdoom.dbg.CHAR.ready,null,{polling:200});
+                  await p.evaluate(()=>window.checkRoster());
+                  await p.screenshot({path:'shots/lobby.png'});
                 }
                 await p.close();
               }

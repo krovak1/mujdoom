@@ -26,6 +26,43 @@ function Native() {
 /* ---------- model vojáka ---------- */
 const SOLD = { skin: new THREE.MeshStandardMaterial({ color: 0xc99a74, roughness: 0.7 }), gun: new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.4, metalness: 0.7 }), boot: new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.9 }), goggle: new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.1, metalness: 0.8 }) };
 /* ---------- animované postavy (Quaternius Toon Shooter, CC0) ---------- */
+const AVATARS = {Soldier:'Voják', Enemy:'Žoldák', Hazmat:'Chemik', Alien:'Ufoun'};
+const avatarId = id => typeof id==='string' && Object.hasOwn(AVATARS,id) ? id : 'Soldier';
+settings.avatar = avatarId(settings.avatar);
+const suitColors = {Soldier:0x7094a1,Enemy:0xe75f46,Hazmat:0xffba39,Alien:0x8252db};
+const originalHands = [VM.glove,VM.sleeve].map(m=>({color:m.color.clone(),map:m.map}));
+function equipHands(id) {
+  const palette = {Alien:[0x91ed5e,0x6844af],Hazmat:[0x242c33,0xe29d23],Enemy:[0x343b45,0x963c30]}[id];
+  [VM.glove,VM.sleeve].forEach((mat,i)=>{
+    mat.color.copy(originalHands[i].color);
+    if(palette) mat.color.setHex(palette[i]);
+    mat.map=palette?null:originalHands[i].map;
+    mat.needsUpdate=true;
+  });
+}
+// Zásahové zóny jsou shodné s vojákem. Vzhled sleduje jeho animovanou kostru.
+function alienSuit(meshes, mats, color) {
+  const skin=toonMat(0x87dd5a), shell=toonMat(0xe4f0ee,{m:0.23}), trim=toonMat(color);
+  mats.push(skin,shell,trim);
+  const [head,chest,hips,...limbs]=meshes;
+  tp(head,tSph(),skin,0,0,0,0.51,0.5,0.48);
+  tp(head,tSph(),skin,0,-0.26,0.11,0.32,0.25,0.32);
+  for(const sign of [-1,1]){
+    bigEye(head,sign*0.205,-0.03,0.405,0.167,0.136,0.35,sign);
+    tp(head,tCyl(0.018,0.024,0.32),trim,sign*0.21,0.56,0,1,1,1,0,0,-sign*0.37);
+    tp(head,tSph(),glowGreen,sign*0.27,0.71,0,0.066,0.066,0.066);
+    tp(chest,tSph(),trim,sign*0.49,0.28,0,0.2,0.21,0.41);
+  }
+  tp(chest,tRBox(1,1,1,0.26),shell,0,0,0);
+  tp(chest,tRBox(0.72,0.74,0.42,0.13),trim,0,0,-0.53);
+  tp(chest,tSph(),glowGreen,0,0.15,0.49,0.12,0.12,0.05);
+  tp(hips,tRBox(1,1,1,0.24),trim,0,0,0);
+  limbs.forEach((limb,i)=>{
+    const arm=i%4>=2, lower=i%2;
+    tp(limb,tRBox(1,1,1,0.29),arm&&lower?skin:shell,0,0,0);
+    if(lower) tp(limb,tRBox(1.09,0.34,1.15,0.12),arm?skin:trim,0,0.38,0);
+  });
+}
 const CHAR = { ready: false, src: {}, scale: 1 };
 const CHAR_WEAP = ['AK', 'GrenadeLauncher', 'Knife_1', 'Knife_2', 'Pistol', 'Revolver', 'Revolver_Small', 'RocketLauncher', 'ShortCannon', 'Shotgun', 'Shovel', 'SMG', 'Sniper', 'Sniper_2'];
 const WI_GUN = ['Pistol', 'AK', 'Shotgun', 'ShortCannon', 'RocketLauncher'];
@@ -46,11 +83,12 @@ const HEAD_BOX = { Soldier: [[0, 2.1, 0.22], [0.9, 0.82, 0.9]], Enemy: [[0, 1.95
     let hy = 0; o.traverse((b) => { if (b.isBone && b.name === 'Head') hy = b.getWorldPosition(new V3()).y; });
     CHAR.scale = hy > 0 ? 1.62 / hy : 1;
     CHAR.ready = true;
+    if (!$('mp').classList.contains('hidden')) drawRoster();
     for (const pl of NET.players.values()) if (pl.model && !pl.model.glb) { pl.modelKey = null; ensureModel(pl); }
   }, undefined, () => {});
 })();
-function buildChar(id, color, teamColor) {
-  const kind = teamColor ? (teamColor === TEAMC[0] ? 'Enemy' : 'Soldier') : ['Soldier', 'Enemy', 'Hazmat'][id % 3];
+function buildChar(id, color, teamColor, avatar) {
+  const kind=avatar==='Alien'?'Soldier':avatar;
   const src = CHAR.src[kind], root = cloneSkinned(src.scene);
   root.scale.setScalar(CHAR.scale);
   const g = new THREE.Group(); g.rotation.order = 'YXZ'; g.add(root);
@@ -81,6 +119,14 @@ function buildChar(id, color, teamColor) {
     if (ul && ll) { seg(ul, wp(ul), wp(ll), 0.16, 'limb'); const k = wp(ll); seg(ll, k, new V3(k.x, 0.05, k.z), 0.15, 'limb'); }
     if (ua && la) { seg(ua, wp(ua), wp(la), 0.12, 'limb'); const hd = la.children.find((c) => c.isBone); seg(la, wp(la), hd ? wp(hd) : wp(la).add(new V3(0, -0.3, 0)), 0.12, 'limb'); }
   }
+  if (avatar==='Alien') {
+    root.traverse(o=>{
+      if(!o.isMesh || meshes.includes(o)) return;
+      for(let node=o;node;node=node.parent) if(CHAR_WEAP.includes(node.name)) return;
+      o.visible=false;
+    });
+    alienSuit(meshes,mats,teamColor || color);
+  }
   acts.Idle_Shoot.stop();
   const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.55); flash.visible = false; g.add(flash);
   acts.Death.setLoop(THREE.LoopOnce, 1); acts.Death.clampWhenFinished = true;
@@ -91,8 +137,8 @@ function buildChar(id, color, teamColor) {
   m.setGun(1); m.play('Idle_Shoot', 0);
   return m;
 }
-function buildSoldier(id, color, teamColor) {
-  if (CHAR.ready) return buildChar(id, color, teamColor);
+function buildSoldier(id, color, teamColor, avatar='Soldier') {
+  if (CHAR.ready) return buildChar(id, color, teamColor, avatarId(avatar));
   const g = new THREE.Group(); g.rotation.order = 'YXZ';
   const uni = new THREE.MeshStandardMaterial({ color: teamColor ? new THREE.Color(teamColor).lerp(new THREE.Color(0x4a4a40), 0.55) : 0x5a6040, roughness: 0.9 });
   const vest = new THREE.MeshStandardMaterial({ color: teamColor ? new THREE.Color(teamColor).lerp(new THREE.Color(0x202020), 0.65) : new THREE.Color(color).lerp(new THREE.Color(0x30352a), 0.72), roughness: 0.8 });
@@ -139,16 +185,16 @@ function nameTag(text, color) {
   return s;
 }
 function mkPlayer(id, name) {
-  return { id, name, team: 0, kills: 0, deaths: 0, score: 0, hp: 100, maxHp: 100, armor: 0, dead: false, respT: 0, lastHurt: -99, regenBonus: 0, regenMul: 1, vamp: 0,
+  return { id, name, avatar: ['Soldier','Enemy','Hazmat'][id%3], team: 0, kills: 0, deaths: 0, score: 0, hp: 100, maxHp: 100, armor: 0, dead: false, respT: 0, lastHurt: -99, regenBonus: 0, regenMul: 1, vamp: 0,
     pos: new V3(), vel: new V3(), yaw: 0, pitch: 0, wi: 1, flags: 0, buf: [], model: null, tag: null, flashT: 0, lastSt: 0, phase: 0 };
 }
 function playerColor(pl) { return NET.gm === 'tdm' ? TEAMC[pl.team] : PCOL[pl.id % PCOL.length]; }
 function ensureModel(pl) {
   if (pl.id === NET.id) return;
-  const key = NET.gm + ':' + pl.team;
+  const key = NET.gm + ':' + pl.team + ':' + pl.avatar;
   if (pl.model && pl.modelKey === key) return;
   if (pl.model) scene.remove(pl.model.g);
-  pl.model = buildSoldier(pl.id, playerColor(pl), NET.gm === 'tdm' ? TEAMC[pl.team] : null); pl.modelKey = key;
+  pl.model = buildSoldier(pl.id, playerColor(pl), NET.gm === 'tdm' ? TEAMC[pl.team] : null, pl.avatar); pl.modelKey = key;
   pl.tag = nameTag(pl.name, playerColor(pl)); pl.model.g.add(pl.tag);
   pl.model.g.visible = false; scene.add(pl.model.g);
   rebuildShootables();
@@ -207,7 +253,7 @@ async function hostGame() {
     await connectWs(url, 'host');
   } catch (e) { NET.mode = 'sp'; if (nat && nat.canHost) nat.stopHost(); mpError(e.message); return; }
   NET.players.clear();
-  const me = mkPlayer(NET.id, NET.name); NET.players.set(NET.id, me);
+  const me = mkPlayer(NET.id, NET.name); me.avatar=settings.avatar; NET.players.set(NET.id, me);
   NET.inMatch = false; NET.ended = false;
   sendInfo();
   showLobby();
@@ -216,6 +262,7 @@ async function joinGame(ip, port) {
   NET.mode = 'client';
   try { await connectWs('ws://' + ip + ':' + (port || NET.port), 'client'); }
   catch (e) { NET.mode = 'sp'; mpError(e.message); return; }
+  wsSend({t:'avatar',id:settings.avatar});
   $('lobWait').textContent = 'Připojeno, čekám na hostitele…';
   showLobby();
 }
@@ -225,6 +272,7 @@ function leaveMP(msg) {
   if (ws) try { ws.close(); } catch (e) { /* nic */ }
   if (wasHost) { const nat = Native(); if (nat && nat.canHost) nat.stopHost(); }
   for (const pl of NET.players.values()) dropModel(pl);
+  equipHands('Soldier');
   NET.players.clear(); NET.mode = 'sp'; NET.inMatch = false; P.dead = false;
   enemies.forEach((e) => scene.remove(e.g)); enemies.length = 0;
   G.state = 'menu'; document.exitPointerLock(); $('hud').classList.add('hidden'); $('board').classList.add('hidden');
@@ -238,12 +286,12 @@ function sendInfo() {
 }
 
 /* ---------- lobby ---------- */
-function playerList() { return [...NET.players.values()].map((p) => [p.id, p.name, p.team, p.kills, p.deaths, p.score, p.dead ? 1 : 0, p.ping || 0]); }
+function playerList() { return [...NET.players.values()].map((p) => [p.id, p.name, p.team, p.kills, p.deaths, p.score, p.dead ? 1 : 0, p.ping || 0, p.avatar]); }
 function balanceTeam() { let a = 0, b = 0; for (const p of NET.players.values()) p.team ? b++ : a++; return a <= b ? 0 : 1; }
 function onHostMsg(m) {
   if (m.t === 'join') {
     if (NET.players.size >= 8) removeBot(); // skutečný hráč má přednost před botem
-    const pl = mkPlayer(m.id, m.name); pl.team = balanceTeam(); pl.plat = m.plat;
+    const pl = mkPlayer(m.id, m.name); pl.team = balanceTeam(); pl.plat = m.plat; pl.awaitingAvatar=NET.inMatch;
     NET.players.set(m.id, pl);
     toClient(m.id, { t: 'w', id: m.id, gm: NET.gm, map: NET.map, limit: NET.limit, diff: settings.difficulty, ver: VERSION });
     bcast({ t: 'pl', l: playerList() });
@@ -268,6 +316,13 @@ function onFromClient(from, m) {
       pl.buf.push([now, m.p[0], m.p[1], m.p[2], m.y, m.pi, m.f]); if (pl.buf.length > 30) pl.buf.shift();
       break;
     }
+    case 'avatar':
+      if (NET.inMatch && !pl.awaitingAvatar) break;
+      pl.awaitingAvatar=false;
+      pl.avatar=avatarId(m.id);
+      if (NET.inMatch) ensureModel(pl);
+      bcast({t:'pl',l:playerList()});renderLobby();
+      break;
     case 'team': if (!NET.inMatch && NET.gm === 'tdm') { pl.team = 1 - pl.team; bcast({ t: 'pl', l: playerList() }); renderLobby(); } break;
     case 'sh': bcast({ t: 'sh', i: from, o: m.o, e: m.e, w: m.w }, from); remoteShot(from, m.o, m.e, m.w); break;
     case 'hit': {
@@ -334,10 +389,12 @@ function onClientMsg(m) {
 }
 function syncPlayerList(l) {
   const seen = new Set();
-  for (const [id, name, team, k, d, s, dead] of l) {
+  for (const [id, name, team, k, d, s, dead, , avatar] of l) {
     seen.add(id);
     let pl = NET.players.get(id);
     if (!pl) { pl = mkPlayer(id, name); NET.players.set(id, pl); }
+    pl.avatar=avatarId(avatar);
+    if (NET.inMatch && id===NET.id) equipHands(pl.avatar);
     pl.name = name; pl.team = team; pl.kills = k; pl.deaths = d; pl.score = s; pl.dead = !!dead;
     if (NET.inMatch) ensureModel(pl);
   }
@@ -362,6 +419,7 @@ function startMatchLocal(m) {
   SFX.init();
   loadMap(NET.map); applyQuality();
   resetGame();
+  equipHands(NET.players.get(NET.id)?.avatar || settings.avatar);
   NET.spawns = computeSpawns();
   if (NET.gm !== 'coop') {
     G.interT = 0; G.list = []; G.wave = 0;
@@ -691,7 +749,51 @@ function netTick(dt) {
 
 /* ---------- UI: multiplayer menu, lobby, tabulka ---------- */
 const LIMITS = [10, 20, 30, 50];
+// Jediný malý náhledový renderer pro čtyři statické portréty.
+function drawRoster() {
+  const row=$('roster');
+  if (!row.childElementCount) {
+    for(const [id,title] of Object.entries(AVATARS)){
+      const b=document.createElement('button'), c=document.createElement('canvas');
+      b.type='button'; b.dataset.avatar=id; b.title=title;
+      c.width=196;c.height=154;c.setAttribute('aria-hidden','true');
+      b.append(c,document.createTextNode(title));
+      b.onclick=()=>{
+        if (NET.inMatch) return;
+        settings.avatar=id; saveSettings();
+        if (isHost()) {
+          NET.players.get(NET.id).avatar=id;
+          bcast({t:'pl',l:playerList()});renderLobby();
+        } else if (isClient()) wsSend({t:'avatar',id});
+        drawRoster();
+      };
+      row.append(b);
+    }
+  }
+  for(const button of row.children) button.setAttribute('aria-pressed',String(button.dataset.avatar===settings.avatar));
+  if(!CHAR.ready || row.dataset.ready) return;
+  row.dataset.ready='1';
+  const studio=new THREE.Scene(), lens=new THREE.PerspectiveCamera(36,196/154,0.05,10);
+  const light=new THREE.DirectionalLight(0xffefd7,2.4);light.position.set(3,5,4);
+  const rim=new THREE.DirectionalLight(0x65fff0,3.8);rim.position.set(-2,1,-2);
+  studio.add(light,rim,new THREE.HemisphereLight(0xdaecff,0xa0a5bc,1.65));
+  const photo=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  photo.setSize(196,154);
+  for(const b of row.children) {
+    const id=b.dataset.avatar, avatar=buildSoldier(1,suitColors[id],null,id);
+    avatar.mixer.update(0.05); avatar.g.rotation.y=-0.3;
+    studio.add(avatar.g);
+    const y=HEAD_BOX[id==='Alien'?'Soldier':id][0][1]-0.29;
+    lens.position.set(0,y,2.98);lens.lookAt(0,y,0);
+    photo.render(studio,lens);
+    b.firstChild.getContext('2d').drawImage(photo.domElement,0,0);
+    studio.remove(avatar.g);
+    avatar.mats.forEach(m=>m.dispose());
+  }
+  photo.dispose();
+}
 function showMpMain() {
+  drawRoster();
   $('mpMain').classList.remove('hidden'); $('mpLobby').classList.add('hidden');
   $('mpName').value = NET.name;
   const nat = Native();
@@ -728,6 +830,7 @@ function renderHosts() {
   }
 }
 function showLobby() {
+  drawRoster();
   showOverlay('mp'); $('mpMain').classList.add('hidden'); $('mpLobby').classList.remove('hidden');
   renderLobby();
 }
@@ -736,7 +839,7 @@ function renderLobby() {
   $('lobInfo').textContent = `${MODES[NET.gm]} · ${MAPS[NET.map] ? MAPS[NET.map].name : NET.map}` + (NET.gm === 'coop' ? '' : ` · do ${NET.gm === 'tdm' ? NET.limit * 2 : NET.limit} zabití`);
   $('lobIps').innerHTML = isHost() ? `Ostatní se připojí přes <b>Multiplayer → Připojit</b>, hra se jim zobrazí sama.<br>IP adresa pro ruční připojení: <b>${NET.ips.join(', ') || '?'}</b>` : '';
   const pl = [...NET.players.values()];
-  $('lobPlayers').innerHTML = (NET.gm === 'tdm' ? [0, 1] : [null]).map((tm) => `<div class="lobTeam">${tm === null ? '' : `<h3 style="color:#${new THREE.Color(TEAMC[tm]).getHexString()}">${TEAMN[tm]}</h3>`}${pl.filter((p) => tm === null || p.team === tm).map((p) => `<div class="lobP" style="border-color:#${new THREE.Color(playerColor(p)).getHexString()}">${p.name}${p.id === NET.id ? ' (ty)' : ''}${p.id === 0 ? ' ★' : ''}</div>`).join('')}</div>`).join('');
+  $('lobPlayers').innerHTML = (NET.gm === 'tdm' ? [0, 1] : [null]).map((tm) => `<div class="lobTeam">${tm === null ? '' : `<h3 style="color:#${new THREE.Color(TEAMC[tm]).getHexString()}">${TEAMN[tm]}</h3>`}${pl.filter((p) => tm === null || p.team === tm).map((p) => `<div class="lobP" style="border-color:#${new THREE.Color(playerColor(p)).getHexString()}">${p.name}${p.id === NET.id ? ' (ty)' : ''}${p.id === 0 ? ' ★' : ''} · ${AVATARS[avatarId(p.avatar)]}</div>`).join('')}</div>`).join('');
   $('lobStart').classList.toggle('hidden', !isHost());
   $('lobTeam').classList.toggle('hidden', NET.gm !== 'tdm');
   $('lobBots').classList.toggle('hidden', !isHost());

@@ -165,6 +165,40 @@ const mapMarks = [];
 const crystals = [];
 const flickerLamps = [];
 let terrain = null, staticShootables = [];
+// V hratelné oblasti dělíme velké trojúhelníky. Při průchodu blízkou
+// ořezovou rovinou nemá jeden vrchol ovlivnit celé popředí. H() zachovává
+// výšky původní triangulace i na švech, barvy interpolujeme stejně.
+function refineGround(geo,size,seg) {
+  const pos=geo.attributes.position, col=geo.attributes.color;
+  const cell=size/seg, parts=Math.round(cell), span=Math.ceil((BOUND+cell)/cell);
+  const a=seg/2-span,b=seg/2+span, count=(b-a)*parts;
+  const keep=[], positions=Array.from(pos.array), colors=Array.from(col.array);
+  const uv=Array.from(geo.attributes.uv.array);
+  for(let j=0;j<seg;j++)for(let i=0;i<seg;i++){
+    if(i>=a && i<b && j>=a && j<b) continue;
+    const start=(j*seg+i)*6;
+    for(let k=0;k<6;k++) keep.push(geo.index.array[start+k]);
+  }
+  for(let j=0;j<=count;j++)for(let i=0;i<=count;i++){
+    const x=(i/parts-span)*cell,z=(j/parts-span)*cell;
+    const ix=Math.floor(i/parts), iz=Math.floor(j/parts);
+    const u=i/parts-ix,v=j/parts-iz;
+    const tl=(a+iz)*(seg+1)+a+ix,br=tl+seg+2;
+    const p=positions.length/3;
+    positions.push(x,H(x,z),z);
+    uv.push(x/size+0.5,0.5-z/size);
+    for(let k=0;k<3;k++){
+      const c0=col.array[tl*3+k], c1=col.array[(tl+1)*3+k];
+      const c2=col.array[(br-1)*3+k], c3=col.array[br*3+k];
+      colors.push(u+v<=1 ? c0*(1-u-v)+c1*u+c2*v : c3*(u+v-1)+c1*(1-v)+c2*(1-u));
+    }
+    if(i<count && j<count) keep.push(p,p+count+1,p+1,p+count+1,p+count+2,p+1);
+  }
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.deleteAttribute('normal');geo.setIndex(keep);
+}
 function makeTerrain(size, seg, mat, colorFn, surf = 'dirt') {
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
@@ -174,6 +208,7 @@ function makeTerrain(size, seg, mat, colorFn, surf = 'dirt') {
     pos.setY(i, curH(x, z)); colorFn(c, x, z); cols.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  if (MAP.id!=='park') refineGround(geo,size,seg);
   geo.computeVertexNormals();
   const t = new THREE.Mesh(geo, mat);
   t.receiveShadow = true; t.userData.surf = surf;

@@ -296,3 +296,9 @@ html.touch #menu .menuSection .touchOnly{display:flex}
   #menu .mapSwitch button{padding:3px 12px}
   #menu .menuSection summary{padding:10px 0}
 }
+#roster{display:flex;justify-content:center;gap:8px;margin:16px auto 10px;width:min(510px,100%)}
+#roster button{flex:1;min-width:0;background:linear-gradient(150deg,#233448,#091522);color:#e0e9ef;border:1px solid #53667c;cursor:pointer;border-radius:7px;padding:0 0 7px;font:700 13px 'Segoe UI',sans-serif}
+#roster canvas{display:block;width:100%;margin-bottom:5px}
+#roster button[aria-pressed=true]{color:#8bffe0;border-color:#8bffe0;background:radial-gradient(ellipse at center,#287667,#0c2125);box-shadow:0 0 0 1px #8bffe0}
+#roster button:hover,#roster button:focus-visible{outline:2px solid #ffc85b}
+@media(max-height:550px){#roster{max-width:330px;margin:8px auto}#roster canvas{max-height:48px;object-fit:contain}}
