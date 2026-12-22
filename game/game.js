@@ -3452,7 +3452,7 @@ function modelHunter(e) {
   tp(body, tSph(), skin, 0, 0, 0, 0.36, 0.3, 0.6);                              // tělo
   for (let i = 0; i < 3; i++) tp(body, tTorus(0.3 - Math.abs(i - 1) * 0.05, 0.035), stripe, 0, 0.02, 0.28 - i * 0.24, 1.15, 0.95, 1, 0, 0, 0).scale.set(1.15, 0.95, 1);
   for (let i = 0; i < 4; i++) tp(body, tCone(0.06, 0.2), spike, 0, 0.3, 0.3 - i * 0.18, 1, 1, 1, -0.35);
-  tp(body, tCone(0.07, 0.42), stripe, 0, 0.06, -0.7, 1, 1, 1, -Math.PI / 2 - 0.35);  // ocas
+  e.tail = tp(body, tCone(0.07, 0.42), stripe, 0, 0.06, -0.7, 1, 1, 1, -Math.PI / 2 - 0.35);  // ocas
   const head = tp(body, tSph(), skin, 0, 0.1, 0.58, 0.26, 0.24, 0.26); head.userData.head = true;
   const eyeW = tp(body, tSph(), T_SHINE, 0, 0.16, 0.76, 0.13, 0.13, 0.08); eyeW.userData.head = true; // velké oko
   const pupil = tp(body, tSph(), T_EYE, 0, 0.16, 0.83, 0.07, 0.08, 0.03); pupil.userData.head = true;
@@ -3555,6 +3555,38 @@ function modelBrute(e, boss) {
   e.muzzle = e.muzzles[0];
 }
 
+// Sestavit až po registraci zásahových zón. Dekorace nemají vlastní zásahy.
+function rigEnemy(e) {
+  const { g, type } = e;
+  e.motionTime = e.phase;
+  e.impactT = 0;
+  e.pitch = e.roll = 0;
+  if (type === 'hunter') {
+    e.pose = e.body;
+    return;
+  }
+  const height = type === 'grey' ? 0.84 : type === 'drone' ? 0 : 1.15;
+  const pose = e.pose = pivot(g, 0, height, 0);
+  for (const child of [...g.children]) {
+    if (child === pose || e.legs?.includes(child)) continue;
+    child.position.y -= height;
+    pose.add(child);
+  }
+  if (type === 'drone') {
+    // Světelný prstenec pod diskem.
+    tp(e.saucer, tTorus(0.46, 0.018), glowGreen, 0, -0.164, 0, 1, 1, 1, Math.PI / 2).castShadow = false;
+  } else if (type === 'grey') {
+    tp(pose, tTorus(0.085, 0.016), e.mats[2], 0, 1.2 - height, 0.194);
+    tp(pose, tRBox(0.28, 0.38, 0.14, 0.045), e.mats[2], 0, 1.17 - height, -0.21);
+    tp(pose, EG.box, glowGreen, 0, 1.18 - height, -0.282, 0.16, 0.045, 0.01).castShadow = false;
+  } else {
+    for (const side of [-1, 1]) {
+      tp(pose, EG.box, type === 'boss' ? glowPurple : glowOrange,
+        side * 0.305, 1.82 - height, 0.323, 0.12, 0.055, 0.015, 0, 0, side * 0.32).castShadow = false;
+    }
+  }
+}
+
 /* =====================================================================
    UFOUNI
    ===================================================================== */
@@ -3625,6 +3657,7 @@ function createEnemy(type, x, z) {
   for (const l of e.legs || []) l.traverse((o) => { if (o.isMesh && !o.userData.head) o.userData.limb = true; });
   for (const a of e.arms || []) (a.sh || a).traverse((o) => { if (o.isMesh && !o.userData.head) o.userData.limb = true; });
   g.traverse((o) => { if (o.isMesh) { o.userData.enemy = e; e.meshes.push(o); } });
+  rigEnemy(e);
   enemies.push(e);
   return e;
 }
@@ -3835,7 +3868,7 @@ function updateEnemies(dt) {
     // cíl = nejbližší živý hráč
     let tg = null, bd = 1e9;
     for (const t of TG) { const d = (t.pos.x - gp.x) ** 2 + (t.pos.z - gp.z) ** 2; if (d < bd) { bd = d; tg = t; } }
-    if (!tg) { e.hasLos = false; e.burstLeft = 0; animateWalk(e, 0, dt); continue; }
+    if (!tg) { e.hasLos = false; e.burstLeft = 0; animateEnemy(e, 0, dt); continue; }
     if (e.tg && e.tg.id !== tg.id) e.losT = 0;
     e.tg = tg;
     pe.set(tg.pos.x, tg.pos.y + tg.eye, tg.pos.z);
@@ -3848,7 +3881,6 @@ function updateEnemies(dt) {
       e.hasLos = dist < 170 && lineOfSight(tmpB.set(gp.x, gp.y + (T.fly ? 0 : T.eye * T.scale), gp.z), pe);
       if (e.hasLos && !had && e.seenT <= 0) e.seenT = G.time;
     }
-    if (e.hitT > 0) { e.hitT -= dt; if (e.hitT <= 0) e.mats.forEach((m) => (m.emissiveIntensity = 0)); }
     if (e.flinchT > 0) e.flinchT -= dt;
     e.meleeCD -= dt;
     const ox = gp.x, oz = gp.z;
@@ -3895,7 +3927,7 @@ function updateEnemies(dt) {
     if ((mx || mz) && spd > 0 && moved < spd * dt * 0.3) { e.stuckT += dt; if (e.stuckT > 1.2) { e.detour = (R() < 0.5 ? -1 : 1) * rand(0.9, 1.6); e.detourT = rand(0.5, 1.0); e.stuckT = 0; } }
     else e.stuckT = Math.max(0, e.stuckT - dt);
     e.g.rotation.y = lerpAngle(e.g.rotation.y, Math.atan2(pd.x, pd.z), damp(e.type === 'hunter' ? 12 : 7, dt));
-    animateWalk(e, moved / Math.max(dt, 1e-4), dt);
+    animateEnemy(e, moved / Math.max(dt, 1e-4), dt);
 
     // střelba
     if (e.type === 'boss') {
@@ -3909,7 +3941,6 @@ function updateEnemies(dt) {
         e.nextShot = G.time + (e.burstLeft > 0 ? T.gap : rand(T.pause[0], T.pause[1]) * D().pause);
       }
     } else if (e.burstLeft > 0) { e.burstLeft = 0; e.nextShot = G.time + rand(0.5, 1); }
-    if (e.core) { const k = 1 + Math.sin(G.time * 6) * 0.15, cs = e.coreS || [0.14, 0.14, 0.08]; e.core.scale.set(cs[0] * k, cs[1] * k, cs[2]); }
   }
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].remove) enemies.splice(i, 1);
   G.boss = bossAlive;
@@ -3926,8 +3957,7 @@ function updateDrone(e, dt, dist, pd) {
   gp.add(tmpB.copy(e.knock).multiplyScalar(dt)); e.knock.multiplyScalar(1 - damp(4, dt));
   gp.x = clamp(gp.x, -BOUND, BOUND); gp.z = clamp(gp.z, -BOUND, BOUND);
   e.g.rotation.y = lerpAngle(e.g.rotation.y, Math.atan2(pd.x, pd.z), damp(6, dt));
-  e.g.rotation.z = Math.sin(G.time * 1.7 + e.phase) * 0.15;
-  e.saucer.rotation.y += dt * 4;
+  animateEnemy(e, 0, dt);
   if (e.T.bolt && e.hasLos && dist < 80 && G.time - e.seenT > 0.5) {
     if (e.burstLeft <= 0 && G.time >= e.nextShot) e.burstLeft = e.T.burst;
     if (e.burstLeft > 0 && G.time >= e.nextShot) {
@@ -3936,28 +3966,75 @@ function updateDrone(e, dt, dist, pd) {
     }
   }
 }
-function animateWalk(e, sp, dt) {
-  const amp = Math.min(sp / (e.type === 'hunter' ? 6 : 3), 1);
-  e.phase += sp * dt * (e.type === 'hunter' ? 1.6 : e.type === 'grey' ? 2.6 : 1.5);
-  if (e.type === 'hunter') {
-    for (let i = 0; i < 4; i++) { const o = i === 0 || i === 3 ? 0 : Math.PI; e.legs[i].rotation.x = Math.sin(e.phase + o) * 0.7 * amp; }
-    e.body.position.y = 0.7 + Math.abs(Math.sin(e.phase)) * 0.06 * amp;
-    e.body.rotation.x = e.air ? -0.4 : 0;
+// Bod zásahu je dostupný i vzdáleným hráčům. Převod do os protivníka
+// nepoužívá inverzi matice během zhmotnění (měřítko může být nulové).
+function enemyImpact(e, point, head) {
+  const dx = point.x - e.g.position.x, dz = point.z - e.g.position.z;
+  const yaw = e.g.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
+  const k = (head ? 0.26 : 0.16) * (e.type === 'boss' ? 0.4 : e.type === 'brute' ? 0.65 : 1);
+  const radius = Math.max(0.1, e.r);
+  e.roll = k * clamp((dx * c - dz * s) / radius, -1, 1);
+  e.pitch = -k * clamp((dx * s + dz * c) / radius, -1, 1);
+  e.impactT = 0.24;
+  e.hitT = 0.09;
+  for (const m of e.mats) {
+    m.emissive.setHex(head ? 0xffb568 : 0xffffff);
+    m.emissiveIntensity = head ? 0.95 : 0.6;
+  }
+}
+
+function animateEnemy(e, sp, dt) {
+  e.motionTime += dt;
+  if (e.hitT > 0) {
+    const remain = Math.max(0, e.hitT - dt);
+    for (const m of e.mats) m.emissiveIntensity *= remain / e.hitT;
+    e.hitT = remain;
+  }
+  e.impactT = Math.max(0, e.impactT - dt);
+  const t = e.impactT / 0.24;
+  const kick = t * t * Math.min(1, (1 - t) * 7);
+  const pose = e.pose, breath = Math.sin(e.motionTime * 2.8);
+  pose.rotation.x = e.pitch * kick;
+  pose.rotation.z = e.roll * kick;
+  if (e.T.fly) {
+    pose.rotation.z += Math.sin(e.motionTime * 1.7) * 0.15;
+    e.saucer.rotation.y += dt * 4;
     return;
   }
-  for (let i = 0; i < 2; i++) {
-    const o = i ? Math.PI : 0;
-    e.legs[i].rotation.x = Math.sin(e.phase + o) * 0.55 * amp;
-    e.knees[i].rotation.x = Math.max(0, Math.sin(e.phase + o + 1.6)) * 0.9 * amp;
+  const amp = Math.min(sp / (e.type === 'hunter' ? 6 : 3), 1);
+  e.phase += sp * dt * (e.type === 'hunter' ? 1.6 : e.type === 'grey' ? 2.6 : 1.5);
+  const step = Math.sin(e.phase) * amp;
+  if (e.type === 'hunter') {
+    const airborne = e.remote ? e.g.position.y > H(e.g.position.x, e.g.position.z) + 0.12 : e.air;
+    for (let i = 0; i < 4; i++) {
+      const stride = i === 0 || i === 3 ? step : -step;
+      e.legs[i].rotation.x = airborne ? (i < 2 ? -0.7 : 0.7) : stride * 0.7;
+      e.knees[i].rotation.x = airborne ? 0.45 : Math.max(0, stride) * 0.32;
+    }
+    pose.position.y = 0.7 + Math.abs(step) * 0.06 + breath * 0.012;
+    pose.rotation.x += airborne ? -0.4 : 0;
+    e.tail.rotation.z = Math.sin(e.motionTime * 4) * 0.22 + step * 0.25;
+    return;
   }
-  if (e.type === 'grey') e.arms[0].sh.rotation.x = -0.2 + Math.sin(e.phase) * 0.4 * amp;
+  pose.rotation.x += breath * 0.018 + amp * 0.045;
+  pose.rotation.z += step * 0.035;
+  pose.rotation.y = -step * 0.075;
+  for (let i = 0; i < 2; i++) {
+    e.legs[i].rotation.x = (i ? -step : step) * 0.55;
+    e.knees[i].rotation.x = Math.max(0, Math.sin(e.phase + (i ? Math.PI : 0) + 1.6)) * 0.9 * amp;
+  }
+  if (e.type !== 'boss') e.arms[0].sh.rotation.x = -0.2 - step * 0.4;
+  if (e.core) {
+    const pulse = 1 + Math.sin(e.motionTime * 6) * 0.15;
+    e.core.scale.set(e.coreS[0] * pulse, e.coreS[1] * pulse, e.coreS[2]);
+  }
 }
 
 /* ---------- zásah a smrt ---------- */
 function hurtEnemy(e, dmg, head, point, dir, o = {}) {
   if (e.dead) return false;
   if (isClient()) { // klient jen hlásí zásah hostiteli
-    e.mats.forEach((m) => { if (m.emissive) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.6; } }); e.hitT = 0.07;
+    enemyImpact(e, point, head);
     burst(point, dir.clone().negate(), COL.blood, head ? 16 : 8, 3.5, 0.05, 9.8, 0.6);
     damageNumber(point, dmg, head);
     wsSend({ t: 'hit', k: 'e', i: e.eid, d: r2(dmg), h: head ? 1 : 0, p: [r2(point.x), r2(point.y), r2(point.z)] });
@@ -3966,7 +4043,7 @@ function hurtEnemy(e, dmg, head, point, dir, o = {}) {
   }
   e.hp -= dmg;
   if (isHost()) bcast({ t: 'eh', i: e.eid, p: [r2(point.x), r2(point.y), r2(point.z)], h: head ? 1 : 0 }, o.by);
-  e.mats.forEach((m) => { if (m.emissive) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.6; } }); e.hitT = 0.07;
+  enemyImpact(e, point, head);
   e.flinchT = Math.max(e.flinchT, e.type === 'boss' ? 0.05 : 0.15);
   if (e.seenT <= 0) e.seenT = G.time - 0.3;
   burst(point, dir.clone().negate(), COL.blood, head ? 16 : 8, 3.5, 0.05, 9.8, 0.6);
@@ -5107,7 +5184,7 @@ function onClientMsg(m) {
     case 'rs': respawnLocal(m.p, m.y, !!m.f); break;
     case 'kf': addKillFeed(m.h, !!m.hs); break;
     case 'kp': onNetKill(m.pts, m.n, !!m.h, !!m.g); break;
-    case 'eh': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) { const pt = new V3(...m.p); burst(pt, null, COL.blood, m.h ? 14 : 7, 3.5, 0.05, 9.8, 0.6); e.mats.forEach((mm) => { if (mm.emissive) { mm.emissive.setHex(0xffffff); mm.emissiveIntensity = 0.6; } }); e.hitT = 0.07; } break; }
+    case 'eh': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) { const pt = new V3(...m.p); burst(pt, null, COL.blood, m.h ? 14 : 7, 3.5, 0.05, 9.8, 0.6); enemyImpact(e, pt, m.h); } break; }
     case 'ek': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) enemyDeathFX(e, !!m.h, !!m.g, new V3(...m.f)); break; }
     case 'ph': { const pt = new V3(...m.p); burst(pt, null, new THREE.Color(0x8a0a0a), 8, 3, 0.05, 9.8, 0.5); break; }
     case 'bm': doBeamSpawn(m.x, m.z, m.k, 1.8); break;
@@ -5422,9 +5499,7 @@ function updateRemoteEnemies(dt) {
     const s = lerpBuf(e.nb.map((q) => [q[0], q[1], q[2], q[3], q[4], 0, 0]), t); if (!s) continue;
     const ox = e.g.position.x, oz = e.g.position.z;
     e.g.position.set(s[1], s[2], s[3]); e.g.rotation.y = s[4];
-    if (e.hitT > 0) { e.hitT -= dt; if (e.hitT <= 0) e.mats.forEach((m) => (m.emissiveIntensity = 0)); }
-    if (e.type === 'drone') { e.saucer.rotation.y += dt * 4; continue; }
-    animateWalk(e, Math.hypot(e.g.position.x - ox, e.g.position.z - oz) / Math.max(dt, 1e-4), dt);
+    animateEnemy(e, Math.hypot(e.g.position.x - ox, e.g.position.z - oz) / Math.max(dt, 1e-4), dt);
   }
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].remove) enemies.splice(i, 1);
 }

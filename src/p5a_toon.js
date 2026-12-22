@@ -76,7 +76,7 @@ function modelHunter(e) {
   tp(body, tSph(), skin, 0, 0, 0, 0.36, 0.3, 0.6);                              // tělo
   for (let i = 0; i < 3; i++) tp(body, tTorus(0.3 - Math.abs(i - 1) * 0.05, 0.035), stripe, 0, 0.02, 0.28 - i * 0.24, 1.15, 0.95, 1, 0, 0, 0).scale.set(1.15, 0.95, 1);
   for (let i = 0; i < 4; i++) tp(body, tCone(0.06, 0.2), spike, 0, 0.3, 0.3 - i * 0.18, 1, 1, 1, -0.35);
-  tp(body, tCone(0.07, 0.42), stripe, 0, 0.06, -0.7, 1, 1, 1, -Math.PI / 2 - 0.35);  // ocas
+  e.tail = tp(body, tCone(0.07, 0.42), stripe, 0, 0.06, -0.7, 1, 1, 1, -Math.PI / 2 - 0.35);  // ocas
   const head = tp(body, tSph(), skin, 0, 0.1, 0.58, 0.26, 0.24, 0.26); head.userData.head = true;
   const eyeW = tp(body, tSph(), T_SHINE, 0, 0.16, 0.76, 0.13, 0.13, 0.08); eyeW.userData.head = true; // velké oko
   const pupil = tp(body, tSph(), T_EYE, 0, 0.16, 0.83, 0.07, 0.08, 0.03); pupil.userData.head = true;
@@ -177,4 +177,36 @@ function modelBrute(e, boss) {
     for (let k = -1; k <= 1; k++) tp(e.arms[0].el, tCap(0.05, 0.12), skin, k * 0.09, -0.55, 0.04);
   }
   e.muzzle = e.muzzles[0];
+}
+
+// Sestavit až po registraci zásahových zón. Dekorace nemají vlastní zásahy.
+function rigEnemy(e) {
+  const { g, type } = e;
+  e.motionTime = e.phase;
+  e.impactT = 0;
+  e.pitch = e.roll = 0;
+  if (type === 'hunter') {
+    e.pose = e.body;
+    return;
+  }
+  const height = type === 'grey' ? 0.84 : type === 'drone' ? 0 : 1.15;
+  const pose = e.pose = pivot(g, 0, height, 0);
+  for (const child of [...g.children]) {
+    if (child === pose || e.legs?.includes(child)) continue;
+    child.position.y -= height;
+    pose.add(child);
+  }
+  if (type === 'drone') {
+    // Světelný prstenec pod diskem.
+    tp(e.saucer, tTorus(0.46, 0.018), glowGreen, 0, -0.164, 0, 1, 1, 1, Math.PI / 2).castShadow = false;
+  } else if (type === 'grey') {
+    tp(pose, tTorus(0.085, 0.016), e.mats[2], 0, 1.2 - height, 0.194);
+    tp(pose, tRBox(0.28, 0.38, 0.14, 0.045), e.mats[2], 0, 1.17 - height, -0.21);
+    tp(pose, EG.box, glowGreen, 0, 1.18 - height, -0.282, 0.16, 0.045, 0.01).castShadow = false;
+  } else {
+    for (const side of [-1, 1]) {
+      tp(pose, EG.box, type === 'boss' ? glowPurple : glowOrange,
+        side * 0.305, 1.82 - height, 0.323, 0.12, 0.055, 0.015, 0, 0, side * 0.32).castShadow = false;
+    }
+  }
 }

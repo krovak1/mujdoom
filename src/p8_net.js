@@ -318,7 +318,7 @@ function onClientMsg(m) {
     case 'rs': respawnLocal(m.p, m.y, !!m.f); break;
     case 'kf': addKillFeed(m.h, !!m.hs); break;
     case 'kp': onNetKill(m.pts, m.n, !!m.h, !!m.g); break;
-    case 'eh': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) { const pt = new V3(...m.p); burst(pt, null, COL.blood, m.h ? 14 : 7, 3.5, 0.05, 9.8, 0.6); e.mats.forEach((mm) => { if (mm.emissive) { mm.emissive.setHex(0xffffff); mm.emissiveIntensity = 0.6; } }); e.hitT = 0.07; } break; }
+    case 'eh': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) { const pt = new V3(...m.p); burst(pt, null, COL.blood, m.h ? 14 : 7, 3.5, 0.05, 9.8, 0.6); enemyImpact(e, pt, m.h); } break; }
     case 'ek': { const e = enemies.find((x) => x.eid === m.i); if (e && !e.dead) enemyDeathFX(e, !!m.h, !!m.g, new V3(...m.f)); break; }
     case 'ph': { const pt = new V3(...m.p); burst(pt, null, new THREE.Color(0x8a0a0a), 8, 3, 0.05, 9.8, 0.5); break; }
     case 'bm': doBeamSpawn(m.x, m.z, m.k, 1.8); break;
@@ -633,9 +633,7 @@ function updateRemoteEnemies(dt) {
     const s = lerpBuf(e.nb.map((q) => [q[0], q[1], q[2], q[3], q[4], 0, 0]), t); if (!s) continue;
     const ox = e.g.position.x, oz = e.g.position.z;
     e.g.position.set(s[1], s[2], s[3]); e.g.rotation.y = s[4];
-    if (e.hitT > 0) { e.hitT -= dt; if (e.hitT <= 0) e.mats.forEach((m) => (m.emissiveIntensity = 0)); }
-    if (e.type === 'drone') { e.saucer.rotation.y += dt * 4; continue; }
-    animateWalk(e, Math.hypot(e.g.position.x - ox, e.g.position.z - oz) / Math.max(dt, 1e-4), dt);
+    animateEnemy(e, Math.hypot(e.g.position.x - ox, e.g.position.z - oz) / Math.max(dt, 1e-4), dt);
   }
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].remove) enemies.splice(i, 1);
 }
