@@ -5,10 +5,11 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.0 RC1 – testovací verze
+## 2.0 RC2 – testovací verze
 
-Ve větvi `developer` je první kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.1`.
+Ve větvi `developer` je druhý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.2`.
 
+- Park začíná u osvětlené brány P 01 s polární září nad korunami stromů. Nové stanoviště je vidět i na nízkou kvalitu.
 - Čtyři profily grafiky. Vysoká a Ultra přidávají reliéf povrchů, přízemní mlhu a světelné paprsky.
 - V parku přibyly směrovky, na tržišti praporky a na základně osvětlený heliport.
 - Každá z pěti zbraní má vlastní animaci přebíjení. Nepřátelé reagují podle místa zásahu.

@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0-rc.1';
+const VERSION = '2.0.0-rc.2';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -458,6 +458,9 @@ class MistPass extends ShaderPass {
         uniform int samples;
         void main() {
           vec4 sceneColor = texture2D(tDiffuse, vUv);
+          // Jeden neplatný HDR vzorek se při rozostření rozšíří přes celou obrazovku.
+          if (any(isnan(sceneColor)) || any(isinf(sceneColor))) sceneColor = vec4(0.0,0.0,0.0,1.0);
+          sceneColor = clamp(sceneColor, 0.0, 32.0);
           float z = texture2D(sceneDepth, vUv).r;
           vec4 endView = invProjection * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
           vec3 ray = mat3(viewWorld) * (endView.xyz / endView.w);
