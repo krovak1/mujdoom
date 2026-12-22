@@ -496,20 +496,20 @@ $('btnMenu').onclick = () => { if (isMP()) { if (isHost()) { NET.inMatch = false
 $('btnQuit').onclick = () => { if (isMP()) { leaveMP(); return; } G.state = 'menu'; $('hud').classList.add('hidden'); updateBest(); showOverlay('menu'); };
 function applyQuality() {
   const hi = HIGH();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, hi ? 1.5 : 1));
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfile().ratio));
+  renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = hi;
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
 }
 document.querySelectorAll('.sens').forEach((inp) => { inp.value = settings.sens; inp.oninput = () => { settings.sens = +inp.value; document.querySelectorAll('.sens').forEach((o) => (o.value = inp.value)); saveSettings(); }; });
 document.querySelectorAll('.vol').forEach((inp) => { inp.value = settings.volume; inp.oninput = () => { settings.volume = +inp.value; SFX.setVolume(settings.volume); document.querySelectorAll('.vol').forEach((o) => (o.value = inp.value)); saveSettings(); }; });
-document.querySelectorAll('.qual').forEach((b) => { b.onclick = () => { settings.quality = HIGH() ? 'low' : 'high'; saveSettings(); applyQuality(); syncBtns(); }; });
+document.querySelectorAll('.qual').forEach((b) => { b.onclick = () => { settings.quality = QUALITY_ORDER[(QUALITY_ORDER.indexOf(settings.quality) + 1) % QUALITY_ORDER.length]; saveSettings(); applyQuality(); syncBtns(); }; });
 document.querySelectorAll('.diff').forEach((b) => { b.onclick = () => { settings.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(settings.difficulty) + 1) % DIFF_ORDER.length]; saveSettings(); syncBtns(); }; });
 document.querySelectorAll('.assist').forEach((b) => { b.onclick = () => { settings.assist = !settings.assist; saveSettings(); syncBtns(); }; });
 document.querySelectorAll('.mapBtn').forEach((b) => { b.onclick = () => { const ids = Object.keys(MAPS); settings.map = ids[(ids.indexOf(settings.map) + 1) % ids.length]; saveSettings(); loadMap(settings.map); applyQuality(); syncBtns(); }; });
 document.querySelectorAll('.mus').forEach((b) => { b.onclick = () => { settings.music = !settings.music; saveSettings(); syncBtns(); }; });
 function syncBtns() {
-  document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + (HIGH() ? 'VYSOKÁ' : 'NÍZKÁ')));
+  document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + qualityProfile().label));
   document.querySelectorAll('.mus').forEach((b) => (b.textContent = 'Hudba: ' + (settings.music ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diff').forEach((b) => (b.textContent = 'Obtížnost: ' + D().name));
   document.querySelectorAll('.mapBtn').forEach((b) => (b.textContent = 'Mapa: ' + MAP.name));
