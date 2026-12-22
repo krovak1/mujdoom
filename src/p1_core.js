@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0-rc.2';
+const VERSION = '2.0.0-rc.3';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -177,7 +177,7 @@ const SFX = (() => {
   }
   const now = () => (ctx ? ctx.currentTime : 0);
   // Jeden prostorový uzel pro všechny vrstvy stejné události.
-  function spatial(position) {
+  function spatial(position, blocked = false) {
     if (!ctx) return 0;
     const distance = position.distanceTo(camera.position);
     if (!ctx.createPanner || !ctx.listener || !('positionX' in ctx.listener)) {
@@ -191,10 +191,10 @@ const SFX = (() => {
     panner.positionY.value = position.y;
     panner.positionZ.value = position.z;
     panner.connect(sfx);
-    if (distance < 8) return panner;
+    if (!blocked && distance < 8) return panner;
     const air = ctx.createBiquadFilter();
     air.type = 'lowpass';
-    air.frequency.value = Math.max(1300, 17000 / (1 + distance * 0.095));
+    air.frequency.value = blocked ? 780 : Math.max(1300, 17000 / (1 + distance * 0.095));
     air.connect(panner);
     return air;
   }
@@ -237,6 +237,46 @@ const SFX = (() => {
     if (o.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; osc.connect(f); node = f; }
     node.connect(g); g.connect(out(1, o.pan, o.dest, o.wet)); osc.start(t); osc.stop(t + dur + 0.05);
   }
+  // Okamžik došlapu určuje pohyb, charakter zvuku materiál přímo pod nohou.
+  let footSide = 1, nextVoices = 0, voices = 0, duckUntil = 0;
+  const probe = new V3();
+  function footfall(surface, v, pan, pitch = 1) {
+    const k = pitch * rand(0.94,1.06);
+    tone(116*k,48*k,0.095,v*0.48,{pan});
+    noise(0.085,480*k,v*0.95,{pan,f2:160});
+    if (surface === 'metal') {
+      tone(810*k,580*k,0.14,v*0.21,{pan,wet:0.19,type:'triangle'});
+      noise(0.06,3900*k,v*0.45,{pan,type:'bandpass',delay:0.016});
+    } else if (surface === 'wood') {
+      tone(265*k,145*k,0.12,v*0.42,{pan,type:'triangle',delay:0.012,wet:0.1});
+    } else if (surface === 'concrete') {
+      noise(0.052,2450*k,v*0.64,{pan,f2:750,wet:0.13});
+      noise(0.048,1400*k,v*0.32,{pan,delay:0.047});
+    } else {
+      const sand = surface === 'sand';
+      noise(sand ? 0.18 : 0.12,(sand ? 1700 : 3300)*k,v*0.47,
+        {pan,type:'bandpass',attack:0.018,f2:sand ? 420 : 1160,delay:0.012});
+    }
+  }
+  function nearbyStep(pos, heavy=false, quiet=false) {
+    if (!ctx) return;
+    const d = pos.distanceTo(camera.position), range = heavy ? 23 : quiet ? 6 : 15;
+    if (d>=range) return;
+    const t = now();
+    if (t>=nextVoices) { voices=0; nextVoices=t+0.12; }
+    if (voices>=5) return;
+    voices++;
+    let blocked = false;
+    const n = Math.ceil(d/0.4);
+    for(let i=1;i<n;i++) {
+      probe.lerpVectors(camera.position,pos,i/n);
+      probe.y += 0.65*i/n;
+      if (pointInSolid(probe)) { blocked=true; break; }
+    }
+    const gain = (heavy ? 0.82 : quiet ? 0.15 : 0.49) * (1-d/range) * (blocked ? 0.31 : 1);
+    footfall(stepSurface(pos),gain,spatial(pos,blocked),heavy ? 0.66 : 1);
+    if (!blocked && d<8) duckUntil = t+0.18;
+  }
   // hudba – jednoduchý temný synth loop
   const BASS = [55, 0, 55, 0, 65.4, 0, 55, 0, 49, 0, 49, 0, 43.65, 0, 49, 58.3];
   const ARP = [440, 523, 659, 523, 392, 494, 587, 494, 349, 440, 523, 440, 330, 392, 494, 392];
@@ -257,7 +297,8 @@ const SFX = (() => {
     if (!ctx) return;
     updateListener();
     updateAmbience();
-    musicLevel += (level - musicLevel) * 0.02;
+    const duck = now() < duckUntil;
+    musicLevel += (level * (duck ? 0.55 : 1) - musicLevel) * (duck ? 0.24 : 0.035);
     music.gain.value = settings.music ? musicLevel : 0;
     const spb = 60 / 112 / 4;
     // Po návratu ze skryté karty nedohánět všechny zmeškané takty.
@@ -346,14 +387,13 @@ const SFX = (() => {
     hit(head) { if (head) tone(1900, 2500, 0.1, 0.22, { type: 'triangle' }); else tone(1300, 1200, 0.05, 0.16, { type: 'square' }); },
     kill(head) { tone(700, 1400, 0.14, 0.2, { type: 'triangle' }); if (head) tone(1400, 2800, 0.18, 0.18, { type: 'triangle', delay: 0.05 }); },
     hurt() { noise(0.25, 500, 0.7); tone(95, 55, 0.2, 0.35); },
-    step(v) {
-      noise(0.07, rand(260, 420), v);
-      if (envId === 'desert') noise(0.14, 1500, v * 0.42, { type: 'bandpass', f2: 550 });
-      else if (envId === 'base') tone(180, 95, 0.085, v * 0.32, { wet: 0.2 });
-      else noise(0.1, 2400, v * 0.23, { type: 'bandpass', f2: 950 });
+    nearbyStep,
+    step(v, surface = envId === 'park' ? 'grass' : 'sand') {
+      footSide *= -1;
+      footfall(surface,v,footSide*0.085);
     },
     jump() { noise(0.08, 400, 0.25); },
-    land() { noise(0.12, 260, 0.5); tone(80, 50, 0.08, 0.25); },
+    land(surface='concrete') { footfall(surface,0.62,0,0.76); tone(80,40,0.14,0.28); },
     pickup() { tone(600, 1200, 0.12, 0.25, { type: 'triangle' }); tone(900, 1800, 0.12, 0.18, { type: 'triangle', delay: 0.08 }); },
     wave() { tone(110, 220, 1.2, 0.25, { type: 'sawtooth', lp: 900 }); tone(165, 330, 1.2, 0.18, { type: 'sawtooth', lp: 900, delay: 0.2 }); tone(220, 440, 1.0, 0.15, { type: 'sawtooth', lp: 1200, delay: 0.4 }); },
     swap() { noise(0.05, 1800, 0.35, { type: 'highpass' }); noise(0.05, 1200, 0.3, { type: 'highpass', delay: 0.15 }); },

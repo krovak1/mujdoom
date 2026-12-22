@@ -123,20 +123,34 @@ function tank(x, z, rot) {
   addBox(x, z, swap ? 3.3 : 2.2, swap ? 2.2 : 3.3, gy + 1.5, 'car');
   fireEmitters.push({ pos: new V3(x, gy + 2.3, z), size: 0.8, t: 0 });
 }
-/* skutečný půdorys balvanu ve výšce postavy → kruhová kolize */
-function rockFootprint(m) {
+/* Půdorys ve výšce postavy rozdělíme podél stěny kaňonu. */
+function rockFootprint(m, side) {
+  // Skalní kulisy nesmějí zasahovat do lávek a strážních věží.
+  const axis = side < 2 ? 'x' : 'z', sign = Math.sign(m.position[axis]);
+  const bounds = new THREE.Box3().setFromObject(m, true);
+  const inner = sign > 0 ? bounds.min[axis] : -bounds.max[axis];
+  m.position[axis] += sign * Math.max(0, (side < 2 ? 52 : 69) - inner);
   m.updateMatrixWorld(true);
   const pos = m.geometry.attributes.position, a = new V3(), b = new V3(), p = new V3(), pts = [];
-  const g0 = H(m.position.x, m.position.z), lo = g0 + 0.2, hi = g0 + 1.9;
   for (let i = 0; i < pos.count; i += 3) for (let k = 0; k < 3; k++) {
     a.fromBufferAttribute(pos, i + k).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(pos, i + (k + 1) % 3).applyMatrix4(m.matrixWorld);
     for (let t = 0; t <= 1; t += 0.125) { p.lerpVectors(a, b, t); const g = H(p.x, p.z); if (p.y > g + 0.2 && p.y < g + 1.9) pts.push([p.x, p.z]); }
   }
-  void lo; void hi;
   if (!pts.length) return;
-  let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; } cx /= pts.length; cz /= pts.length;
-  let r = 0; for (const [x, z] of pts) r = Math.max(r, Math.hypot(x - cx, z - cz));
-  addCircle(cx, cz, r * 0.97, 999, 'cliff');
+  const along = side < 2 ? 1 : 0;
+  const min = Math.min(...pts.map(p=>p[along])), max = Math.max(...pts.map(p=>p[along]));
+  const n = Math.max(1,Math.ceil((max-min)/3)), size = (max-min)/n;
+  for (let i=0; i<n; i++) {
+    const start = min + i*size;
+    const strip = pts.filter(p => p[along]>=start-0.8 && p[along]<=start+size+0.8);
+    if (!strip.length) continue;
+    const edge = Math.min(...strip.map(p=>sign*p[1-along]));
+    const outer = side < 2 ? 59 : 77;
+    if (edge >= outer) continue;
+    const mid = sign*(outer+edge)/2, half = (outer-edge)/2, center = start+size/2;
+    if (side < 2) addBox(mid,center,half,size/2+0.01,999,'cliff');
+    else addBox(center,mid,size/2+0.01,half,999,'cliff');
+  }
 }
 function cliffRocks() {
   for (let i = 0; i < 70; i++) {
@@ -144,7 +158,7 @@ function cliffRocks() {
     const x = side === 0 ? sr(60, 66) : side === 1 ? sr(-66, -60) : t * 64, z = side === 2 ? sr(78, 84) : side === 3 ? sr(-84, -78) : t * 82;
     const m = new THREE.Mesh(rockGeo, BM.rock); const s = sr(5, 11);
     m.scale.set(s * sr(0.8, 1.4), s * sr(1.2, 2.4), s * sr(0.8, 1.4)); m.position.set(x, H(x, z) - 2, z); m.rotation.set(sr(0, 1), sr(0, 6), sr(0, 1)); m.castShadow = true; m.receiveShadow = true; m.userData.surf = 'rock'; world.add(m); solidMeshes.push(m);
-    rockFootprint(m); // balvan u stěny kaňonu – postavy do něj nevejdou
+    rockFootprint(m, side); // balvan u stěny kaňonu – postavy do něj nevejdou
   }
   for (let i = 0; i < 20; i++) { const a = sr(0, 6.28), d = sr(140, 220), h = sr(40, 90); const m = new THREE.Mesh(new THREE.ConeGeometry(sr(40, 70), h, 6), BM.rock); m.position.set(Math.cos(a) * d, H(Math.cos(a) * d, Math.sin(a) * d) + h / 2 - 10, Math.sin(a) * d); world.add(m); }
 }

@@ -435,17 +435,23 @@ function genPark() {
 
 
 /* ---------------- kolize ---------------- */
-function collide(p, r, feetY) {
+function collide(p, r, feetY, height = 1.75) {
+  let hit = false;
   for (const c of colliders) {
-    if (feetY >= c.top - 0.45) continue;
-    if (c.bottom !== undefined && feetY + 1.75 < c.bottom) continue;
+    if (feetY >= c.top - (c.kind === 'stairs' ? 0.52 : 0.45001)) continue;
+    if (c.bottom !== undefined && feetY + height <= c.bottom + 1e-6) continue;
     if (c.t === 'c') {
       const dx = p.x - c.x, dz = p.z - c.z, rr = c.r + r, d2 = dx * dx + dz * dz;
-      if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1e-4; p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr; }
+      if (d2 < rr * rr - 1e-9) {
+        hit = true;
+        const d = Math.sqrt(d2);
+        p.x = c.x + (d ? dx/d : 1)*rr; p.z = c.z + (d ? dz/d : 0)*rr;
+      }
     } else {
       const qx = clamp(p.x, c.x - c.hw, c.x + c.hw), qz = clamp(p.z, c.z - c.hd, c.z + c.hd);
       const dx = p.x - qx, dz = p.z - qz, d2 = dx * dx + dz * dz;
-      if (d2 < r * r) {
+      if (d2 < r * r - 1e-9) {
+        hit = true;
         if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = qx + dx / d * r; p.z = qz + dz / d * r; }
         else {
           const ox = c.hw - Math.abs(p.x - c.x), oz = c.hd - Math.abs(p.z - c.z);
@@ -454,16 +460,75 @@ function collide(p, r, feetY) {
       }
     }
   }
+  if (Math.abs(p.x)>BOUND || Math.abs(p.z)>BOUND) hit=true;
   p.x = clamp(p.x, -BOUND, BOUND); p.z = clamp(p.z, -BOUND, BOUND);
+  return hit;
 }
-function groundAt(x, z, feetY) {
+const PLAYER_RADIUS = 0.32;
+function touchesFootprint(c, x, z, r) {
+  if (c.t === 'c') return (x-c.x)**2 + (z-c.z)**2 < (c.r+r)**2;
+  const dx = Math.max(0, Math.abs(x-c.x)-c.hw);
+  const dz = Math.max(0, Math.abs(z-c.z)-c.hd);
+  return dx*dx + dz*dz < r*r;
+}
+function ceilingAt(p) {
+  let top = Infinity;
+  for (const c of colliders) {
+    if (c.bottom > p.y && c.bottom < top && touchesFootprint(c, p.x, p.z, PLAYER_RADIUS-1e-6)) top = c.bottom;
+  }
+  return top;
+}
+// Krátké kroky zachovají stranu tenké zdi i při sprintu nebo odhození.
+// Při kontaktu se dvěma stěnami ověřujeme i opravu z předchozího průchodu.
+function movePlayerBody(body, dt) {
+  const p = body.pos, v = body.vel, r = PLAYER_RADIUS;
+  const count = Math.max(1, Math.ceil(Math.hypot(v.x,v.z)*dt / 0.14));
+  const dx = v.x*dt/count, dz = v.z*dt/count;
+  const startX = p.x, startZ = p.z;
+  const height = body.crouch ? 1.18 : 1.75;
+  let floor = p.y;
+  for (let i=0; i<count; i++) {
+    const x = p.x, z = p.z;
+    p.x += dx; p.z += dz;
+    let clear = false;
+    for (let k=0; k<6; k++) {
+      if (!collide(p,r,p.y,height)) { clear = true; break; }
+    }
+    if (!clear) { p.x=x; p.z=z; }
+    floor = groundAt(p.x,p.z,p.y,r);
+    if (body.onGround && v.y <= 0 && Math.abs(floor-p.y) <= 0.52) {
+      if (floor + height > ceilingAt(p) + 1e-6) {
+        p.x=x; p.z=z; floor=groundAt(x,z,p.y,r);
+      } else p.y = floor;
+    }
+  }
+  const ceiling = ceilingAt(p);
+  p.y += v.y*dt;
+  if (v.y > 0 && p.y + height > ceiling) { p.y = ceiling-height; v.y = 0; }
+  // Zachovej dopad na hranu plošiny i při rychlém pádu.
+  const g = Math.max(floor,groundAt(p.x,p.z,p.y,r));
+  return { g, distance: Math.hypot(p.x-startX,p.z-startZ) };
+}
+function groundAt(x, z, feetY, radius = 0) {
   let g = H(x, z);
   for (const c of colliders) {
-    if (c.top > 50 || feetY < c.top - 0.45) continue;
-    const inside = c.t === 'c' ? Math.hypot(x - c.x, z - c.z) < c.r : Math.abs(x - c.x) < c.hw + 0.15 && Math.abs(z - c.z) < c.hd + 0.15;
+    if (c.top > 50 || feetY < c.top - (c.kind === 'stairs' ? 0.52 : 0.45001)) continue;
+    const inside = radius ? touchesFootprint(c,x,z,radius-1e-6) : c.t === 'c' ? Math.hypot(x - c.x, z - c.z) < c.r : Math.abs(x - c.x) < c.hw + 0.15 && Math.abs(z - c.z) < c.hd + 0.15;
     if (inside && c.top > g) g = c.top;
   }
   return g;
+}
+function stepSurface(p) {
+  for (const c of colliders) {
+    if (Math.abs(c.top-p.y)>0.08 || !touchesFootprint(c,p.x,p.z,PLAYER_RADIUS)) continue;
+    if (c.kind==='platform' || c.kind==='container' || c.kind==='car') return 'metal';
+    if (c.kind==='crate' || c.kind==='bench') return 'wood';
+    if (c.kind==='sand') return 'sand';
+    return 'concrete';
+  }
+  if (MAP.id==='park') return Math.max(Math.abs(p.x),Math.abs(p.z))<=8 ? 'concrete' : 'grass';
+  if (MAP.id==='base' && AIR.shelters.some(([x0,x1,z0,z1])=>p.x>x0 && p.x<x1 && p.z>z0 && p.z<z1)) return 'concrete';
+  return 'sand';
 }
 function pointInSolid(p) { // pro projektily
   if (p.y < H(p.x, p.z)) return true;

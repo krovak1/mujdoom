@@ -480,7 +480,12 @@ function animateEnemy(e, sp, dt) {
     return;
   }
   const amp = Math.min(sp / (e.type === 'hunter' ? 6 : 3), 1);
+  const priorStep = Math.floor(e.phase / Math.PI);
   e.phase += sp * dt * (e.type === 'hunter' ? 1.6 : e.type === 'grey' ? 2.6 : 1.5);
+  if (Math.floor(e.phase / Math.PI) !== priorStep && !e.air && !e.dead && !(e.spawnT>0) && sp<22 &&
+      (!e.remote || e.g.position.y <= H(e.g.position.x,e.g.position.z)+0.12)) {
+    SFX.nearbyStep(e.g.position, e.type==='brute' || e.type==='boss');
+  }
   const step = Math.sin(e.phase) * amp;
   if (e.type === 'hunter') {
     const airborne = e.remote ? e.g.position.y > H(e.g.position.x, e.g.position.z) + 0.12 : e.air;

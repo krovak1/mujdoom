@@ -599,6 +599,14 @@ function updateRemotePlayers(dt) {
     g.position.set(s[1], s[2], s[3]);
     g.rotation.y = s[4] + Math.PI;
     const crouch = s[6] & 1, dead = pl.dead;
+    const travel = Math.hypot(g.position.x-ox,g.position.z-oz);
+    if (!dead && travel<1.5 && travel>0.001) {
+      pl.stepTravel = (pl.stepTravel || 0) + travel;
+      if (pl.stepTravel >= 1.65) {
+        pl.stepTravel -= 1.65;
+        if (Math.abs(s[2]-groundAt(s[1],s[3],s[2]))<0.15) SFX.nearbyStep(g.position,false,!!crouch);
+      }
+    } else if (dead || travel>=1.5) pl.stepTravel=0;
     if (pl.model.glb) {
       const md = pl.model, sp = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, 1e-4);
       pl.spd = (pl.spd || 0) + (sp - (pl.spd || 0)) * damp(10, dt);

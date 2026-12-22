@@ -281,18 +281,17 @@ function updatePlayer(dt) {
   if (keys.Space && P.onGround && !P.jumpHeld) { P.vel.y = 7.2; P.onGround = false; SFX.jump(); }
   P.jumpHeld = !!keys.Space;
   P.vel.y -= 22 * dt;
-  P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt; P.pos.y += P.vel.y * dt;
-  collide(P.pos, 0.4, P.pos.y);
-  const g = groundAt(P.pos.x, P.pos.z, P.pos.y), was = P.onGround;
+  const was = P.onGround;
+  const { g, distance } = movePlayerBody(P, dt);
   if (P.pos.y <= g || (was && P.vel.y <= 0 && P.pos.y - g < 0.45)) {
-    if (!was && P.vel.y < -5) { SFX.land(); vm.land = Math.min(0.07, -P.vel.y * 0.006); if (P.vel.y < -15) damagePlayer((-P.vel.y - 15) * 5, null); }
+    if (!was && P.vel.y < -5) { SFX.land(stepSurface({x:P.pos.x,y:g,z:P.pos.z})); vm.land = Math.min(0.07, -P.vel.y * 0.006); if (P.vel.y < -15) damagePlayer((-P.vel.y - 15) * 5, null); }
     P.pos.y = g; P.vel.y = 0; P.onGround = true;
   } else P.onGround = false;
   P.eye += ((P.crouch ? 1.05 : 1.65) - P.eye) * damp(12, dt);
-  const hs = Math.hypot(P.vel.x, P.vel.z);
+  const hs = Math.min(distance / Math.max(dt, 1e-6), Math.hypot(P.vel.x, P.vel.z));
   if (P.onGround && hs > 0.5) {
     const prev = P.bob; P.bob += dt * hs * (P.sprinting ? 1.25 : 1.55);
-    if (Math.floor(prev / Math.PI) !== Math.floor(P.bob / Math.PI)) SFX.step(P.sprinting ? 0.35 : P.crouch ? 0.08 : 0.2);
+    if (Math.floor(prev / Math.PI) !== Math.floor(P.bob / Math.PI)) SFX.step(P.sprinting ? 0.35 : P.crouch ? 0.08 : 0.24, stepSurface(P.pos));
   }
   const cap = Math.min(P.maxHp, D().regen + P.regenBonus), rate = D().regenRate * P.regenMul;
   if (!isClient() && G.time - P.lastHurt > 5 && P.hp < cap) P.hp = Math.min(cap, P.hp + rate * dt);

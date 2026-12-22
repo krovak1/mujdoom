@@ -5,10 +5,12 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.0 RC2 – testovací verze
+## 2.0 RC3 – testovací verze
 
-Ve větvi `developer` je druhý kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.2`.
+Ve větvi `developer` je třetí kandidát na vydání 2.0. Pro společnou hru použijte na všech zařízeních verzi `2.0.0-rc.3`.
 
+- RC3 opravuje pohyb v rozích, úzkých průchodech a na schodech. Na západní lávce už cestu neblokují kolize skály.
+- Kroky reagují na povrch. Blízké postavy slyšíte prostorově, za zdí tlumeně.
 - Park začíná u osvětlené brány P 01 s polární září nad korunami stromů. Nové stanoviště je vidět i na nízkou kvalitu.
 - Čtyři profily grafiky. Vysoká a Ultra přidávají reliéf povrchů, přízemní mlhu a světelné paprsky.
 - V parku přibyly směrovky, na tržišti praporky a na základně osvětlený heliport.

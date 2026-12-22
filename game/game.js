@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0-rc.2';
+const VERSION = '2.0.0-rc.3';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -177,7 +177,7 @@ const SFX = (() => {
   }
   const now = () => (ctx ? ctx.currentTime : 0);
   // Jeden prostorový uzel pro všechny vrstvy stejné události.
-  function spatial(position) {
+  function spatial(position, blocked = false) {
     if (!ctx) return 0;
     const distance = position.distanceTo(camera.position);
     if (!ctx.createPanner || !ctx.listener || !('positionX' in ctx.listener)) {
@@ -191,10 +191,10 @@ const SFX = (() => {
     panner.positionY.value = position.y;
     panner.positionZ.value = position.z;
     panner.connect(sfx);
-    if (distance < 8) return panner;
+    if (!blocked && distance < 8) return panner;
     const air = ctx.createBiquadFilter();
     air.type = 'lowpass';
-    air.frequency.value = Math.max(1300, 17000 / (1 + distance * 0.095));
+    air.frequency.value = blocked ? 780 : Math.max(1300, 17000 / (1 + distance * 0.095));
     air.connect(panner);
     return air;
   }
@@ -237,6 +237,46 @@ const SFX = (() => {
     if (o.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; osc.connect(f); node = f; }
     node.connect(g); g.connect(out(1, o.pan, o.dest, o.wet)); osc.start(t); osc.stop(t + dur + 0.05);
   }
+  // Okamžik došlapu určuje pohyb, charakter zvuku materiál přímo pod nohou.
+  let footSide = 1, nextVoices = 0, voices = 0, duckUntil = 0;
+  const probe = new V3();
+  function footfall(surface, v, pan, pitch = 1) {
+    const k = pitch * rand(0.94,1.06);
+    tone(116*k,48*k,0.095,v*0.48,{pan});
+    noise(0.085,480*k,v*0.95,{pan,f2:160});
+    if (surface === 'metal') {
+      tone(810*k,580*k,0.14,v*0.21,{pan,wet:0.19,type:'triangle'});
+      noise(0.06,3900*k,v*0.45,{pan,type:'bandpass',delay:0.016});
+    } else if (surface === 'wood') {
+      tone(265*k,145*k,0.12,v*0.42,{pan,type:'triangle',delay:0.012,wet:0.1});
+    } else if (surface === 'concrete') {
+      noise(0.052,2450*k,v*0.64,{pan,f2:750,wet:0.13});
+      noise(0.048,1400*k,v*0.32,{pan,delay:0.047});
+    } else {
+      const sand = surface === 'sand';
+      noise(sand ? 0.18 : 0.12,(sand ? 1700 : 3300)*k,v*0.47,
+        {pan,type:'bandpass',attack:0.018,f2:sand ? 420 : 1160,delay:0.012});
+    }
+  }
+  function nearbyStep(pos, heavy=false, quiet=false) {
+    if (!ctx) return;
+    const d = pos.distanceTo(camera.position), range = heavy ? 23 : quiet ? 6 : 15;
+    if (d>=range) return;
+    const t = now();
+    if (t>=nextVoices) { voices=0; nextVoices=t+0.12; }
+    if (voices>=5) return;
+    voices++;
+    let blocked = false;
+    const n = Math.ceil(d/0.4);
+    for(let i=1;i<n;i++) {
+      probe.lerpVectors(camera.position,pos,i/n);
+      probe.y += 0.65*i/n;
+      if (pointInSolid(probe)) { blocked=true; break; }
+    }
+    const gain = (heavy ? 0.82 : quiet ? 0.15 : 0.49) * (1-d/range) * (blocked ? 0.31 : 1);
+    footfall(stepSurface(pos),gain,spatial(pos,blocked),heavy ? 0.66 : 1);
+    if (!blocked && d<8) duckUntil = t+0.18;
+  }
   // hudba – jednoduchý temný synth loop
   const BASS = [55, 0, 55, 0, 65.4, 0, 55, 0, 49, 0, 49, 0, 43.65, 0, 49, 58.3];
   const ARP = [440, 523, 659, 523, 392, 494, 587, 494, 349, 440, 523, 440, 330, 392, 494, 392];
@@ -257,7 +297,8 @@ const SFX = (() => {
     if (!ctx) return;
     updateListener();
     updateAmbience();
-    musicLevel += (level - musicLevel) * 0.02;
+    const duck = now() < duckUntil;
+    musicLevel += (level * (duck ? 0.55 : 1) - musicLevel) * (duck ? 0.24 : 0.035);
     music.gain.value = settings.music ? musicLevel : 0;
     const spb = 60 / 112 / 4;
     // Po návratu ze skryté karty nedohánět všechny zmeškané takty.
@@ -346,14 +387,13 @@ const SFX = (() => {
     hit(head) { if (head) tone(1900, 2500, 0.1, 0.22, { type: 'triangle' }); else tone(1300, 1200, 0.05, 0.16, { type: 'square' }); },
     kill(head) { tone(700, 1400, 0.14, 0.2, { type: 'triangle' }); if (head) tone(1400, 2800, 0.18, 0.18, { type: 'triangle', delay: 0.05 }); },
     hurt() { noise(0.25, 500, 0.7); tone(95, 55, 0.2, 0.35); },
-    step(v) {
-      noise(0.07, rand(260, 420), v);
-      if (envId === 'desert') noise(0.14, 1500, v * 0.42, { type: 'bandpass', f2: 550 });
-      else if (envId === 'base') tone(180, 95, 0.085, v * 0.32, { wet: 0.2 });
-      else noise(0.1, 2400, v * 0.23, { type: 'bandpass', f2: 950 });
+    nearbyStep,
+    step(v, surface = envId === 'park' ? 'grass' : 'sand') {
+      footSide *= -1;
+      footfall(surface,v,footSide*0.085);
     },
     jump() { noise(0.08, 400, 0.25); },
-    land() { noise(0.12, 260, 0.5); tone(80, 50, 0.08, 0.25); },
+    land(surface='concrete') { footfall(surface,0.62,0,0.76); tone(80,40,0.14,0.28); },
     pickup() { tone(600, 1200, 0.12, 0.25, { type: 'triangle' }); tone(900, 1800, 0.12, 0.18, { type: 'triangle', delay: 0.08 }); },
     wave() { tone(110, 220, 1.2, 0.25, { type: 'sawtooth', lp: 900 }); tone(165, 330, 1.2, 0.18, { type: 'sawtooth', lp: 900, delay: 0.2 }); tone(220, 440, 1.0, 0.15, { type: 'sawtooth', lp: 1200, delay: 0.4 }); },
     swap() { noise(0.05, 1800, 0.35, { type: 'highpass' }); noise(0.05, 1200, 0.3, { type: 'highpass', delay: 0.15 }); },
@@ -1139,17 +1179,23 @@ function genPark() {
 
 
 /* ---------------- kolize ---------------- */
-function collide(p, r, feetY) {
+function collide(p, r, feetY, height = 1.75) {
+  let hit = false;
   for (const c of colliders) {
-    if (feetY >= c.top - 0.45) continue;
-    if (c.bottom !== undefined && feetY + 1.75 < c.bottom) continue;
+    if (feetY >= c.top - (c.kind === 'stairs' ? 0.52 : 0.45001)) continue;
+    if (c.bottom !== undefined && feetY + height <= c.bottom + 1e-6) continue;
     if (c.t === 'c') {
       const dx = p.x - c.x, dz = p.z - c.z, rr = c.r + r, d2 = dx * dx + dz * dz;
-      if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1e-4; p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr; }
+      if (d2 < rr * rr - 1e-9) {
+        hit = true;
+        const d = Math.sqrt(d2);
+        p.x = c.x + (d ? dx/d : 1)*rr; p.z = c.z + (d ? dz/d : 0)*rr;
+      }
     } else {
       const qx = clamp(p.x, c.x - c.hw, c.x + c.hw), qz = clamp(p.z, c.z - c.hd, c.z + c.hd);
       const dx = p.x - qx, dz = p.z - qz, d2 = dx * dx + dz * dz;
-      if (d2 < r * r) {
+      if (d2 < r * r - 1e-9) {
+        hit = true;
         if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = qx + dx / d * r; p.z = qz + dz / d * r; }
         else {
           const ox = c.hw - Math.abs(p.x - c.x), oz = c.hd - Math.abs(p.z - c.z);
@@ -1158,16 +1204,75 @@ function collide(p, r, feetY) {
       }
     }
   }
+  if (Math.abs(p.x)>BOUND || Math.abs(p.z)>BOUND) hit=true;
   p.x = clamp(p.x, -BOUND, BOUND); p.z = clamp(p.z, -BOUND, BOUND);
+  return hit;
 }
-function groundAt(x, z, feetY) {
+const PLAYER_RADIUS = 0.32;
+function touchesFootprint(c, x, z, r) {
+  if (c.t === 'c') return (x-c.x)**2 + (z-c.z)**2 < (c.r+r)**2;
+  const dx = Math.max(0, Math.abs(x-c.x)-c.hw);
+  const dz = Math.max(0, Math.abs(z-c.z)-c.hd);
+  return dx*dx + dz*dz < r*r;
+}
+function ceilingAt(p) {
+  let top = Infinity;
+  for (const c of colliders) {
+    if (c.bottom > p.y && c.bottom < top && touchesFootprint(c, p.x, p.z, PLAYER_RADIUS-1e-6)) top = c.bottom;
+  }
+  return top;
+}
+// Krátké kroky zachovají stranu tenké zdi i při sprintu nebo odhození.
+// Při kontaktu se dvěma stěnami ověřujeme i opravu z předchozího průchodu.
+function movePlayerBody(body, dt) {
+  const p = body.pos, v = body.vel, r = PLAYER_RADIUS;
+  const count = Math.max(1, Math.ceil(Math.hypot(v.x,v.z)*dt / 0.14));
+  const dx = v.x*dt/count, dz = v.z*dt/count;
+  const startX = p.x, startZ = p.z;
+  const height = body.crouch ? 1.18 : 1.75;
+  let floor = p.y;
+  for (let i=0; i<count; i++) {
+    const x = p.x, z = p.z;
+    p.x += dx; p.z += dz;
+    let clear = false;
+    for (let k=0; k<6; k++) {
+      if (!collide(p,r,p.y,height)) { clear = true; break; }
+    }
+    if (!clear) { p.x=x; p.z=z; }
+    floor = groundAt(p.x,p.z,p.y,r);
+    if (body.onGround && v.y <= 0 && Math.abs(floor-p.y) <= 0.52) {
+      if (floor + height > ceilingAt(p) + 1e-6) {
+        p.x=x; p.z=z; floor=groundAt(x,z,p.y,r);
+      } else p.y = floor;
+    }
+  }
+  const ceiling = ceilingAt(p);
+  p.y += v.y*dt;
+  if (v.y > 0 && p.y + height > ceiling) { p.y = ceiling-height; v.y = 0; }
+  // Zachovej dopad na hranu plošiny i při rychlém pádu.
+  const g = Math.max(floor,groundAt(p.x,p.z,p.y,r));
+  return { g, distance: Math.hypot(p.x-startX,p.z-startZ) };
+}
+function groundAt(x, z, feetY, radius = 0) {
   let g = H(x, z);
   for (const c of colliders) {
-    if (c.top > 50 || feetY < c.top - 0.45) continue;
-    const inside = c.t === 'c' ? Math.hypot(x - c.x, z - c.z) < c.r : Math.abs(x - c.x) < c.hw + 0.15 && Math.abs(z - c.z) < c.hd + 0.15;
+    if (c.top > 50 || feetY < c.top - (c.kind === 'stairs' ? 0.52 : 0.45001)) continue;
+    const inside = radius ? touchesFootprint(c,x,z,radius-1e-6) : c.t === 'c' ? Math.hypot(x - c.x, z - c.z) < c.r : Math.abs(x - c.x) < c.hw + 0.15 && Math.abs(z - c.z) < c.hd + 0.15;
     if (inside && c.top > g) g = c.top;
   }
   return g;
+}
+function stepSurface(p) {
+  for (const c of colliders) {
+    if (Math.abs(c.top-p.y)>0.08 || !touchesFootprint(c,p.x,p.z,PLAYER_RADIUS)) continue;
+    if (c.kind==='platform' || c.kind==='container' || c.kind==='car') return 'metal';
+    if (c.kind==='crate' || c.kind==='bench') return 'wood';
+    if (c.kind==='sand') return 'sand';
+    return 'concrete';
+  }
+  if (MAP.id==='park') return Math.max(Math.abs(p.x),Math.abs(p.z))<=8 ? 'concrete' : 'grass';
+  if (MAP.id==='base' && AIR.shelters.some(([x0,x1,z0,z1])=>p.x>x0 && p.x<x1 && p.z>z0 && p.z<z1)) return 'concrete';
+  return 'sand';
 }
 function pointInSolid(p) { // pro projektily
   if (p.y < H(p.x, p.z)) return true;
@@ -1720,20 +1825,34 @@ function tank(x, z, rot) {
   addBox(x, z, swap ? 3.3 : 2.2, swap ? 2.2 : 3.3, gy + 1.5, 'car');
   fireEmitters.push({ pos: new V3(x, gy + 2.3, z), size: 0.8, t: 0 });
 }
-/* skutečný půdorys balvanu ve výšce postavy → kruhová kolize */
-function rockFootprint(m) {
+/* Půdorys ve výšce postavy rozdělíme podél stěny kaňonu. */
+function rockFootprint(m, side) {
+  // Skalní kulisy nesmějí zasahovat do lávek a strážních věží.
+  const axis = side < 2 ? 'x' : 'z', sign = Math.sign(m.position[axis]);
+  const bounds = new THREE.Box3().setFromObject(m, true);
+  const inner = sign > 0 ? bounds.min[axis] : -bounds.max[axis];
+  m.position[axis] += sign * Math.max(0, (side < 2 ? 52 : 69) - inner);
   m.updateMatrixWorld(true);
   const pos = m.geometry.attributes.position, a = new V3(), b = new V3(), p = new V3(), pts = [];
-  const g0 = H(m.position.x, m.position.z), lo = g0 + 0.2, hi = g0 + 1.9;
   for (let i = 0; i < pos.count; i += 3) for (let k = 0; k < 3; k++) {
     a.fromBufferAttribute(pos, i + k).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(pos, i + (k + 1) % 3).applyMatrix4(m.matrixWorld);
     for (let t = 0; t <= 1; t += 0.125) { p.lerpVectors(a, b, t); const g = H(p.x, p.z); if (p.y > g + 0.2 && p.y < g + 1.9) pts.push([p.x, p.z]); }
   }
-  void lo; void hi;
   if (!pts.length) return;
-  let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; } cx /= pts.length; cz /= pts.length;
-  let r = 0; for (const [x, z] of pts) r = Math.max(r, Math.hypot(x - cx, z - cz));
-  addCircle(cx, cz, r * 0.97, 999, 'cliff');
+  const along = side < 2 ? 1 : 0;
+  const min = Math.min(...pts.map(p=>p[along])), max = Math.max(...pts.map(p=>p[along]));
+  const n = Math.max(1,Math.ceil((max-min)/3)), size = (max-min)/n;
+  for (let i=0; i<n; i++) {
+    const start = min + i*size;
+    const strip = pts.filter(p => p[along]>=start-0.8 && p[along]<=start+size+0.8);
+    if (!strip.length) continue;
+    const edge = Math.min(...strip.map(p=>sign*p[1-along]));
+    const outer = side < 2 ? 59 : 77;
+    if (edge >= outer) continue;
+    const mid = sign*(outer+edge)/2, half = (outer-edge)/2, center = start+size/2;
+    if (side < 2) addBox(mid,center,half,size/2+0.01,999,'cliff');
+    else addBox(center,mid,size/2+0.01,half,999,'cliff');
+  }
 }
 function cliffRocks() {
   for (let i = 0; i < 70; i++) {
@@ -1741,7 +1860,7 @@ function cliffRocks() {
     const x = side === 0 ? sr(60, 66) : side === 1 ? sr(-66, -60) : t * 64, z = side === 2 ? sr(78, 84) : side === 3 ? sr(-84, -78) : t * 82;
     const m = new THREE.Mesh(rockGeo, BM.rock); const s = sr(5, 11);
     m.scale.set(s * sr(0.8, 1.4), s * sr(1.2, 2.4), s * sr(0.8, 1.4)); m.position.set(x, H(x, z) - 2, z); m.rotation.set(sr(0, 1), sr(0, 6), sr(0, 1)); m.castShadow = true; m.receiveShadow = true; m.userData.surf = 'rock'; world.add(m); solidMeshes.push(m);
-    rockFootprint(m); // balvan u stěny kaňonu – postavy do něj nevejdou
+    rockFootprint(m, side); // balvan u stěny kaňonu – postavy do něj nevejdou
   }
   for (let i = 0; i < 20; i++) { const a = sr(0, 6.28), d = sr(140, 220), h = sr(40, 90); const m = new THREE.Mesh(new THREE.ConeGeometry(sr(40, 70), h, 6), BM.rock); m.position.set(Math.cos(a) * d, H(Math.cos(a) * d, Math.sin(a) * d) + h / 2 - 10, Math.sin(a) * d); world.add(m); }
 }
@@ -4342,7 +4461,12 @@ function animateEnemy(e, sp, dt) {
     return;
   }
   const amp = Math.min(sp / (e.type === 'hunter' ? 6 : 3), 1);
+  const priorStep = Math.floor(e.phase / Math.PI);
   e.phase += sp * dt * (e.type === 'hunter' ? 1.6 : e.type === 'grey' ? 2.6 : 1.5);
+  if (Math.floor(e.phase / Math.PI) !== priorStep && !e.air && !e.dead && !(e.spawnT>0) && sp<22 &&
+      (!e.remote || e.g.position.y <= H(e.g.position.x,e.g.position.z)+0.12)) {
+    SFX.nearbyStep(e.g.position, e.type==='brute' || e.type==='boss');
+  }
   const step = Math.sin(e.phase) * amp;
   if (e.type === 'hunter') {
     const airborne = e.remote ? e.g.position.y > H(e.g.position.x, e.g.position.z) + 0.12 : e.air;
@@ -4724,18 +4848,17 @@ function updatePlayer(dt) {
   if (keys.Space && P.onGround && !P.jumpHeld) { P.vel.y = 7.2; P.onGround = false; SFX.jump(); }
   P.jumpHeld = !!keys.Space;
   P.vel.y -= 22 * dt;
-  P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt; P.pos.y += P.vel.y * dt;
-  collide(P.pos, 0.4, P.pos.y);
-  const g = groundAt(P.pos.x, P.pos.z, P.pos.y), was = P.onGround;
+  const was = P.onGround;
+  const { g, distance } = movePlayerBody(P, dt);
   if (P.pos.y <= g || (was && P.vel.y <= 0 && P.pos.y - g < 0.45)) {
-    if (!was && P.vel.y < -5) { SFX.land(); vm.land = Math.min(0.07, -P.vel.y * 0.006); if (P.vel.y < -15) damagePlayer((-P.vel.y - 15) * 5, null); }
+    if (!was && P.vel.y < -5) { SFX.land(stepSurface({x:P.pos.x,y:g,z:P.pos.z})); vm.land = Math.min(0.07, -P.vel.y * 0.006); if (P.vel.y < -15) damagePlayer((-P.vel.y - 15) * 5, null); }
     P.pos.y = g; P.vel.y = 0; P.onGround = true;
   } else P.onGround = false;
   P.eye += ((P.crouch ? 1.05 : 1.65) - P.eye) * damp(12, dt);
-  const hs = Math.hypot(P.vel.x, P.vel.z);
+  const hs = Math.min(distance / Math.max(dt, 1e-6), Math.hypot(P.vel.x, P.vel.z));
   if (P.onGround && hs > 0.5) {
     const prev = P.bob; P.bob += dt * hs * (P.sprinting ? 1.25 : 1.55);
-    if (Math.floor(prev / Math.PI) !== Math.floor(P.bob / Math.PI)) SFX.step(P.sprinting ? 0.35 : P.crouch ? 0.08 : 0.2);
+    if (Math.floor(prev / Math.PI) !== Math.floor(P.bob / Math.PI)) SFX.step(P.sprinting ? 0.35 : P.crouch ? 0.08 : 0.24, stepSurface(P.pos));
   }
   const cap = Math.min(P.maxHp, D().regen + P.regenBonus), rate = D().regenRate * P.regenMul;
   if (!isClient() && G.time - P.lastHurt > 5 && P.hp < cap) P.hp = Math.min(cap, P.hp + rate * dt);
@@ -5878,6 +6001,14 @@ function updateRemotePlayers(dt) {
     g.position.set(s[1], s[2], s[3]);
     g.rotation.y = s[4] + Math.PI;
     const crouch = s[6] & 1, dead = pl.dead;
+    const travel = Math.hypot(g.position.x-ox,g.position.z-oz);
+    if (!dead && travel<1.5 && travel>0.001) {
+      pl.stepTravel = (pl.stepTravel || 0) + travel;
+      if (pl.stepTravel >= 1.65) {
+        pl.stepTravel -= 1.65;
+        if (Math.abs(s[2]-groundAt(s[1],s[3],s[2]))<0.15) SFX.nearbyStep(g.position,false,!!crouch);
+      }
+    } else if (dead || travel>=1.5) pl.stepTravel=0;
     if (pl.model.glb) {
       const md = pl.model, sp = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, 1e-4);
       pl.spd = (pl.spd || 0) + (sp - (pl.spd || 0)) * damp(10, dt);
