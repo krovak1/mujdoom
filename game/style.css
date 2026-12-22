@@ -190,3 +190,33 @@ html.touch #board{min-width:80vw;font-size:12px}
 .lobP{margin:0;padding:5px 10px}
 #lobBots{margin:8px 0}
 @media (max-height:520px){ .overlay{align-items:flex-start;padding:10px 0} #mpLobby .sub{margin:4px 0} #lobPlayers{margin:6px 0} }
+
+
+/* MUJDOOM 2.0 — visual foundation */
+:root{--accent:#65efbc;--surface:#101b29;--muted:#a8bac9;--line:rgba(145,204,217,.23)}
+body{font-family:Inter,'Segoe UI',Roboto,Arial,sans-serif}
+.overlay{background:linear-gradient(115deg,rgba(5,12,22,.95),rgba(8,19,30,.68) 55%,rgba(5,12,22,.38));overflow-y:auto}
+.overlay>.card{margin:auto;max-height:none}
+h1{letter-spacing:.07em;text-shadow:0 6px 36px #000;font-weight:900}
+h1 span{color:var(--accent);text-shadow:0 0 30px #65efbc55}
+.sub{color:var(--muted);letter-spacing:.18em}
+.btn{border:1px solid var(--line);border-radius:8px;background:linear-gradient(120deg,#172b3b,#101c2a);letter-spacing:.12em;transition:background .18s,transform .18s,border-color .18s;box-shadow:0 5px 16px #0003}
+.btn:hover{background:#234b49;border-color:var(--accent);transform:translateY(-2px)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+#btnStart,#btnResume,#lobStart,#btnRestart{background:var(--accent);color:#08241d;border-color:var(--accent)}
+.btn.small{border-color:var(--line);background:#101b29aa}
+.panel{border-radius:10px;background:linear-gradient(145deg,#10202de8,#09131cba);border:1px solid var(--line);box-shadow:0 6px 20px #0004}
+#waveTitle{letter-spacing:.12em;color:var(--accent)}
+#weaponName{color:var(--accent);letter-spacing:.12em}
+#minimap{border-radius:50%;border:1px solid var(--line);box-shadow:0 4px 24px #0007}
+.bar{border-radius:6px}
+#slots div{border-radius:5px}
+#slots div.on{border-color:var(--accent);background:#65efbc25}
+.ucard,.mpCol{border-radius:14px;background:linear-gradient(150deg,#1c3446ef,#0b1725f5);border:1px solid var(--line)}
+.ucard:hover{border-color:var(--accent);box-shadow:0 8px 32px #65efbc22}
+#menu .controls{color:var(--muted)}
+#menu .card{padding:24px 36px}
+#menu .set{margin-top:12px}
+#menu .btn{margin-top:12px}
+@media(min-width:1000px) and (min-height:650px){html:not(.touch) #menu{justify-content:flex-start;padding:24px 5vw}html:not(.touch) #menu .card{margin:auto 0;text-align:left;width:min(680px,90vw);background:linear-gradient(110deg,#0b1625c9,#0b162530);border-left:2px solid var(--accent);border-radius:12px}html:not(.touch) #menu .controls{margin-left:0}html:not(.touch) #menu h1{font-size:clamp(48px,6vw,90px)}}
+@media(prefers-reduced-motion:reduce){.btn,.ucard{transition:none}}
