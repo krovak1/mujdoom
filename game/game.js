@@ -1097,7 +1097,7 @@ function genPark() {
   });
   // základna hráče
   sandbags(0, -8, 5, true); sandbags(0, 8, 5, true); sandbags(-8, 0, 5, false); sandbags(8, 0, 5, false);
-  for (const mesh of solidMeshes.slice(-4)) mesh.visible = false;
+  for (const mesh of solidMeshes.slice(-4)) mesh.visible = false; // kolize zůstávají na původním místě
   crate(-5.5, -5.5); crate(5.5, 5.5, 2);
   lamp(3, -3);
   place(3, 12, ufoWreck);
