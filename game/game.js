@@ -2975,7 +2975,7 @@ function genMall(){
     const z=24*t;
     sign(s<0?'↑   ARCADE':'↑   BISTRO',18*s,5.25,z,6,1.22,c,t>0?0:Math.PI);
     for(const dx of [-2.7,2.7])drum(18*s+dx,9.95,z,.065,8.2,.065,ice);
-    for(const x of [22.9,32.8]){
+    for(const x of [22.45,32.8]){
       for(let j=0;j<3;j++){
         const d=14+j*3, y=mallHeight(x,d);
         wall(x*s,y-.38,d*t,2.25,1.56,2,ink,'planter');
