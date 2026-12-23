@@ -1,0 +1,48 @@
+name: Obchodní dům
+on:
+  push:
+    branches: [main]
+    paths: ['src/p2g_mall.js', 'tests/mall.js', '.github/workflows/mall.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh src/build.sh && git diff --exit-code game/game.js
+          node tests/movement.cjs
+          node tests/sound.cjs
+          npm install --prefix /tmp/preview playwright-core@1.51.1
+          python3 -m http.server 8111 --bind 127.0.0.1 &
+          mkdir shots
+          node <<'JS'
+          const {chromium}=require('/tmp/preview/node_modules/playwright-core'),fs=require('fs');
+          (async()=>{
+            const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try{
+              const p=await b.newPage({viewport:{width:1280,height:720}});
+              p.on('pageerror',e=>console.log(e.stack));
+              await p.addInitScript(()=>{window.requestAnimationFrame=f=>{if(f.name==='loop')window.frameGame=f};localStorage.setItem('mujdoom_settings',JSON.stringify({map:'mall',quality:'high'}))});
+              await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('game/game.js','utf8')+';'+fs.readFileSync('tests/mall.js','utf8')}));
+              await p.goto('http://127.0.0.1:8111/game/');
+              await p.waitForFunction(()=>window.frameGame&&window.mallTest,null,{polling:200});
+              await p.evaluate(()=>window.mallTest());
+              for(const [name,...view] of [['atrium',0,29,0,.165],['galerie',18,7,1.25,0],['kino',-5,-10,-.18,.12],['pasaz',2,14,-.94,.22]]){
+                const pic=await p.evaluate(([x,z,yaw,pitch])=>{
+                  const a=window.__mujdoom;
+                  a.P.pos.set(x,a.H(x,z),z);a.P.yaw=yaw;a.P.pitch=pitch;
+                  window.frameGame(performance.now());
+                  return a.dbg.renderer.domElement.toDataURL('image/png').split(',')[1];
+                },view);
+                fs.writeFileSync('shots/'+name+'.png',Buffer.from(pic,'base64'));
+              }
+            }finally{await b.close()}
+          })();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit
+          path: shots/

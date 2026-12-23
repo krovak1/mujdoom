@@ -585,6 +585,7 @@ for (const target of [composer.readBuffer, composer.writeBuffer]) {
   target.depthTexture = new THREE.DepthTexture(target.width, target.height);
 }
 const mistProfiles = {
+  mall: { tint:0xaedaff, density:0.001, height:12, wind:0, light:0.45 },
   park:   { tint: 0x829fc5, density: 0.006, height: 5, wind: 0.45, light: 0.48 },
   desert: { tint: 0xffdfad, density: 0.003, height: 8, wind: 2.2, light: 0.85 },
   base:   { tint: 0xe7a07a, density: 0.004, height: 11, wind: 0.8, light: 0.78 },

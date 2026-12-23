@@ -554,6 +554,7 @@ function groundAt(x, z, feetY, radius = 0) {
   return g;
 }
 function stepSurface(p) {
+  if (MAP.id==='mall') return Math.abs(p.x)>15 && Math.abs(p.x)<21 && Math.abs(p.z)>12 && Math.abs(p.z)<24 ? 'metal' : 'concrete';
   for (const c of colliders) {
     if (Math.abs(c.top-p.y)>0.08 || !touchesFootprint(c,p.x,p.z,PLAYER_RADIUS)) continue;
     if (c.surface) return c.surface;
