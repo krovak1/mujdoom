@@ -16,8 +16,9 @@ jobs:
           def get(url):
             return json.load(urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'MUJDOOM-asset-import/3.0 (+https://github.com/krovak1/mujdoom)'}),timeout=15))
           import zipfile
-          for n in ['wooden_crate_01','wooden_hammer_01','wooden_barrels_01']:
+          for n in ['modular_factory_facade','modular_urban_apartments_facade']:
             d=get('https://api.polyhaven.com/files/'+n)['gltf']['1k']['gltf']
+            print(n,d['size'],list(d['include']))
             with zipfile.ZipFile('samples/'+n+'.zip','w') as z:
               for path,item in {'model.gltf':d,**d['include']}.items():
                 assert item['url'].startswith('https://dl.polyhaven.org/')
