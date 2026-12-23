@@ -25,7 +25,7 @@ jobs:
               p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
               await p.goto('http://127.0.0.1:8111/game/');
               await p.waitForSelector('#menu img#hero');
-              if((await p.locator('#menu .card').boundingBox()).width>340)throw Error('Menu overlaps squad');
+              if((await p.locator('#rootMenu').boundingBox()).width>340)throw Error('Menu overlaps squad');
               for(const id of ['Soldier','Enemy','Hazmat','Alien']){
                 await p.evaluate(()=>document.querySelector('#btnMP').click());
                 await p.evaluate(id=>document.querySelector('[data-avatar='+id+']').click(),id);
