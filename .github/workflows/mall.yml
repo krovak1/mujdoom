@@ -2,7 +2,7 @@ name: Obchodní dům
 on:
   push:
     branches: [main]
-    paths: ['src/p2g_mall.js', 'tests/mall.js', '.github/workflows/mall.yml']
+    paths: ['src/build.sh', 'src/p2g_mall.js', 'tests/mall.js', '.github/workflows/mall.yml']
   workflow_dispatch:
 permissions:
   contents: read
