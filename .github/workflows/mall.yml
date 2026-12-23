@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths: ['src/build.sh', 'src/p2g_mall.js', 'tests/mall.js', '.github/workflows/mall.yml']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:

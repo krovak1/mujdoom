@@ -88,9 +88,15 @@ jobs:
     permissions:
       contents: read
 
+  orbit:
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
+    uses: ./.github/workflows/mall.yml
+    permissions:
+      contents: read
+
   release:
-    needs: [linux, windows, rpm, android, gameplay]
-    if: always() && !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.rpm.result == 'success' && needs.android.result == 'success' && (needs.gameplay.result == 'success' || needs.gameplay.result == 'skipped')
+    needs: [linux, windows, rpm, android, gameplay, orbit]
+    if: always() && !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.rpm.result == 'success' && needs.android.result == 'success' && (needs.orbit.result == 'success' || needs.orbit.result == 'skipped') && (needs.gameplay.result == 'success' || needs.gameplay.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -107,24 +113,25 @@ jobs:
         with:
           name: web
           path: out/mujdoom-web-*.zip
-      - name: Vydání 2.0.2
-        if: github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.0.2'
+      - name: Vydání 2.1.0
+        if: github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.1.0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd out
           for suffix in rpm deb AppImage apk zip setup.exe portable.exe; do test -s mujdoom-*"$suffix"; done
-          unzip -p mujdoom-web-v2.0.2.zip game/game.js | cmp - ../game/game.js
-          unzip -p mujdoom-2.0.2-android.apk assets/public/game.js | cmp - ../game/game.js
-          unzip -p mujdoom-web-v2.0.2.zip game/squad.webp | cmp - ../game/squad.webp
-          unzip -p mujdoom-2.0.2-android.apk assets/public/squad.webp | cmp - ../game/squad.webp
+          unzip -p mujdoom-web-v2.1.0.zip game/game.js | cmp - ../game/game.js
+          unzip -p mujdoom-2.1.0-android.apk assets/public/game.js | cmp - ../game/game.js
+          unzip -p mujdoom-web-v2.1.0.zip game/squad.webp | cmp - ../game/squad.webp
+          unzip -p mujdoom-2.1.0-android.apk assets/public/squad.webp | cmp - ../game/squad.webp
           sha256sum mujdoom-* > SHA256SUMS.txt
-          gh release create v2.0.2 --target "$GITHUB_SHA" --latest --title 'MUJDOOM Invaze 2.0.2' --notes 'Nové statické hlavní menu se čtyřmi postavami, rychlá hra mezerníkem a větší tlačítka na mobilu. Pro multiplayer aktualizujte všechna zařízení. Windows – setup nebo portable, Linux – RPM, DEB a AppImage, Android – APK, prohlížeč – web ZIP.' mujdoom-* SHA256SUMS.txt
-          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v2.0.2" and (.assets|length==8) and all(.assets[]; .size>0 and .state=="uploaded")'
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.0.2" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release create v2.1.0 --target "$GITHUB_SHA" --latest --title 'MUJDOOM Invaze 2.1.0' --notes 'Nová mapa Obchodní dům ORBIT pro Invazi i multiplayer. Bojuj v atriu pod planetáriem, prozkoumej osm obchodů a obsaď galerie. V Invazi hledej vestu střídavě na obou galeriích a munici u jižního východu. Pro multiplayer aktualizujte všechna zařízení. Windows – setup nebo portable, Linux – RPM, DEB a AppImage, Android – APK, prohlížeč – web ZIP.' mujdoom-* SHA256SUMS.txt
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v2.1.0" and (.assets|length==8) and all(.assets[]; .size>0 and .state=="uploaded")'
+          gh release view v2.1.0 --json assets --jq '.assets[].url'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.1.0" --jq .object.sha)" = "$GITHUB_SHA"
       - uses: softprops/action-gh-release@v2
-        if: github.ref != 'refs/heads/developer' && !(github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.0.2')
+        if: github.ref != 'refs/heads/developer' && !(github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.1.0')
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}

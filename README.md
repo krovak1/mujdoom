@@ -5,9 +5,11 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.0.2
+## 2.1.0
+ 
+Čtvrtou mapu **Obchodní dům ORBIT** vybereš v hlavní nabídce tlačítkem Mapa nebo při zakládání multiplayerové hry.
 
-V hlavní nabídce je skupinová fotka z hangáru. Vybranou postavu najdeš pod přezdívkou. Kliknutím na jméno otevřeš multiplayer. Na výběr je Voják, Žoldák, Chemik a Ufoun. Pro společnou hru používejte na všech zařízeních verzi 2.0.2.
+V hlavní nabídce je skupinová fotka z hangáru. Vybranou postavu najdeš pod přezdívkou. Kliknutím na jméno otevřeš multiplayer. Na výběr je Voják, Žoldák, Chemik a Ufoun. Pro společnou hru používejte na všech zařízeních verzi 2.1.0.
 
 - RC6 mění Pouštní město a Základnu. Tržiště má pohyblivé plachty a lucerny, kaňon dostal osvětlenou vozovku a kontrolní stanoviště.
 - RC5 používá tři střídající se výstřely pro karabinu, nahrávku brokovnice Saiga 12 a samostatný výbuch ručního granátu.
