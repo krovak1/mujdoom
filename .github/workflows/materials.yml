@@ -10,20 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          python3 -m pip install pillow
           mkdir samples
           python3 - <<'PY'
-          import urllib.request,io
-          from PIL import Image
-          for name in ['wood_table_001','rough_concrete_02','concrete_wall_004','wood_planks_dirt','rocky_terrain_02','sand_01']:
-            for layer in ['diff','nor_gl','rough']:
-              url=f'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{name}/{name}_{layer}_1k.jpg'
-              try:
-                img=Image.open(io.BytesIO(urllib.request.urlopen(url,timeout=12).read()))
-                img.thumbnail((512,512))
-                img.save(f'samples/{name}_{layer}.webp',quality=84)
-                print(url)
-              except Exception as e: print(name,e)
+          import urllib.request,json
+          def get(url):
+            return json.load(urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'MUJDOOM-asset-import/3.0 (+https://github.com/krovak1/mujdoom)'}),timeout=15))
+          for n in ['wooden_crate_01','wooden_hammer_01','wooden_barrels_01','metal_barrel','barrel_01']:
+            try:
+              d=get('https://api.polyhaven.com/files/'+n)
+              print(n,list(d),list(d.get('gltf',{})))
+              json.dump(d,open('samples/'+n+'.json','w'))
+            except Exception as e: print(e)
           PY
       - uses: actions/upload-artifact@v4
         with:
