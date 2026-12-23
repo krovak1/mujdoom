@@ -3,16 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MUJDOOM: INVAZE – 3.0 DEV 3</title>
+<title>MUJDOOM: INVAZE – 3.0 RTM</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.png">
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="hud-health" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/><path id="hud-armor" d="M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M12 6v11"/><path id="hud-fire" d="M12 1v6m0 10v6M1 12h6m10 0h6M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M11 12h2"/><path id="hud-grenade" d="M8 8h8l3 5v4l-3 4H8l-3-4v-4Z M10 8V4h5v4m-2-4h5l4 4M6 14h12m-6-5v11"/><path id="hud-light" d="M3 9h11l6-4v14l-6-4H3ZM13 9v6M6 10v4"/><path id="hud-melee" d="M4 20l5-5m-3-3 6 6m-4-4L19 3h3l-2 7-9 6"/><path id="hud-swap" d="M3 8h17l-4-4m5 12H4l4 4"/><path id="hud-jump" d="M5 11l7-7 7 7m-7-6v13M4 21h16"/><path id="hud-crouch" d="M5 9l7 7 7-7m-7 6V3M4 21h16"/><path id="hud-reload" d="M20 10a8 8 0 1 0-1 7M20 4v7h-7"/><path id="hud-ads" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6m6-3a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/><path id="hud-pause" d="M9 5v14m6-14v14"/><path id="hud-star" d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/></defs></svg>
 <div id="hud" class="hidden">
   <div id="topLeft" class="panel">
-    <div>SKÓRE <b id="score">0</b></div>
-    <div>ZABITÍ <b id="kills">0</b></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-star"/></svg>SKÓRE <b id="score">0</b></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-fire"/></svg>ZABITÍ <b id="kills">0</b></div>
   </div>
   <div id="waveBox" class="panel">
     <div id="waveTitle">VLNA 1</div><div id="diffTag"></div>
@@ -22,15 +23,16 @@
   <div id="killfeed"></div>
 
   <div id="vitals" class="panel">
-    <div class="bar"><div id="hpFill"></div><span id="hpText">100</span><span class="lbl">ZDRAVÍ</span></div>
-    <div class="bar armor"><div id="arFill"></div><span class="lbl">VESTA</span></div>
+    <div class="stat"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-health"/></svg><span>ZDRAVÍ</span><strong id="hpText">100</strong><div class="gauge"><i id="hpFill"></i></div></div>
+    <div class="stat"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-armor"/></svg><span>VESTA</span><strong id="armorText">0</strong><div class="gauge"><i id="arFill"></i></div></div>
   </div>
-
   <div id="ammoBox" class="panel">
+    <div id="equipment"><div id="weaponName">M4A1</div>
+      <div id="extras"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-grenade"/></svg><span id="gren"></span><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-light"/></svg><span id="flIcon"></span></div>
+    </div>
     <div id="ammoNum"><span id="ammoMag">30</span><span id="ammoRes">/ 120</span></div>
-    <div id="weaponName">M4A1</div>
-    <div id="slots"><div data-i="0">1 P226</div><div data-i="1">2 M4A1</div><div data-i="2">3 M870</div><div data-i="3">4 PLAZMA</div><div data-i="4">5 RL-4</div><div data-i="5">6 NŮŽ</div></div>
-    <div id="extras"><span id="gren">💣 2/3</span><span id="flIcon">🔦 VYP</span></div>
+    <div class="gauge" id="magTrack"><i id="magFill"></i></div>
+    <div id="slots"><div data-i="0"><b>1</b><span>P226</span></div><div data-i="1"><b>2</b><span>M4A1</span></div><div data-i="2"><b>3</b><span>M870</span></div><div data-i="3"><b>4</b><span>PLAZMA</span></div><div data-i="4"><b>5</b><span>RL-4</span></div><div data-i="5"><b>6</b><span>NŮŽ</span></div></div>
   </div>
   <div id="bossBar" class="hidden"><div class="bname">VLÁDCE</div><div class="btrack"><div id="bossFill"></div></div></div>
   <div id="streak"></div>
@@ -100,7 +102,7 @@
     </details>
   </div>
   <div class="hidden" id="bestNote"></div>
-  <footer><span>MUJDOOM &nbsp; / &nbsp; 3.0 DEV 3</span><strong><kbd>ESC</kbd> &nbsp; Zpět</strong><span>INVAZE</span></footer>
+  <footer><span>MUJDOOM &nbsp; / &nbsp; 3.0 RTM</span><strong><kbd>ESC</kbd> &nbsp; Zpět</strong><span>INVAZE</span></footer>
 </div>
 
 <div id="pause" class="overlay hidden">

@@ -7,18 +7,18 @@
   wrap.id = 'touch'; wrap.className = 'hidden';
   wrap.innerHTML = `
     <div id="tjoy" class="hidden"><div id="tknob"></div></div>
-    <div class="tb big" data-b="fire">🔥</div>
-    <div class="tb" data-b="jump" style="right:calc(5vw + 6.5vh);bottom:39.5vh">⤒</div>
-    <div class="tb" data-b="reload" style="right:calc(5vw + 19.9vh);bottom:33.9vh">R</div>
-    <div class="tb" data-b="ads" style="right:calc(5vw + 25.5vh);bottom:20.5vh">◎</div>
-    <div class="tb" data-b="crouch" style="right:calc(5vw + 19.9vh);bottom:7.1vh">⤓</div>
-    <div class="tb sm" data-b="swap" style="right:5vw;top:33vh">⇄</div>
-    <div class="tb sm" data-b="grenade" style="right:calc(5vw + 12vh);top:33vh">💣</div>
-    <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">🔪</div>
-    <div class="tb sm" data-b="light" style="right:calc(5vw + 36vh);top:33vh">🔦</div>
+    <div class="tb big" data-b="fire"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-fire"/></svg></div>
+    <div class="tb" data-b="jump" style="right:calc(5vw + 6.5vh);bottom:39.5vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-jump"/></svg></div>
+    <div class="tb" data-b="reload" style="right:calc(5vw + 19.9vh);bottom:33.9vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-reload"/></svg></div>
+    <div class="tb" data-b="ads" style="right:calc(5vw + 25.5vh);bottom:20.5vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-ads"/></svg></div>
+    <div class="tb" data-b="crouch" style="right:calc(5vw + 19.9vh);bottom:7.1vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-crouch"/></svg></div>
+    <div class="tb sm" data-b="swap" style="right:5vw;top:33vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-swap"/></svg></div>
+    <div class="tb sm" data-b="grenade" style="right:calc(5vw + 12vh);top:33vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-grenade"/></svg></div>
+    <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-melee"/></svg></div>
+    <div class="tb sm" data-b="light" style="right:calc(5vw + 36vh);top:33vh"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-light"/></svg></div>
     <div class="tb sm hidden" data-b="use" style="right:calc(5vw + 34vh);bottom:40vh;border-color:#ffb347">☢</div>
     <div class="tb sm hidden" data-b="board" style="left:calc(50% + 150px);top:6px">≡</div>
-    <div class="tb sm" data-b="pause" style="left:calc(50% + 92px);top:6px">II</div>`;
+    <div class="tb sm" data-b="pause" style="left:calc(50% + 92px);top:6px"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#hud-pause"/></svg></div>`;
   document.body.appendChild(wrap);
 }
 const tState = {};

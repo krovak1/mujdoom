@@ -149,8 +149,8 @@ jobs:
             - **Jakékoli Linux distro:** `mujdoom-*.AppImage` (chmod +x a spustit)
             - **Prohlížeč:** `mujdoom-web-*.zip` → `start.sh` / `start.bat`
 
-      - name: Společné vývojové vydání 3.0 DEV 3
-        if: github.ref == 'refs/heads/developer' && steps.ver.outputs.tag == 'v3.0.0-dev.3' && contains(github.event.head_commit.message, '[publish-dev3]')
+      - name: Společné vývojové vydání 3.0 RTM
+        if: github.ref == 'refs/heads/developer' && steps.ver.outputs.tag == 'v3.0.0-rtm.1' && contains(github.event.head_commit.message, '[publish-rtm]')
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: out
@@ -171,5 +171,5 @@ jobs:
           done
           test "$(grep -c '^success$' <<<"$results")" -eq 2
           sha256sum mujdoom-* > SHA256SUMS.txt
-          gh release create v3.0.0-dev.3 --target "$GITHUB_SHA" --prerelease --latest=false --title 'MUJDOOM Invaze 3.0 DEV 3' --notes 'Poslední vývojová verze pro Android, Windows, Linux a web. Nové horské hřebeny a skalní povrchy, panoramata z HDRI Poly Haven podle denní doby a úsporná varianta oblohy pro mobil. V Nastavení nebo v pauze lze vypnout realistické textury a modely. Na mobilu začni s nízkou kvalitou, vysoká navíc zapne reliéf a drsnost. Všechny čtyři mapy mají nové povrchy z Poly Haven. Vyzkoušej výbušné sudy, skok na bednu, nůž (6 nebo V/Q), granáty, režim Nápor a kameru po smrti. Pro multiplayer použijte na všech zařízeních stejnou verzi. Windows nabízí instalátor setup.exe i portable.exe. Pro Fedoru stáhni RPM, pro Ubuntu nebo Debian DEB.' mujdoom-* SHA256SUMS.txt
-          gh release view v3.0.0-dev.3 --json assets,isPrerelease,url
+          gh release create v3.0.0-rtm.1 --target "$GITHUB_SHA" --prerelease --latest=false --title 'MUJDOOM Invaze 3.0 RTM' --notes 'Kandidát na finální vydání 3.0. Nový HUD ve stylu hlavní nabídky, přehlednější zdraví, vesta, munice, radar a dotykové ovládání. Všechny čtyři mapy, grafika Poly Haven, výbušné sudy, nůž, skok na bedny a kamera po smrti. Pro multiplayer použijte na všech zařízeních tuto verzi. Windows nabízí instalátor setup.exe i portable.exe. Pro Fedoru stáhněte RPM, pro Ubuntu nebo Debian DEB.' mujdoom-* SHA256SUMS.txt
+          gh release view v3.0.0-rtm.1 --json assets,isPrerelease,url

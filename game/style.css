@@ -305,3 +305,89 @@ html body #menu #single:hover{filter:brightness(1.13)}
  #streak.pop{animation:impact 1.6s ease-out both}
  @keyframes impact{0%{opacity:0;transform:translate(-50%,-50%) scale(1.7);filter:brightness(3)}12%{opacity:1;transform:translate(-50%,-50%) scale(.94)}23%,80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-90%) scale(.95)}}
 }
+
+/* RTM — přístroje v barvách hangáru */
+#hud,#touch{--ice:#78eff9;--gold:#ffb544;--rim:#60849a;--edge:clamp(12px,1.6vw,32px);font-variant-numeric:tabular-nums}
+#hud svg,#touch svg{width:1.5em;height:1.5em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#hud .panel,.kf,#reloadMsg:not(:empty){border:1px solid var(--rim);border-radius:3px;background:linear-gradient(115deg,#112c3df5,#071725eb);box-shadow:inset 0 0 0 3px #081621,inset 0 0 0 4px #729db442}
+#hud .panel{clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);color:#c7e0eb;font-weight:700}
+#hud .panel:before{content:'';position:absolute;top:0;left:15px;width:32%;height:2px;background:var(--ice);box-shadow:0 0 10px #20ecff}
+#hud #topLeft{top:var(--edge);left:var(--edge);display:flex;gap:14px;padding:12px 18px;font-size:10px;letter-spacing:.13em;line-height:1.2}
+#hud #topLeft>div{display:grid;grid-template-columns:auto auto;gap:1px 9px;align-items:center}
+#hud #topLeft>div+div{padding-left:14px;border-left:1px solid #587482}
+#hud #topLeft svg{grid-row:span 2;color:var(--gold);width:2.1em;height:2.1em}
+#hud #topLeft b{margin:0;font-size:21px;letter-spacing:.03em}
+#hud #waveBox{top:var(--edge);padding:10px 28px 11px;min-width:220px;max-width:42vw;border-color:#bf9054}
+#hud #waveBox:before{background:var(--gold);box-shadow:0 0 12px orange;left:30%;width:40%}
+#hud #waveTitle{color:var(--gold);font-size:clamp(15px,1.4vw,25px);letter-spacing:.09em}
+#hud #diffTag,#hud #enemyCount{display:inline;color:#ecf9ff;letter-spacing:.05em;font-size:12px}
+#hud #diffTag{color:var(--ice);opacity:1;font-size:10px}
+#diffTag:not(:empty):after{content:' / ';padding:0 3px;color:#7292a7}
+#hud #minimap{width:var(--radar);height:var(--radar);top:var(--edge);right:var(--edge);border:3px solid #0b1c29;box-shadow:0 0 0 1px #91b5c9,0 6px 20px #0006}
+#hud{--radar:clamp(118px,20vh,210px)}
+#hud #killfeed{top:calc(var(--edge) + var(--radar) + 10px);right:var(--edge)}
+#hud .kf{padding:7px 12px;border-left:3px solid var(--gold);font-weight:600}
+#hud .kf.hs{border-left-color:#ff6459}
+#hud #vitals,#hud #ammoBox{bottom:var(--edge);padding:14px 18px;display:grid;align-items:center;gap:9px}
+#hud #vitals{left:var(--edge);width:clamp(230px,22vw,380px)}
+.stat{display:grid;align-items:center;grid-template-columns:24px auto 1fr;gap:3px 8px;letter-spacing:.12em;font-size:11px}
+#hud .stat svg{grid-row:span 2;width:22px;height:22px;color:var(--ice)}
+.stat strong{justify-self:end;font-size:16px;letter-spacing:.03em;color:white}
+.gauge{height:7px;background:#385265;grid-column:2/-1;transform:skewX(-18deg);position:relative;overflow:hidden}
+.gauge i{display:block;height:100%;background:var(--ice);transition:width .12s}
+.gauge:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#091c29 calc(10% - 2px) 10%)}
+#arFill{background:#659cff}
+#hud .stat+.stat svg{color:#8eafff}
+#hud #vitals.wounded{--ice:var(--gold)}
+#hud #vitals.critical{--ice:#ff6257;border-color:var(--ice)}
+.critical #hpText{color:#ff8579}
+#hud #ammoBox{right:var(--edge);grid-template-columns:1fr auto;min-width:0}
+#hud #weaponName{color:var(--gold);text-align:left;margin:0;font-weight:800;letter-spacing:.08em}
+#hud #extras{display:flex;align-items:center;justify-content:flex-start;gap:5px;margin:4px 0 0;color:#e3f2f8;font-size:12px}
+#extras svg{color:var(--ice)}
+#extras span+svg{margin-left:7px}
+#hud #ammoNum{font-size:38px}
+#hud #ammoRes{color:#aecada;font-size:17px}
+#hud #slots,#magTrack{grid-column:1/-1}
+#magTrack{height:4px}
+#magFill{background:var(--gold)}
+.loading #magFill{background:var(--ice)}
+#hud #slots{margin:0;gap:4px}
+#hud #slots div{flex:1 0 auto;display:flex;justify-content:center;align-items:center;border:1px solid #49667a;border-radius:2px;padding:4px 6px;gap:4px;color:#d4e5ed;background:#163246;font-size:10px}
+#hud #slots div.on{background:#ffb340;color:#151c23;border-color:#ffe19b}
+#hud #slots div.locked{opacity:.52}
+#hud #centerMsg{font-size:clamp(19px,3vw,54px);letter-spacing:.1em;text-shadow:0 3px 0 #092034,0 0 12px #05131e}
+#hud #centerMsg small{font-size:clamp(10px,1.1vw,20px);color:#ffca73;letter-spacing:.12em}
+#hud #reloadMsg:not(:empty){padding:6px 12px;color:#ffcc74;letter-spacing:.09em;font-weight:700;text-align:center}
+#hud #bossBar{top:calc(var(--edge) + 78px)}
+#touch .tb,#tjoy{background:#0b2134a3;border:1px solid #8fc9d9cc;color:#e2faff;box-shadow:inset 0 0 0 3px #0e2333aa,inset 0 0 0 4px #8ab7ce66}
+#touch .tb.big{color:#ffca72;border:2px solid #ffb847;background:#482d1599}
+#touch .tb.on{color:#101d2b;background:var(--ice)}
+#touch .tb.big.on{background:var(--gold)}
+html.touch #hud{--edge:7px;--radar:min(25vh,138px)}
+html.touch #hud #topLeft{font-size:9px;gap:8px;padding:7px 10px;letter-spacing:0}
+html.touch #hud #topLeft>div{display:flex;gap:5px}
+html.touch #hud #topLeft>div+div{padding-left:8px}
+html.touch #hud #topLeft svg{display:none}
+html.touch #hud #topLeft b{font-size:13px}
+html.touch #hud #vitals{top:42px;bottom:auto;width:min(26vw,198px);padding:7px 11px;gap:4px}
+html.touch .stat{font-size:8px;grid-template-columns:15px auto 1fr;gap:1px 4px}
+html.touch #hud .stat svg{width:14px;height:14px}
+html.touch .stat strong{font-size:11px}
+html.touch .gauge{height:4px}
+html.touch #hud #killfeed{left:7px;top:102px;right:auto;max-width:28vw}
+html.touch #hud .kf{font-size:10px;padding:4px 7px}
+html.touch #hud #waveBox{min-width:0;width:31vw;padding:6px 4px;line-height:1.05}
+html.touch #hud #waveTitle{font-size:clamp(10px,1.65vw,16px);letter-spacing:.04em}
+html.touch #hud #enemyCount,html.touch #hud #diffTag{font-size:9px;letter-spacing:0}
+html.touch #hud #bossBar{top:54px;width:32vw}
+html.touch #hud #ammoBox{left:47%;right:auto;transform:translateX(-50%);width:min(40vw,345px);padding:7px 10px;gap:4px}
+html.touch #hud #ammoNum{font-size:22px}
+html.touch #hud #ammoRes{font-size:12px}
+html.touch #hud #weaponName,html.touch #hud #extras{font-size:9px}
+html.touch #hud #extras{margin:0}
+html.touch #hud #slots div{padding:3px 0;font-size:10px;min-height:24px}
+html.touch #slots span{display:none}
+html.touch #touch .tb[data-b=pause]{left:67vw!important}
+html.touch #touch .tb[data-b=board]{left:calc(67vw + 11vh)!important}
+@media(max-width:850px){html:not(.touch) #hud #topLeft svg{display:none}html:not(.touch) #hud #topLeft>div{display:flex;flex-direction:column}#hud #slots span{display:none}#hud #ammoBox{width:290px}}

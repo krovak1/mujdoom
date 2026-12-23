@@ -53,3 +53,24 @@ window.devTest=async()=>{
   await skyRequest;check(skyMat.uniforms.photoMode.value===4,"restore sky");
   return [IS_TOUCH,counts,renderer.getPixelRatio()];
 };
+
+window.hudPreview=()=>{
+  resetGame();G.state='playing';showOverlay(null);$('hud').classList.remove('hidden');
+  P.hp=83;P.armor=58;G.score=1250;G.kills=12;G.wave=3;G.interT=0;
+  G.list=Array(9).fill('grey');G.spawnT=8;
+  centerT=0;$('centerMsg').style.opacity=0;
+  updateCamera();updateHUD();drawMinimap();
+  window.frameGame(performance.now());
+  const rect=id=>$(id).getBoundingClientRect();
+  const ids=['topLeft','waveBox','minimap','vitals','ammoBox'];
+  for(const id of ids){
+    const a=rect(id);
+    if(!a.width||a.left<0||a.right>innerWidth||a.bottom>innerHeight)throw Error('HUD bounds '+id);
+    for(const other of ids){
+      if(id===other)continue;
+      const b=rect(other);
+      if(a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)throw Error('HUD overlap '+id+other);
+    }
+  }
+  if($('armorText').textContent!=='58'||$('hpText').textContent!=='83 / 100')throw Error('vitals');
+};

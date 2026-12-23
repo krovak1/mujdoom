@@ -5,9 +5,9 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 3.0.0-dev.3
+## 3.0.0-rtm.1
 
-Poslední DEV sestavení přidává skalnaté hřebeny a oblohu z panoramat Poly Haven. Nízká a střední kvalita používají poloviční šířku panoramatu (1024 px), vysoká a ultra 2048 px.
+RTM přidává nový HUD s ukazateli zdraví, vesty, munice, radarem a dotykovými tlačítky. Verze také přidává skalnaté hřebeny a oblohu z panoramat Poly Haven. Nízká a střední kvalita používají poloviční šířku panoramatu (1024 px), vysoká a ultra 2048 px.
 
 Vývojová větev `developer`. Pro společnou hru použijte na všech zařízeních stejnou verzi. Stabilní vydání zůstává na větvi `main`.
 

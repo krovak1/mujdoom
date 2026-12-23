@@ -30,11 +30,21 @@ jobs:
               await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('game/game.js','utf8')+';'+fs.readFileSync('tests/dev3.js','utf8')}));
               await p.goto('http://127.0.0.1:8111/game/'+(touch?'?touch=1':''));
               await p.waitForFunction(()=>window.frameGame&&window.devTest,null,{polling:200});
+              if(touch)await p.setViewportSize({width:800,height:360});
+              await p.evaluate(()=>window.hudPreview());
+              await p.screenshot({path:'shots/'+(touch?'mobile':'desktop')+'.png'});
+              await p.reload();
+              await p.waitForFunction(()=>window.frameGame&&window.devTest,null,{polling:200});
               console.log(await p.evaluate(()=>window.devTest()));
               if(errors.length)throw Error(errors.join("\n"));await p.close();}
             }finally{await b.close()}
           })().catch(e=>{console.error(e);process.exit(1)});
           JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hud
+          path: shots/
 
   android:
     runs-on: ubuntu-24.04

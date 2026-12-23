@@ -459,7 +459,9 @@ function updateSlots() {
 }
 function updateHUD() {
   const w = W[P.wi], s = WS[P.wi];
-  setT('score', G.score); setT('kills', G.kills);
+  const me=isMP()?NET.players.get(NET.id):null;
+  setT('score',me?.score??G.score);setT('kills',me?.kills??G.kills);
+  setT('diffTag',isMP()&&NET.gm!=='coop'?'':D().name);
   if (isMP() && NET.gm !== 'coop') {
     const tl = NET.timeLeft != null ? `${Math.floor(NET.timeLeft / 60)}:${String(NET.timeLeft % 60).padStart(2, '0')}` : '';
     setT('waveTitle', NET.gm === 'tdm' ? `ČERVENÍ ${NET.teamScore[0]} : ${NET.teamScore[1]} MODŘÍ` : 'DEATHMATCH');
@@ -473,13 +475,18 @@ function updateHUD() {
   const hp = Math.ceil(P.hp);
   setT('hpText', `${hp} / ${P.maxHp}`);
   $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%';
-  $('hpFill').style.background = hp > P.maxHp * 0.6 ? 'linear-gradient(90deg,#33c552,#7fe08f)' : hp > P.maxHp * 0.3 ? 'linear-gradient(90deg,#d9a21b,#f0cf5a)' : 'linear-gradient(90deg,#c62020,#ef5a4a)';
+  setT('armorText',Math.ceil(P.armor));
+  $('vitals').classList.toggle('critical',hp<=P.maxHp*.3);
+  $('vitals').classList.toggle('wounded',hp>P.maxHp*.3&&hp<=P.maxHp*.6);
   $('arFill').style.width = P.armor + '%';
-  setT('ammoMag', P.wi===5?'⚔':s.ammo); setT('ammoRes', P.wi===5?'':s.res === Infinity ? '/ ∞' : `/ ${s.res}`); setT('weaponName', w.name);
-  setT('gren', `💣 ${P.grenades}/${P.maxGrenades}`); setT('flIcon', P.flashlight ? '🔦 ZAP' : '🔦 VYP');
+  setT('ammoMag', P.wi===5?'∞':s.ammo); setT('ammoRes', P.wi===5?'':s.res === Infinity ? '/ ∞' : `/ ${s.res}`); setT('weaponName', w.name);
+  setT('gren', `${P.grenades}/${P.maxGrenades}`); setT('flIcon', P.flashlight ? 'ZAP' : 'VYP');
   const mg = magOf(w);
+  $('magFill').style.width=100*clamp(P.reloadT>0?1-P.reloadT/P.reloadMax:s.ammo/mg,0,1)+'%';
+  $('ammoBox').classList.toggle('loading',P.reloadT>0);
+  $('ammoBox').classList.toggle('empty',s.ammo===0);
   $('ammoMag').style.color = s.ammo === 0 ? '#ff4a3a' : s.ammo <= mg * 0.25 ? '#ffcc33' : '#fff';
-  setT('reloadMsg', P.reloadT > 0 ? 'PŘEBÍJENÍ…' : s.ammo === 0 ? (s.res > 0 ? 'STISKNI R – PŘEBÍT' : 'DOŠLA MUNICE – ZMĚŇ ZBRAŇ') : s.ammo <= mg * 0.25 && s.res > 0 ? 'R – přebít' : '');
+  setT('reloadMsg', P.reloadT > 0 ? 'PŘEBÍJENÍ…' : s.ammo === 0 ? (s.res > 0 ? (TOUCH.on?'PŘEBÍT':'R · PŘEBÍT') : 'DOŠLA MUNICE – ZMĚŇ ZBRAŇ') : s.ammo <= mg * 0.25 && s.res > 0 ? (TOUCH.on?'PŘEBÍT':'R · PŘEBÍT') : '');
   const ch = $('crosshair');
   ch.style.opacity = P.ads > 0.6 || vm.sprint > 0.5 ? 0 : 1;
   const gap = 4 + currentSpread() / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2;
@@ -500,8 +507,14 @@ function drawMinimap() {
   mctx.clearRect(0, 0, 200, 200);
   mctx.save();
   mctx.beginPath(); mctx.arc(100, 100, 98, 0, 7); mctx.clip();
-  mctx.fillStyle = 'rgba(10,12,22,.8)'; mctx.fillRect(0, 0, 200, 200);
-  mctx.translate(100, 100); mctx.rotate(P.yaw);
+  mctx.fillStyle = 'rgba(6,23,36,.88)'; mctx.fillRect(0, 0, 200, 200);
+  mctx.translate(100, 100);
+  mctx.strokeStyle='#7edce94a';mctx.lineWidth=1;
+  for(const r of [33,66,92]){mctx.beginPath();mctx.arc(0,0,r,0,Math.PI*2);mctx.stroke();}
+  mctx.beginPath();mctx.moveTo(-98,0);mctx.lineTo(98,0);mctx.moveTo(0,-98);mctx.lineTo(0,98);mctx.stroke();
+  mctx.fillStyle='#78f5ff24';mctx.beginPath();mctx.moveTo(0,0);mctx.arc(0,0,98,-2.25,-.89);mctx.fill();
+  mctx.rotate(P.yaw);
+  mctx.fillStyle='#ffbc50';mctx.beginPath();mctx.moveTo(0,-98);mctx.lineTo(6,-85);mctx.lineTo(-6,-85);mctx.fill();
   for (const c of mapMarks) {
     const x = (c.x - P.pos.x) * S, y = (c.z - P.pos.z) * S;
     if (x * x + y * y > 130 * 130) continue;
@@ -523,8 +536,8 @@ function drawMinimap() {
   }
   for (const q of spawnQueue) { const x = (q.x - P.pos.x) * S, y = (q.z - P.pos.z) * S; mctx.strokeStyle = '#2aff9a'; mctx.beginPath(); mctx.arc(x, y, 6, 0, 7); mctx.stroke(); }
   mctx.restore();
-  mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(100, 92); mctx.lineTo(106, 106); mctx.lineTo(100, 103); mctx.lineTo(94, 106); mctx.closePath(); mctx.fill();
-  mctx.strokeStyle = 'rgba(120,255,200,.4)'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(100, 100, 98, 0, 7); mctx.stroke();
+  mctx.fillStyle = '#fff'; mctx.strokeStyle='#092231';mctx.lineWidth=4;mctx.beginPath(); mctx.moveTo(100, 92); mctx.lineTo(106, 106); mctx.lineTo(100, 103); mctx.lineTo(94, 106); mctx.closePath(); mctx.stroke();mctx.fill();
+  mctx.strokeStyle = '#72edf5'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(100, 100, 98, 0, 7); mctx.stroke();
 }
 
 /* =====================================================================
