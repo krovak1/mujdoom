@@ -34,7 +34,7 @@ jobs:
                 p.on('pageerror',e=>console.log(e.stack));
                 p.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.text().slice(0,1200))});
                 await p.addInitScript(()=>{let seed=17;Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);window.requestAnimationFrame=f=>{if(f.name==='loop')window.frameGame=f};});
-                await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:require('fs').readFileSync(path+'game/game.js','utf8')+';window.startPreview=()=>{resetGame();G.state="playing"};'+(path ? "" : require("fs").readFileSync("tests/gameplay-smoke.js","utf8"))}));
+                await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:require('fs').readFileSync(path+'game/game.js','utf8')+';window.waitForSky=()=>typeof skyRequest==="undefined"?null:skyRequest;window.startPreview=()=>{resetGame();G.state="playing"};'+(path ? "" : require("fs").readFileSync("tests/gameplay-smoke.js","utf8"))}));
                 await p.goto('http://127.0.0.1:8111/'+path+'game/');
                 await p.waitForFunction(()=>window.frameGame&&window.__mujdoom?.dbg.PROPS_READY(),null,{polling:200});
                 if(!path){
@@ -43,10 +43,10 @@ jobs:
                   await p.screenshot({path:'shots/menu.png'});
                 }
                 for (const id of ['desert','base']) {
-                const image=await p.evaluate(id=>{
+                const image=await p.evaluate(async id=>{
                   const a=window.__mujdoom;
                   a.dbg.settings.quality='high'; a.dbg.settings.map=id; a.loadMap(id);
-                  a.dbg.applyQuality();window.startPreview();
+                  a.dbg.applyQuality();window.startPreview();await window.waitForSky();
                   window.frameGame(performance.now());window.frameGame(performance.now());
                   const canvas=a.dbg.renderer.domElement;
                   const ctx=document.createElement('canvas').getContext('2d');

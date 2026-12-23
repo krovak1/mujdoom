@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '3.0.0-dev.2';
+const VERSION = '3.0.0-dev.3';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -960,9 +960,10 @@ const M = {
 const sky = new THREE.Group(); scene.add(sky);
 sky.add(new THREE.Mesh(new THREE.SphereGeometry(1100, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false,
-  uniforms: { top: { value: new THREE.Color(0x03040c) }, mid: { value: new THREE.Color(0x120f2a) }, bottom: { value: new THREE.Color(0x1d1834) }, glow: { value: new THREE.Color(0x0f3b2c) }, time: { value: 0 } },
+  uniforms: { panorama:{value:null},photoMode:{value:0},shift:{value:0},top: { value: new THREE.Color(0x03040c) }, mid: { value: new THREE.Color(0x120f2a) }, bottom: { value: new THREE.Color(0x1d1834) }, glow: { value: new THREE.Color(0x0f3b2c) }, time: { value: 0 } },
   vertexShader: 'varying vec3 vP;\nvoid main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: [
+    'uniform sampler2D panorama; uniform float photoMode, shift;',
     'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 glow; uniform float time; varying vec3 vP;',
     'void main(){',
     ' float h = clamp(vP.y, 0.0, 1.0);',
@@ -977,6 +978,18 @@ sky.add(new THREE.Mesh(new THREE.SphereGeometry(1100, 32, 16), new THREE.ShaderM
     '   float dy = h - 0.32 - 0.085*fold;',
     '   float veil = exp(-abs(dy)*12.0)*(0.75+0.15*sin(az*127.0+fold*5.0)+0.1*sin(az*59.0));',
     '   c += mix(vec3(0.02,0.42,0.33),vec3(0.22,0.06,0.5),smoothstep(0.0,0.16,dy))*veil;',
+    ' }',
+    ' if(photoMode>0.5){',
+    '   vec3 dir=normalize(vP);',
+    '   float v=asin(clamp(dir.y,0.,1.))*0.63661977;',
+    '   float u=atan(dir.z,dir.x)*0.15915494+shift;',
+    '   if(photoMode==1.)v=0.24+0.76*v;',
+    '   vec3 photo=texture2D(panorama,vec2(u,v)).rgb;',
+    '   if(photoMode==1.)photo=photo*vec3(.042,.065,.16)+c*.59;',
+    '   if(photoMode==2.)photo=photo*vec3(.88,1.08,1.37);',
+    '   if(photoMode==3.)photo=photo*mix(vec3(2.2,.72,.26),vec3(.65,.75,1.),smoothstep(.05,.65,h)) + c*.24;',
+    '   if(photoMode==4.)photo=photo*vec3(.48,.29,.64)+c*.54;',
+    '   c=mix(c,photo,smoothstep(-.02,.105,dir.y));',
     ' }',
     ' gl_FragColor = vec4(c, 1.0);',
     '#include <tonemapping_fragment>',
@@ -1807,11 +1820,8 @@ function genDesert() {
   bld(-40, 30, 8, 10, 5);
 
   // --- okolí: duny a hory ---
-  for (let i = 0; i < 26; i++) {
-    const a = i / 26 * Math.PI * 2 + sr(0, 0.2), d = sr(260, 340), h = sr(40, 110);
-    const m = new THREE.Mesh(new THREE.ConeGeometry(sr(50, 90), h, 6), DM.mountain);
-    m.position.set(Math.cos(a) * d, H(Math.cos(a) * d, Math.sin(a) * d) + h / 2 - 5, Math.sin(a) * d); m.rotation.y = sr(0, 6); world.add(m);
-  }
+  // Zachovat pozice palem a následných dekorací ze stejného seedu.
+  for(let i=0;i<26*5;i++)srnd();
   for (let i = 0; i < 30; i++) { const a = sr(0, 6.28), d = sr(100, 200); palm(Math.cos(a) * d, Math.sin(a) * d); colliders.pop(); mapMarks.pop(); }
   instFlush();
 }
@@ -1878,10 +1888,12 @@ function loadMap(id) {
   const extra=id==='park'?[[10,7],[-11,-6],[22,-10],[-24,14],[8,-13],[-8,14]]:
     id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:[];
   for(const [x,z] of extra)if(spotFree(x,z,.65))barrel(x,z,true);
+  if(id!=='mall')mountainRange(id);
   dressMap();
   SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);
+  syncPanorama();
   navDirty = true;
 }
 [crateGeo, trunkGeo, leafGeo, coneGeo, rockGeo, crystalGeo].forEach((g) => (g.userData.shared = true));
@@ -2047,7 +2059,7 @@ function cliffRocks() {
     m.scale.set(s * sr(0.8, 1.4), s * sr(1.2, 2.4), s * sr(0.8, 1.4)); m.position.set(x, H(x, z) - 2, z); m.rotation.set(sr(0, 1), sr(0, 6), sr(0, 1)); m.castShadow = true; m.receiveShadow = true; m.userData.surf = 'rock'; world.add(m); solidMeshes.push(m);
     rockFootprint(m, side); // balvan u stěny kaňonu – postavy do něj nevejdou
   }
-  for (let i = 0; i < 20; i++) { const a = sr(0, 6.28), d = sr(140, 220), h = sr(40, 90); const m = new THREE.Mesh(new THREE.ConeGeometry(sr(40, 70), h, 6), BM.rock); m.position.set(Math.cos(a) * d, H(Math.cos(a) * d, Math.sin(a) * d) + h / 2 - 10, Math.sin(a) * d); world.add(m); }
+  for(let i=0;i<20*4;i++)srnd(); // zachovat seed mapy
 }
 
 /* ---------- letecký úder ---------- */
@@ -2899,7 +2911,34 @@ function loadSurface(scan,details){
   return surfaceCache.get(key);
 }
 let brushedSteel;
+const skies={
+  park:['dikhololo_night',1,.75],
+  desert:['kloofendal_48d_partly_cloudy_puresky',2,.60],
+  base:['kloppenheim_06_puresky',3,.56],
+  mall:['qwantani_dusk_2_puresky',4,.53]
+};
+let skyEpoch=0,skyKey='',skyRequest=Promise.resolve();
+function syncPanorama(){
+  if(!MAP.id||typeof Image==='undefined')return;
+  const [name,mode,sun]=skies[MAP.id];
+  const key=realistic()?name+(HIGH()?'':'_lite'):'';
+  if(key===skyKey)return;
+  const epoch=++skyEpoch;skyKey=key;
+  const u=skyMat.uniforms;
+  u.panorama.value?.dispose();u.panorama.value=null;u.photoMode.value=0;
+  moonDisc.visible=moonGlow.visible=true;
+  if(!key)return;
+  const angle=Math.atan2(MOON_OFF.z,MOON_OFF.x);
+  skyRequest=new THREE.TextureLoader().loadAsync('textures/'+key+'.webp').then(texture=>{
+    if(epoch!==skyEpoch){texture.dispose();return;}
+    texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=THREE.RepeatWrapping;
+    u.shift.value=sun-angle/(2*Math.PI);
+    u.panorama.value=texture;u.photoMode.value=mode;
+    moonDisc.visible=moonGlow.visible=mode===1;
+  }).catch(()=>{if(epoch===skyEpoch)skyKey='';console.warn('Missing sky',name)});
+}
 function applySurfaceQuality() {
+  syncPanorama();
   const high = HIGH();
   for (const [mat, scale] of reliefMaterials) {
     const scan=mat.userData.scan;
@@ -3028,6 +3067,48 @@ function dressMap(){
       }).catch(()=>console.warn('Detail unavailable'));
     }
   });
+}
+
+const ridgeMaterials={};
+for(const [id,tint] of Object.entries({park:0x9caebd,base:0xffe1c0,desert:0xffe7c4})){
+  const mat=new THREE.MeshStandardMaterial({color:tint,vertexColors:true,roughness:.96});
+  ridgeMaterials[id]=mat;
+  installSurface(mat,id==='park'?'rock_face_02':'rock_face_03',1);
+}
+installSurface(BM.rock,'rock_face_03',3);
+installSurface(M.rock,'rock_face_02',1);
+// Pás vzdálených hřebenů. Vlastní periodické šumy nemění pořadí herních objektů.
+function mountainRange(id){
+  const canyon=id==='base',park=id==='park';
+  const segments=IS_TOUCH?256:512,rows=IS_TOUCH?8:16;
+  const geometry=new THREE.BufferGeometry(),points=[],colors=[],uv=[],indices=[];
+  const phase=canyon?1.73:park?3.5:.4;
+  for(let i=0;i<=segments;i++){
+    const a=2*Math.PI*(i%segments)/segments,t=a+phase;
+    const crest=.55+.19*Math.sin(5*t)+.13*Math.cos(9*t)+.11*Math.sin(17*t)
+      +.08*Math.sin(31*t)+.045*Math.sin(67*t)+.025*Math.cos(113*t);
+    const height=canyon?49+crest*58:park?23+crest*46:26+crest*68;
+    for(let j=0;j<=rows;j++){
+      const v=j/rows;
+      const folds=Math.sin(29*t+v*2)+.55*Math.cos(61*t-v*3)+.3*Math.sin(105*t+v*8);
+      const r=(canyon?106:park?277:177)+(canyon?46:68)*v+9*Math.sin(7*t)+folds*(8-4*v);
+      const ledge=canyon?Math.sin(v*28+Math.sin(4*t))*1.6:0;
+      const y=-6+(height+6)*v+Math.sin(v*Math.PI)*(folds*3+ledge);
+      points.push(Math.cos(a)*r,y,Math.sin(a)*r);
+      uv.push(i/segments*(canyon?28:40),y/26);
+      const k=.72+.23*v+.06*folds+.05*Math.sin(y*.95+Math.sin(t*7));
+      colors.push(k,k,k);
+      if(i&&j){
+        const p=i*(rows+1)+j,q=p-rows-1;
+        indices.push(q-1,p-1,p,q-1,p,q);
+      }
+    }
+  }
+  for(const [key,data,n] of [['position',points,3],['uv',uv,2],['color',colors,3]])
+    geometry.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const mesh=new THREE.Mesh(geometry,ridgeMaterials[id]);mesh.name='mountain-range';
+  world.add(mesh);
 }
 /* Pasáž ORBIT. Výška galerií je společná pro terén, hráče i navigaci. */
 function mallHeight(x,z) {

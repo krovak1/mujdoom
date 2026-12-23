@@ -336,11 +336,8 @@ function genDesert() {
   bld(-40, 30, 8, 10, 5);
 
   // --- okolí: duny a hory ---
-  for (let i = 0; i < 26; i++) {
-    const a = i / 26 * Math.PI * 2 + sr(0, 0.2), d = sr(260, 340), h = sr(40, 110);
-    const m = new THREE.Mesh(new THREE.ConeGeometry(sr(50, 90), h, 6), DM.mountain);
-    m.position.set(Math.cos(a) * d, H(Math.cos(a) * d, Math.sin(a) * d) + h / 2 - 5, Math.sin(a) * d); m.rotation.y = sr(0, 6); world.add(m);
-  }
+  // Zachovat pozice palem a následných dekorací ze stejného seedu.
+  for(let i=0;i<26*5;i++)srnd();
   for (let i = 0; i < 30; i++) { const a = sr(0, 6.28), d = sr(100, 200); palm(Math.cos(a) * d, Math.sin(a) * d); colliders.pop(); mapMarks.pop(); }
   instFlush();
 }
@@ -407,10 +404,12 @@ function loadMap(id) {
   const extra=id==='park'?[[10,7],[-11,-6],[22,-10],[-24,14],[8,-13],[-8,14]]:
     id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:[];
   for(const [x,z] of extra)if(spotFree(x,z,.65))barrel(x,z,true);
+  if(id!=='mall')mountainRange(id);
   dressMap();
   SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);
+  syncPanorama();
   navDirty = true;
 }
 [crateGeo, trunkGeo, leafGeo, coneGeo, rockGeo, crystalGeo].forEach((g) => (g.userData.shared = true));

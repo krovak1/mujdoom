@@ -9,6 +9,9 @@ window.devTest=async()=>{
   const counts={};
   for(const id of ['desert','base','park','mall']){
     loadMap(id);counts[id]=barrels.length;
+    await skyRequest;
+    check(skyMat.uniforms.photoMode.value===skies[id][1]&&skyMat.uniforms.panorama.value.image.width===(HIGH()?2048:1024),'sky '+id);
+    if(id!=='mall')check(world.getObjectByName('mountain-range')?.geometry.index.count>10000,'ridge '+id);
     if(IS_TOUCH&&id==='park'){
       camera.position.set(0,1.65,0);updateWorld(.35,0);
       await localProp('wooden_crate_01');await new Promise(r=>setTimeout(r,20));
@@ -40,11 +43,13 @@ window.devTest=async()=>{
   damagePlayer(500,new V3(1,1,25));check(killcam,'camera');playKillcam(.05);stopKillcam();
   if(!IS_TOUCH)await Promise.all(['wooden_crate_01','wooden_barrels_01','wooden_hammer_01'].map(localProp));
   await Promise.all(propCache.values());check(M.crate.userData.scan,'surface');
-  const mats=[M.ground,DM.sand,DM.plaster,BM.ground,runwayMat,mallMaterials.get('porcelain')];
+  const mats=[BM.rock,M.rock,ridgeMaterials.desert,M.ground,DM.sand,DM.plaster,BM.ground,runwayMat,mallMaterials.get('porcelain')];
   await Promise.all(mats.map(m=>m.userData.scan.baseRequest));
   check(mats.every(m=>m.map===m.userData.scan.base&&m.map.image.width===512),'real surfaces');
   const toggle=document.querySelector('.realistic');toggle.click();
+  check(!skyMat.uniforms.photoMode.value,'simple sky');
   check(mats.every(m=>m.map===m.userData.scan.original),'light surfaces');
   toggle.click();check(mats.every(m=>m.map===m.userData.scan.base),'restore surfaces');
+  await skyRequest;check(skyMat.uniforms.photoMode.value===4,"restore sky");
   return [IS_TOUCH,counts,renderer.getPixelRatio()];
 };

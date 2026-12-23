@@ -372,7 +372,34 @@ function loadSurface(scan,details){
   return surfaceCache.get(key);
 }
 let brushedSteel;
+const skies={
+  park:['dikhololo_night',1,.75],
+  desert:['kloofendal_48d_partly_cloudy_puresky',2,.60],
+  base:['kloppenheim_06_puresky',3,.56],
+  mall:['qwantani_dusk_2_puresky',4,.53]
+};
+let skyEpoch=0,skyKey='',skyRequest=Promise.resolve();
+function syncPanorama(){
+  if(!MAP.id||typeof Image==='undefined')return;
+  const [name,mode,sun]=skies[MAP.id];
+  const key=realistic()?name+(HIGH()?'':'_lite'):'';
+  if(key===skyKey)return;
+  const epoch=++skyEpoch;skyKey=key;
+  const u=skyMat.uniforms;
+  u.panorama.value?.dispose();u.panorama.value=null;u.photoMode.value=0;
+  moonDisc.visible=moonGlow.visible=true;
+  if(!key)return;
+  const angle=Math.atan2(MOON_OFF.z,MOON_OFF.x);
+  skyRequest=new THREE.TextureLoader().loadAsync('textures/'+key+'.webp').then(texture=>{
+    if(epoch!==skyEpoch){texture.dispose();return;}
+    texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=THREE.RepeatWrapping;
+    u.shift.value=sun-angle/(2*Math.PI);
+    u.panorama.value=texture;u.photoMode.value=mode;
+    moonDisc.visible=moonGlow.visible=mode===1;
+  }).catch(()=>{if(epoch===skyEpoch)skyKey='';console.warn('Missing sky',name)});
+}
 function applySurfaceQuality() {
+  syncPanorama();
   const high = HIGH();
   for (const [mat, scale] of reliefMaterials) {
     const scan=mat.userData.scan;
@@ -501,4 +528,46 @@ function dressMap(){
       }).catch(()=>console.warn('Detail unavailable'));
     }
   });
+}
+
+const ridgeMaterials={};
+for(const [id,tint] of Object.entries({park:0x9caebd,base:0xffe1c0,desert:0xffe7c4})){
+  const mat=new THREE.MeshStandardMaterial({color:tint,vertexColors:true,roughness:.96});
+  ridgeMaterials[id]=mat;
+  installSurface(mat,id==='park'?'rock_face_02':'rock_face_03',1);
+}
+installSurface(BM.rock,'rock_face_03',3);
+installSurface(M.rock,'rock_face_02',1);
+// Pás vzdálených hřebenů. Vlastní periodické šumy nemění pořadí herních objektů.
+function mountainRange(id){
+  const canyon=id==='base',park=id==='park';
+  const segments=IS_TOUCH?256:512,rows=IS_TOUCH?8:16;
+  const geometry=new THREE.BufferGeometry(),points=[],colors=[],uv=[],indices=[];
+  const phase=canyon?1.73:park?3.5:.4;
+  for(let i=0;i<=segments;i++){
+    const a=2*Math.PI*(i%segments)/segments,t=a+phase;
+    const crest=.55+.19*Math.sin(5*t)+.13*Math.cos(9*t)+.11*Math.sin(17*t)
+      +.08*Math.sin(31*t)+.045*Math.sin(67*t)+.025*Math.cos(113*t);
+    const height=canyon?49+crest*58:park?23+crest*46:26+crest*68;
+    for(let j=0;j<=rows;j++){
+      const v=j/rows;
+      const folds=Math.sin(29*t+v*2)+.55*Math.cos(61*t-v*3)+.3*Math.sin(105*t+v*8);
+      const r=(canyon?106:park?277:177)+(canyon?46:68)*v+9*Math.sin(7*t)+folds*(8-4*v);
+      const ledge=canyon?Math.sin(v*28+Math.sin(4*t))*1.6:0;
+      const y=-6+(height+6)*v+Math.sin(v*Math.PI)*(folds*3+ledge);
+      points.push(Math.cos(a)*r,y,Math.sin(a)*r);
+      uv.push(i/segments*(canyon?28:40),y/26);
+      const k=.72+.23*v+.06*folds+.05*Math.sin(y*.95+Math.sin(t*7));
+      colors.push(k,k,k);
+      if(i&&j){
+        const p=i*(rows+1)+j,q=p-rows-1;
+        indices.push(q-1,p-1,p,q-1,p,q);
+      }
+    }
+  }
+  for(const [key,data,n] of [['position',points,3],['uv',uv,2],['color',colors,3]])
+    geometry.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const mesh=new THREE.Mesh(geometry,ridgeMaterials[id]);mesh.name='mountain-range';
+  world.add(mesh);
 }

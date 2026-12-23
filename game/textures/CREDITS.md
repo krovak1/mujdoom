@@ -17,3 +17,11 @@ Selected glTF parts, repacked as GLB with 256 px textures
 * https://polyhaven.com/a/wooden_barrels_01 (barrel01)
 * https://polyhaven.com/a/modular_factory_facade (window_centered_large_02)
 * https://polyhaven.com/a/modular_urban_apartments_facade (window_centered_large_02)
+
+Rock surfaces and skies (tone-mapped upper hemispheres exported to WebP in two resolutions)
+* https://polyhaven.com/a/rock_face_02
+* https://polyhaven.com/a/rock_face_03
+* https://polyhaven.com/a/dikhololo_night
+* https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+* https://polyhaven.com/a/kloppenheim_06_puresky
+* https://polyhaven.com/a/qwantani_dusk_2_puresky

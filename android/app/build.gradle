@@ -10,6 +10,7 @@ if (pkgVersion ==~ /2\.0\.0-rc\.[1-9][0-9]?/) {
 }
 
 if (pkgVersion == '3.0.0-dev.2') buildCode = 30001
+if (pkgVersion == '3.0.0-dev.3') buildCode = 30002
 if (pkgVersion == '3.0.0') buildCode = 30099
 
 android {
