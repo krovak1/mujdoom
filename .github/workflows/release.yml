@@ -170,6 +170,10 @@ jobs:
             sleep 10
           done
           test "$(grep -c '^success$' <<<"$results")" -eq 2
-          sha256sum mujdoom-* > SHA256SUMS.txt
-          gh release create v3.0.0-rtm.1 --target "$GITHUB_SHA" --prerelease --latest=false --title 'MUJDOOM Invaze 3.0 RTM' --notes 'Kandidát na finální vydání 3.0. Nový HUD ve stylu hlavní nabídky, přehlednější zdraví, vesta, munice, radar a dotykové ovládání. Všechny čtyři mapy, grafika Poly Haven, výbušné sudy, nůž, skok na bedny a kamera po smrti. Pro multiplayer použijte na všech zařízeních tuto verzi. Windows nabízí instalátor setup.exe i portable.exe. Pro Fedoru stáhněte RPM, pro Ubuntu nebo Debian DEB.' mujdoom-* SHA256SUMS.txt
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[] | select(.name=="MUJDOOM 3.0" and .conclusion=="success") | .id' | head -1)
+          gh run download "$run" -n hud -D previews
+          cp previews/desktop.png HUD-PC.png
+          cp previews/mobile.png HUD-Android.png
+          sha256sum mujdoom-* HUD-*.png > SHA256SUMS.txt
+          gh release create v3.0.0-rtm.1 --target "$GITHUB_SHA" --prerelease --latest=false --title 'MUJDOOM Invaze 3.0 RTM' --notes 'Kandidát na finální vydání 3.0. Nový HUD ve stylu hlavní nabídky, přehlednější zdraví, vesta, munice, radar a dotykové ovládání. Všechny čtyři mapy, grafika Poly Haven, výbušné sudy, nůž, skok na bedny a kamera po smrti. Pro multiplayer použijte na všech zařízeních tuto verzi. Windows nabízí instalátor setup.exe i portable.exe. Pro Fedoru stáhněte RPM, pro Ubuntu nebo Debian DEB.' mujdoom-* HUD-*.png SHA256SUMS.txt
           gh release view v3.0.0-rtm.1 --json assets,isPrerelease,url

@@ -61,6 +61,8 @@ window.hudPreview=()=>{
   centerT=0;$('centerMsg').style.opacity=0;
   updateCamera();updateHUD();drawMinimap();
   window.frameGame(performance.now());
+  if(!$('slots').querySelector('[data-i="1"].on')||$('magFill').style.width!=='100%')throw Error('weapon HUD');
+  if(IS_TOUCH&&document.querySelector('[data-b="fire"] svg').getBoundingClientRect().width<20)throw Error('touch fire icon');
   const rect=id=>$(id).getBoundingClientRect();
   const ids=['topLeft','waveBox','minimap','vitals','ammoBox'];
   for(const id of ids){
