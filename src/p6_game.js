@@ -147,6 +147,11 @@ function buildWave(n) {
 }
 function startWave() {
   G.wave++;
+  if (MAP.id==="mall" && !isClient()) {
+    const side=G.wave%2 ? 1 : -1;
+    spawnPickup("armor",side*19,0);
+    spawnPickup("ammo",-side*10,30);
+  }
   G.list = buildWave(G.wave);
   showCenter(`VLNA ${G.wave}`, G.wave % 5 === 0 ? 'VLÁDCE SE BLÍŽÍ' : `${G.list.length} ufounů`, 2.8);
   SFX.wave();

@@ -67,6 +67,7 @@ Volí se v hlavním menu tlačítkem **Mapa**.
 - **PARK – NOC:** noční park pod mateřskou lodí, polární záře, hořící auta, krystaly, trosky UFO
 - **POUŠTNÍ MĚSTO – DEN:** opevněné pouštní město – náměstí se studnou a čtyřmi oblouky, hlavní ulice, staré město s úzkými uličkami a schody na střechy, dvůr s havarovaným UFO, dva průchozí sklady, trh
 - **ZÁKLADNA – ZÁPAD SLUNCE:** vojenská základna v kaňonu – dvě protilehlé betonové budovy s pochozími střechami, lávka podél skály, kontejnery, vrak tanku a bunkr s tlačítkem **leteckého úderu** ([E] / ☢ na mobilu): po 10 s sirény bombardéry rozbombardují vše venku – ufouny i tebe, pokud se neschováš pod střechu (dobíjení 90 s)
+- **OBCHODNÍ DŮM – ORBIT** · Dvě galerie spojují s atriem čtyři rampy. Z kina Luna dojdeš kolem planetária k jižnímu východu. V každé vlně Invaze se na jedné galerii objeví vesta a u jižního východu munice. Strany se střídají.
 
 Ufouni hledají cestu k hráči po navigační mřížce (obcházejí domy, chodí uličkami a oblouky).
 

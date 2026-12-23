@@ -30,7 +30,7 @@ jobs:
               await p.goto('http://127.0.0.1:8111/game/');
               await p.waitForFunction(()=>window.frameGame&&window.mallTest,null,{polling:200});
               await p.evaluate(()=>window.mallTest());
-              for(const [name,...view] of [['atrium',0,29,0,.165],['galerie',18,7,1.25,0],['kino',-5,-10,-.18,.12],['pasaz',2,14,-.94,.22]]){
+              for(const [name,...view] of [['atrium',0,29,0,.165],['galerie',18,7,1.25,0],['kino',-5,-10,-.18,.12],['pasaz',2,14,-.94,.22],['arcade',-17,-6,1.57,.1],['bistro',25,6,-1.57,0]]){
                 const pic=await p.evaluate(([x,z,yaw,pitch])=>{
                   const a=window.__mujdoom;
                   a.P.pos.set(x,a.H(x,z),z);a.P.yaw=yaw;a.P.pitch=pitch;

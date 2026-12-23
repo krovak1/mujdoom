@@ -2,6 +2,9 @@ window.mallTest=()=>{
   loadMap('mall');resetGame();G.state='playing';
   if(MAP.id!=='mall') throw Error('Map');
   const seen=reachableCells();
+  const slots=computeSpawns();
+  if(slots.t0.length!==8 || slots.t1.length!==8 || slots.dm.length!==16)throw Error("Spawn count");
+  for(const [x,z] of slots.all)if(!seen[navCell(x,z)] || !spotFree(x,z,1.2))throw Error("Blocked spawn");
   for(const s of [-1,1]) for(const t of [-1,1]){
     for(const [x,z] of [[18,10],[31,6],[31,30],[7,13],[25,19]]){
       if(!seen[navCell(s*x,t*z)]) throw Error('Navigation '+[x,z]);

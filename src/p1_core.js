@@ -105,11 +105,13 @@ const SFX = (() => {
   let windFilter, windGain, nextAmbient = 0, appliedEnv;
   const forward = new V3(), up = new V3();
   const weather = {
+    mall: { cutoff: 280, volume: .012, echoHz: 2850 },
     park:   { cutoff: 310, volume: 0.036, echoHz: 1250 },
     desert: { cutoff: 820, volume: 0.065, echoHz: 2300 },
     base:   { cutoff: 460, volume: 0.052, echoHz: 1550 },
   };
   const ENV = { // délka dozvuku, hlasitost dozvuku, zpoždění ozvěny, zpětná vazba ozvěny, hlasitost ozvěny
+    mall: [1.65,.27,.135,.21,.14],
     park: [1.3, 0.22, 0.42, 0.18, 0.10],     // otevřený park v noci – měkký dozvuk
     desert: [1.0, 0.32, 0.16, 0.28, 0.16],   // ulice mezi domy – krátké odrazy
     base: [2.4, 0.3, 0.55, 0.38, 0.22],      // kaňon – dlouhá ozvěna od skal
@@ -124,7 +126,7 @@ const SFX = (() => {
     echoLp.frequency.setTargetAtTime(profile.echoHz, ctx.currentTime, 0.12);
     nextAmbient = ctx.currentTime + 1;
     // První odrazy přicházejí z obou stran před hlavní ozvěnou.
-    const spacing = { park: 0.075, desert: 0.036, base: 0.115 }[envId];
+    const spacing = { mall: .043, park: 0.075, desert: 0.036, base: 0.115 }[envId];
     reflections.forEach(({ delay, gain }, i) => {
       delay.delayTime.value = spacing * (i ? 1.37 : 1);
       gain.gain.value = (i ? 0.42 : 0.6) * ENV[envId][4];

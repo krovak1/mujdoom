@@ -15,6 +15,7 @@ function mallMat(key,create){
   return mallMaterials.get(key);
 }
 function genMall(){
+  setAmbient(null);
   const ink=0x17213b, navy=0x263850, ice=0xbdd7dd, cream=0xf3dfbc, brass=0xca8850;
   const teal=0x23ffe3, pink=0xff4788, gold=0xffae36, blue=0x589cff;
   const flat=mallMat('paint',()=>new THREE.MeshStandardMaterial({roughness:.48,metalness:.16}));
@@ -57,9 +58,12 @@ function genMall(){
     },20)}));
   terrain=makeTerrain(80,80,floor,(c,x,z)=>{
     const a=Math.abs(x), b=Math.abs(z);
-    c.setHex(a>23?0x81798a:a<2||Math.abs(a-10)<1?0x536279:0xbac4ca);
+    c.setHex(a>23?0x655f70:a<2||Math.abs(a-10)<1?0x293848:0x788195);
     if(a>15 && b>12 && b<24)c.setHex(0x515e72);
     if(a>33||b>33)c.multiplyScalar(.52);
+    const near=(u,v,w,d)=>Math.exp(-((a-u)**2/w+(b-v)**2/d));
+    c.multiplyScalar(1-.84*near(6,18,8,6)-.74*near(10,9,3,3)-.74*near(10,26,3,3)-.65*near(8,4,3,10)-.75*near(0,0,14,14));
+    c.lerp(new THREE.Color(x<0?gold:teal),.38*near(6,21,5,10));
     c.lerp(new THREE.Color(x<0?teal:pink),.35*Math.exp(-Math.abs(a-21)*.6));
   },'concrete');
   // Střešní světlík a obvodové stěny
@@ -77,6 +81,32 @@ function genMall(){
       drum(s*22,7,z,.88,14,.88,ink);
       addCircle(s*22,z,.44,14,'column');
       for(const y of [5,9,13])drum(s*22,y,z,.97,.15,.97,s<0?teal:pink,true);
+    }
+  }
+  // Světla nad galeriemi a směrovky viditelné z přízemí.
+  for(const s of [-1,1]) for(const t of [-1,1]){
+    const c=s<0?teal:pink;
+    const z=24*t;
+    sign(s<0?'↑   ARCADE':'↑   BISTRO',18*s,5.25,z,6,1.22,c,t>0?0:Math.PI);
+    for(const dx of [-2.7,2.7])drum(18*s+dx,9.95,z,.065,8.2,.065,ice);
+    for(const x of [22.9,32.8]){
+      for(let j=0;j<3;j++){
+        const d=14+j*3, y=mallHeight(x,d);
+        wall(x*s,y-.38,d*t,2.25,1.56,2,ink,'planter');
+        box(x*s,y+1.14,d*t,2.28,.095,2.04,c,true);
+        for(let l=-1;l<=1;l++)part('ball',x*s+l*.59,y+1.36,d*t,.91,.72,.92,l?0x297154:0x439063);
+      }
+    }
+    for(let i=4;i<8;i++){
+      const z=t*(1.5+i*2.9),y=4-Math.max(0,Math.abs(z)-12)/3;
+      box(13.96*s,y*.46,z,.09,y*.82,2.65,0x354961);
+      box(13.90*s,y*.82,z,.06,.05,2.65,c,true);
+    }
+    for(const n of [0,1,2,3]){
+      const x=s*(4+n*2.4);
+      box(x,12.9,t*22,.12,4,.12,brass);
+      drum(x,10.93,t*22,.86,.27,.86,brass);
+      drum(x,10.74,t*22,.71,.18,.71,cream,true);
     }
   }
   // Čtyři páry pásů a ramp. Zábradlí kryje přesně hranu výškového zlomu.
@@ -197,6 +227,18 @@ function genMall(){
     for(let i=-2;i<=2;i++)box(s*7.9,.81,t*4+i*.84,1.32,.08,.78,s<0?0x289f99:0xea5d73);
     for(let i=0;i<3;i++)box(s*(3+i*.16),.014,t*17,.052,.025,33,i===1?ink:brass);
   }
+  // Zásobovací místa, barevné vložky v dlažbě.
+  for(const s of [-1,1]){
+    for(const [x,z,c] of [[19*s,0,teal],[10*s,30,gold]]){
+      const y=H(x,z);
+      drum(x,y+.014,z,2.5,.025,2.5,navy);
+      for(let i=0;i<16;i++){
+        const a=i*Math.PI/8;
+        box(x+1.1*Math.sin(a),y+.036,z+1.1*Math.cos(a),.34,.02,.07,c,true,0,a);
+      }
+      for(const a of [0,Math.PI/2])box(x,y+.035,z,.32,.018,1.34,c,true,0,a);
+    }
+  }
   // Zavěšené planetárium s prstenci a pohybujícími se měsíci
   const planet=mesh(new THREE.SphereGeometry(2.42,48,32),mallMat('orbit',()=>new THREE.MeshBasicMaterial({
     map:canvasTex(512,(g,n)=>{
@@ -228,8 +270,29 @@ function genMall(){
   sign('O R B I T',0,1.7,.05,5.6,1.3,teal);
   sign('O R B I T',0,1.7,-.05,5.6,1.3,teal,Math.PI);
   wall(0,1,0,5.6,1.34,.08,ink);
+  for(const s of [-1,1]){
+    for(const t of [-1,1]){
+      const c=s<0?gold:teal;
+      for(const dx of [-1,1]){
+        const x=s*6+dx*2.14;
+        box(x,1.94,t*18,.18,1.76,.18,brass);
+      }
+      for(let i=0;i<5;i++){
+        const x=s*6+(i-2)*.34;
+        drum(x,1.39,18*t+.82,.18,.29,.18,i%2?c:cream);
+        drum(x,1.55,18*t+.82,.21,.045,.21,ink);
+      }
+      for(const j of [-1,1])box(s*6,2.81,t*18+j*1.6,4.7,.07,.07,c,true);
+    }
+  }
+  if(HIGH()){
+    for(const [x,y,z,c,intensity,r] of [[0,4,0,0xff8844,54,13],[-6,2.55,18,gold,16,7],[6,2.55,18,teal,16,7]]){
+      const lamp=new THREE.PointLight(c,intensity,r);
+      lamp.position.set(x,y,z);world.add(lamp);
+    }
+  }
   for(const [key,items] of batches){
-    const geo=key.startsWith('box')?new THREE.BoxGeometry():key.startsWith('ball')?new THREE.SphereGeometry(.5,10,7):new THREE.CylinderGeometry(.5,.5,16);
+    const geo=key.startsWith('box')?new THREE.BoxGeometry():key.startsWith('ball')?new THREE.SphereGeometry(.5,10,7):new THREE.CylinderGeometry(.5,.5,1,16);
     const m=new THREE.InstancedMesh(geo,key.endsWith('1')?lit:flat,items.length);
     items.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c);});
     m.receiveShadow=true;m.castShadow=false;world.add(m);
