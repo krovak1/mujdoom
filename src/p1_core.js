@@ -70,7 +70,8 @@ const DIFFS = {
   hard:    { name: 'TĚŽKÁ',  dmg: 1.35, hp: 1.25, inacc: 0.8, pause: 0.85, proj: 1.12, count: 1.2, alive: 1.2, regen: 40, regenRate: 4, grenades: 2, score: 1.5, desc: 'víc ufounů, přesnější a odolnější' },
 };
 const DIFF_ORDER = ['recruit', 'easy', 'normal', 'hard'];
-const D = () => DIFFS[settings.difficulty] || DIFFS.normal;
+const coopDiff=()=>DIFFS[settings.coopDifficulty]?settings.coopDifficulty:'normal';
+const D = () => DIFFS[NET.inMatch&&NET.gm==='coop'?(isClient()?NET.diff:coopDiff()):settings.difficulty] || DIFFS.normal;
 function saveSettings() { try { localStorage.setItem('mujdoom_settings', JSON.stringify(settings)); } catch (e) { /* nic */ } }
 
 /* ---------------- terén ---------------- */

@@ -70,7 +70,8 @@ const DIFFS = {
   hard:    { name: 'TĚŽKÁ',  dmg: 1.35, hp: 1.25, inacc: 0.8, pause: 0.85, proj: 1.12, count: 1.2, alive: 1.2, regen: 40, regenRate: 4, grenades: 2, score: 1.5, desc: 'víc ufounů, přesnější a odolnější' },
 };
 const DIFF_ORDER = ['recruit', 'easy', 'normal', 'hard'];
-const D = () => DIFFS[settings.difficulty] || DIFFS.normal;
+const coopDiff=()=>DIFFS[settings.coopDifficulty]?settings.coopDifficulty:'normal';
+const D = () => DIFFS[NET.inMatch&&NET.gm==='coop'?(isClient()?NET.diff:coopDiff()):settings.difficulty] || DIFFS.normal;
 function saveSettings() { try { localStorage.setItem('mujdoom_settings', JSON.stringify(settings)); } catch (e) { /* nic */ } }
 
 /* ---------------- terén ---------------- */
@@ -6142,6 +6143,7 @@ function beginKillcam(id,origin,name){
 function playKillcam(dt){
   const k=killcam;
   k.time+=dt;
+  if(k.time>2.45&&isMP()){stopKillcam();return;}
   const focus=k.attacker?.model?.g.position||k.target;
   const aim=focus.clone();aim.y+=k.attacker?1.18:.45;
   camera.position.copy(k.eye);
@@ -6303,6 +6305,8 @@ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App
     else if (G.state === 'paused') touchResume();
     else if (G.state === 'upgrade') { /* nutno vybrat */ }
     else if (G.state === 'dead') $('btnMenu').click();
+    else if(!$('mp').classList.contains('hidden')) $(isMP()?'lobLeave':'mpBack').click();
+    else if($('rootMenu').classList.contains('hidden')) menuPage('rootMenu');
     else App.exitApp();
   });
 }
@@ -6456,8 +6460,10 @@ function buildChar(id, color, teamColor, avatar) {
   const knife=new THREE.Group();
   B(knife,.05,.035,.28,VM.metal,0,0,.13);
   B(knife,.12,.04,.025,VM.grip,0,0,0);
-  knife.visible=false;g.add(knife);
-  knife.position.copy(wp(bone.LowerArmR)).add(new V3(0,0,.28));
+  knife.visible=false;
+  const hand=bone.LowerArmR?.children.find(o=>o.isBone);
+  if(hand)hand.add(knife);
+  else {g.add(knife);knife.position.set(.32,1.22,.42);}
   weap.Knife=knife;
   m.setGun = (wi) => { const n = wi===5?'Knife':WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
   m.muzzle = (out) => { const w = weap[m.gun]; if (w) w.getWorldPosition(out); else g.getWorldPosition(out).y += 1.3; return out.add(tmpA.set(Math.sin(g.rotation.y - Math.PI), 0, Math.cos(g.rotation.y - Math.PI)).multiplyScalar(0.45)); };
@@ -6620,7 +6626,7 @@ function onHostMsg(m) {
     if (NET.players.size >= 8) removeBot(); // skutečný hráč má přednost před botem
     const pl = mkPlayer(m.id, m.name); pl.team = balanceTeam(); pl.plat = m.plat; pl.awaitingAvatar=NET.inMatch;
     NET.players.set(m.id, pl);
-    toClient(m.id, { t: 'w', id: m.id, gm: NET.gm, map: NET.map, limit: NET.limit, diff: settings.difficulty, ver: VERSION });
+    toClient(m.id, { t: 'w', id: m.id, gm: NET.gm, map: NET.map, limit: NET.limit, diff: coopDiff(), ver: VERSION });
     bcast({ t: 'pl', l: playerList() });
     addKillFeed(`➕ ${m.name} se připojil (${m.plat || '?'})`, false);
     if (m.ver !== VERSION) addKillFeed(`⚠ ${m.name} má jinou verzi hry (${m.ver})`, true);
@@ -6742,7 +6748,7 @@ function syncPlayerList(l) {
 function syncBoardToPlayers(b) { for (const [id, name, team, k, d, s, dead] of b) { const pl = NET.players.get(id); if (pl) { pl.kills = k; pl.deaths = d; pl.score = s; pl.team = team; } } }
 
 /* ---------- start zápasu ---------- */
-function startMsg() { return { t: 'start', map: NET.map, gm: NET.gm, limit: NET.limit, diff: settings.difficulty, tl: NET.timeLimit }; }
+function startMsg() { return { t: 'start', map: NET.map, gm: NET.gm, limit: NET.limit, diff: coopDiff(), tl: NET.timeLimit }; }
 function hostStartMatch() {
   if (!isHost()) return;
   NET.inMatch = true; NET.ended = false; NET.matchT = 0; NET.teamScore = [0, 0]; NET.pickT = 3; NET.eidN = 1; NET.pidN = 1; NET.upPending = null;
@@ -7158,7 +7164,7 @@ $('mpFwFix').onclick = async () => {
 function syncMpBtns() {
   $('mpMode').textContent = 'Režim: ' + MODES[NET.gm];
   $('mpMap').textContent = 'Mapa: ' + MAPS[NET.map].name;
-  $('mpLimit').textContent = NET.gm === 'coop' ? 'Obtížnost: ' + D().name : 'Limit: ' + (NET.gm === 'tdm' ? NET.limit * 2 + ' zabití týmu' : NET.limit + ' zabití');
+  $('mpLimit').textContent = NET.gm === 'coop' ? 'Obtížnost: ' + DIFFS[coopDiff()].name : 'Limit: ' + (NET.gm === 'tdm' ? NET.limit * 2 + ' zabití týmu' : NET.limit + ' zabití');
 }
 function renderHosts() {
   const box = $('mpList');
@@ -7204,7 +7210,7 @@ function mpError(t) { $('mpErr').textContent = t; $('mpErr').classList.remove('h
   $('mpMode').onclick = () => { const k = Object.keys(MODES); NET.gm = k[(k.indexOf(NET.gm) + 1) % k.length]; syncMpBtns(); };
   $('mpMap').onclick = () => { const k = Object.keys(MAPS); NET.map = k[(k.indexOf(NET.map) + 1) % k.length]; syncMpBtns(); };
   $('mpLimit').onclick = () => {
-    if (NET.gm === 'coop') { settings.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(settings.difficulty) + 1) % DIFF_ORDER.length]; saveSettings(); syncBtns(); }
+    if (NET.gm === 'coop') { settings.coopDifficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(coopDiff()) + 1) % DIFF_ORDER.length]; saveSettings(); }
     else NET.limit = LIMITS[(LIMITS.indexOf(NET.limit) + 1) % LIMITS.length];
     syncMpBtns();
   };

@@ -12,16 +12,26 @@ window.devTest=async()=>{
     check(barrels.length,'no barrels '+id);
   }
   resetGame();G.state='playing';check(W[4].unlocked,'rush');
-  P.pos.set(0,0,29);P.yaw=0;updateCamera();
+  crate(0,26);P.pos.set(0,0,28);P.yaw=0;
+  keys.Space=keys.KeyW=true;
+  for(let i=0;i<48;i++){if(i===27)keys.KeyW=false;updatePlayer(1/60)}
+  keys.Space=false;
+  check(P.onGround&&Math.abs(P.pos.y-1.12)<.02,'jump '+P.pos.toArray());
+  P.pos.set(0,0,29);P.vel.set(0,0,0);P.yaw=0;updateCamera();
   const e= createEnemy('grey',0,27)||enemies.at(-1);
   spawnProjectile({kind:'grenade',owner:'player',pos:new V3(0,.35,27),vel:new V3(),fuse:.02,splash:230,splashR:7.5});
   updateProjectiles(.04);check(e.dead&&P.hp<100&&P.vel.y>0,'grenade '+[e.hp,P.hp,P.vel.y]);
   barrel(0,15,true);barrel(2,15,true);igniteFuel(barrels.length-1);
   check(barrels.at(-2).spent&&!colliders.includes(barrels.at(-2).collider),'fuel');
+  const target=createEnemy('grey',0,27.5);
+  camera.position.set(0,1.65,29);camera.lookAt(0,1,27.5);scene.updateMatrixWorld(true);
   switchWeapon(5);P.switchT=0;tryFire();updateViewmodel(.016);
   check(P.meleeT>0&&W[5].g.visible,'knife');
+  await new Promise(resolve=>setTimeout(resolve,160));
+  check(target.dead,'knife damage '+target.hp);
   window.frameGame(performance.now());
   damagePlayer(500,new V3(1,1,25));check(killcam,'camera');playKillcam(.05);stopKillcam();
+  if(!IS_TOUCH)await Promise.all(['wooden_crate_01','wooden_barrels_01','wooden_hammer_01'].map(localProp));
   await Promise.all(propCache.values());check(M.crate.userData.scan,'surface');
   return [IS_TOUCH,counts,renderer.getPixelRatio()];
 };

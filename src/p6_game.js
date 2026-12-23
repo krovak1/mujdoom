@@ -728,6 +728,7 @@ function beginKillcam(id,origin,name){
 function playKillcam(dt){
   const k=killcam;
   k.time+=dt;
+  if(k.time>2.45&&isMP()){stopKillcam();return;}
   const focus=k.attacker?.model?.g.position||k.target;
   const aim=focus.clone();aim.y+=k.attacker?1.18:.45;
   camera.position.copy(k.eye);

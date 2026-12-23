@@ -25,13 +25,38 @@ jobs:
             const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
             try{
               for(const touch of [1,0]){const p=await b.newPage({viewport:{width:1280,height:720}});
-              p.on('pageerror',e=>console.log(e.stack));
+              const errors=[];p.on('pageerror',e=>errors.push(e.stack));
               await p.addInitScript(()=>{window.requestAnimationFrame=f=>{if(f.name==='loop')window.frameGame=f};localStorage.setItem('mujdoom_settings',JSON.stringify({map:'mall',quality:location.search?'low':'high'}))});
               await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('game/game.js','utf8')+';'+fs.readFileSync('tests/dev3.js','utf8')}));
               await p.goto('http://127.0.0.1:8111/game/'+(touch?'?touch=1':''));
               await p.waitForFunction(()=>window.frameGame&&window.devTest,null,{polling:200});
               console.log(await p.evaluate(()=>window.devTest()));
-              await p.close();}
+              if(errors.length)throw Error(errors.join("\n"));await p.close();}
             }finally{await b.close()}
           })().catch(e=>{console.error(e);process.exit(1)});
           JS
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Gradle (s opakováním při výpadku Maven Central)
+        run: |
+          chmod +x android/gradlew && cd android
+          for i in 1 2 3; do ./gradlew assembleRelease --no-daemon && exit 0; echo "pokus $i selhal, čekám…"; sleep 60; done
+          exit 1
+      - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/mujdoom-$(node -p "require('./package.json').version")-android.apk"
+      - run: |
+          unzip -p out/*.apk assets/public/game.js | cmp - game/game.js
+          unzip -p out/*.apk assets/public/models/modular_factory_facade.glb | cmp - game/models/modular_factory_facade.glb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+

@@ -147,6 +147,8 @@ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App
     else if (G.state === 'paused') touchResume();
     else if (G.state === 'upgrade') { /* nutno vybrat */ }
     else if (G.state === 'dead') $('btnMenu').click();
+    else if(!$('mp').classList.contains('hidden')) $(isMP()?'lobLeave':'mpBack').click();
+    else if($('rootMenu').classList.contains('hidden')) menuPage('rootMenu');
     else App.exitApp();
   });
 }
