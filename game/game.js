@@ -2963,8 +2963,9 @@ function genMall(){
       box(s*7,15.55,i,14.5,.23,.22,navy,false,0,0,-s*.2);
     }
     for(let x=0;x<=12;x+=3) box(s*x,17-x*.2,0,.13,.16,72,ice);
-    for(let z=-30;z<=30;z+=12){
-      drum(s*22,7,z,.88,14,.88,ink);
+    for(let z=-24;z<=24;z+=12){
+      const pillar=new THREE.Mesh(new THREE.CylinderGeometry(.44,.44,14,16),mallMat('pillar',()=>new THREE.MeshStandardMaterial({color:ink})));
+      pillar.position.set(s*22,7,z);solid(pillar,'metal');
       addCircle(s*22,z,.44,14,'column');
       for(const y of [5,9,13])drum(s*22,y,z,.97,.15,.97,s<0?teal:pink,true);
     }
@@ -3034,7 +3035,22 @@ function genMall(){
       box(s*28.5,y+1.06,z+dir*2.7,3.44,.09,1.28,cream);
       for(let j=-1;j<=1;j++){
         const X=s*(28.5+j),Z=z+dir*2.7;
-        if(style===0){
+        if(name==='ARCADE'){
+          const channel=[pink,teal,gold][j+1];
+          wall(X,y+1.04,Z,.75,1.22,.93,ink);
+          box(X-s*.39,y+1.75,Z,.05,.79,.78,channel,true);
+          box(X-s*.43,y+1.75,Z,.05,.71,.70,navy);
+          for(const k of [-1,0,1]){
+            box(X-s*.47,y+1.85,Z+k*.22,.05,.09,.13,channel,true);
+            box(X-s*.47,y+1.69,Z+k*.22,.05,.09,.13,gold,true);
+          }
+          box(X-s*.47,y+1.5,Z,.05,.035,.28,ice,true);
+          box(X-s*.32,y+1.25,Z,.59,.11,.91,navy);
+          drum(X-s*.53,y+1.38,Z+.24,.04,.2,.04,ice);
+          part('ball',X-s*.53,y+1.5,Z+.24,.11,.11,.11,pink);
+          drum(X-s*.53,y+1.32,Z-.19,.13,.06,.13,channel,true);
+          box(X-s*.05,y+2.28,Z,.95,.15,.96,channel,true);
+        }else if(style===0){
           drum(X,y+1.22,Z,.21,.24,.21,cream);drum(X,y+1.35,Z,.23,.04,.23,ink);
         }else if(style===1){
           box(X,y+1.45,Z,.52,.7,.56,ink);
