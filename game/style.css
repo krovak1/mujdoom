@@ -218,7 +218,6 @@ h1 span{color:var(--accent);text-shadow:0 0 30px #65efbc55}
 #menu .card{padding:24px 36px}
 #menu .set{margin-top:12px}
 #menu .btn{margin-top:12px}
-@media(min-width:1000px) and (min-height:650px){html:not(.touch) #menu{justify-content:flex-start;padding:24px 5vw}html:not(.touch) #menu .card{margin:auto 0;text-align:left;width:min(680px,90vw);background:linear-gradient(110deg,#0b1625c9,#0b162530);border-left:2px solid var(--accent);border-radius:12px}html:not(.touch) #menu .controls{margin-left:0}html:not(.touch) #menu h1{font-size:clamp(48px,6vw,90px)}}
 @media(prefers-reduced-motion:reduce){.btn,.ucard{transition:none}}
 
 /* Compact menu sections */
@@ -282,3 +281,8 @@ html body #menu .card{position:absolute;top:53%;transform:translateY(-50%);left:
 }
 @media(max-height:500px){#menu #bestNote{display:none}#menu .card>.btn,#menu .menuSection summary,#menu .mapSwitch{min-height:9vh}}
 html.touch #menu footer strong{display:none}
+@media(max-aspect-ratio:3/4){
+ html body #menu .card{grid-template-columns:1fr;top:58vw;max-height:calc(94% - 58vw);gap:1vh;padding:14px}
+ #menu .card>.btn,#menu .menuSection summary,#menu .mapSwitch{min-height:clamp(36px,7.3vh,70px);font-size:clamp(13px,3.8vw,19px);gap:14px}
+ #menu .mapSwitch button{padding:0 6%}
+}
