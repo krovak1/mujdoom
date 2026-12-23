@@ -347,10 +347,29 @@ const reliefMaterials = [
   [DM.wood, 0.24], [BM.ground, 0.32], [BM.concrete, 0.24], [BM.grate, 0.28],
   [XM.stone, 0.24], [XM.asphalt, 0.22], ...BM.cont.map(m => [m, 0.4]),
 ];
+// Poly Haven CC0. Keep the procedural surface until the local images have loaded.
+function installSurface(material,name,tiles){
+  if(typeof Image==='undefined')return;
+  const loader=new THREE.TextureLoader();
+  const maps=(IS_TOUCH ? ['diff']:['diff','nor_gl','rough']).map(layer=>loader.loadAsync('textures/'+name+'_'+layer+'.webp'));
+  Promise.all(maps).then(([albedo,normal,rough])=>{
+    for(const t of [albedo,normal,rough].filter(Boolean)){
+      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(tiles,tiles);t.anisotropy=4;
+    }
+    albedo.colorSpace=THREE.SRGBColorSpace;
+    material.userData.scan={normal:normal||null,rough:rough||null};material.map=albedo;
+    material.normalScale.set(.66,.66);applySurfaceQuality();
+  }).catch(()=>console.warn('Missing surface',name));
+}
 let brushedSteel;
 function applySurfaceQuality() {
   const high = HIGH();
   for (const [mat, scale] of reliefMaterials) {
+    const scan=mat.userData.scan;
+    if(scan){
+      mat.normalMap=high?scan.normal:null;mat.roughnessMap=high?scan.rough:null;
+      mat.bumpMap=null;mat.needsUpdate=true;continue;
+    }
     const detail = high ? reliefFor(mat.map) : null;
     if (mat.bumpMap === detail) continue;
     mat.bumpMap = mat.roughnessMap = detail;
@@ -372,3 +391,79 @@ function applySurfaceQuality() {
   }
 }
 applySurfaceQuality();
+
+installSurface(M.crate,'wood_planks_dirt',1);
+installSurface(DM.wood,'wood_planks_dirt',1);
+installSurface(M.concrete,'concrete_wall_004',1);
+installSurface(BM.concrete,'concrete_wall_004',1);
+installSurface(BM.ground,'rocky_terrain_02',110);
+installSurface(DM.sand,'sand_01',125);
+
+// Detailní modely sdílejí geometrii. Kolize a zásahy stále řeší původní tělesa.
+const propCache=new Map(),proxyMaterial=new THREE.MeshBasicMaterial({visible:false});
+function localProp(name){
+  if(!propCache.has(name))propCache.set(name,new GLTFLoader().loadAsync('models/'+name+'.glb').then(({scene:g})=>{
+    const box=new THREE.Box3().setFromObject(g);
+    g.position.sub(box.getCenter(new V3()));
+    g.traverse(o=>{if(o.geometry)o.geometry.userData.shared=true});
+    const centered=new THREE.Group();centered.add(g);
+    return {centered,size:box.getSize(new V3())};
+  }));
+  return propCache.get(name);
+}
+function dressMap(){
+  if(typeof Image==='undefined')return;
+  const group=new THREE.Group();world.add(group);
+  const city=MAP.id==='park', factory=MAP.id==='base';
+  if(city||factory){
+    const edge=BOUND+9, floors=city?5:3,cols=IS_TOUCH?4:7;
+    const blocks=new THREE.InstancedMesh(new THREE.BoxGeometry(),city?M.concrete:BM.concrete,4);
+    group.add(blocks);
+    const placement=(side,x,y,z)=>new THREE.Matrix4().makeRotationY(side*Math.PI/2)
+      .multiply(new THREE.Matrix4().makeTranslation(x,y,z));
+    for(let i=0;i<4;i++)blocks.setMatrixAt(i,placement(i,0,floors*2-1,-edge-6).scale(new V3(cols*5,floors*4+2,12)));
+    localProp(city?'modular_urban_apartments_facade':'modular_factory_facade').then(({centered,size})=>{
+      if(!group.parent)return;
+      centered.updateMatrixWorld(true);
+      centered.traverse(o=>{
+        if(!o.isMesh)return;
+        const batch=new THREE.InstancedMesh(o.geometry,o.material,4*cols*floors);
+        let k=0;
+        for(let i=0;i<4;i++)for(let j=0;j<cols;j++)for(let f=0;f<floors;f++)
+          batch.setMatrixAt(k++,placement(i,(j-(cols-1)/2)*5,f*4+2,-edge+.32)
+            .scale(new V3(5,4,.58).divide(size)).multiply(o.matrixWorld));
+        group.add(batch);
+      });
+    }).catch(()=>console.warn('Facade unavailable'));
+  }
+  if(IS_TOUCH)return;
+  const nearby=[];
+  for(const m of solidMeshes){
+    const crate=m.geometry===crateGeo;
+    if(!crate&&m.material!==DM.barrel)continue;
+    const original=m.material;
+    nearby.push({m,original,crate,detail:null,loading:false});
+  }
+  let elapsed=1;
+  worldAnims.push(dt=>{
+    elapsed+=dt;if(elapsed<.3)return;elapsed=0;
+    for(const entry of nearby){
+      const {m,original,crate}=entry;
+      const active=HIGH()&&m.position.distanceToSquared(camera.position)<19*19;
+      if(entry.detail){entry.detail.visible=active;m.material=active?proxyMaterial:original;continue;}
+      if(!active||entry.loading)continue;
+      entry.loading=true;
+      localProp(crate?'wooden_crate_01':'wooden_barrels_01').then(({centered,size})=>{
+        if(!group.parent)return;
+        const g=centered.clone();g.scale.copy(crate?new V3(1.2,1.2,1.2):new V3(.84,1.2,.84)).divide(size);
+        const detail=new THREE.Group();detail.add(g);detail.visible=false;m.add(detail);entry.detail=detail;
+        if(crate&&nearby.find(e=>e.crate&&e.loading)===entry)
+          localProp('wooden_hammer_01').then(({centered,size})=>{
+            const tool=centered.clone();tool.scale.setScalar(.52/Math.max(...size.toArray()));
+            tool.rotation.z=Math.PI/2;tool.position.y=.6+new THREE.Box3().setFromObject(tool).getSize(new V3()).y/2;
+            detail.add(tool);
+          }).catch(()=>{});
+      }).catch(()=>console.warn('Detail unavailable'));
+    }
+  });
+}

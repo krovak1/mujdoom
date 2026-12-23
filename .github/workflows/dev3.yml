@@ -1,0 +1,37 @@
+name: MUJDOOM 3.0
+on:
+  push:
+    branches: [developer]
+    paths: [game/**, tests/dev3.js, .github/workflows/dev3.yml]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh src/build.sh && git diff --exit-code game/game.js
+          node tests/movement.cjs
+          node tests/sound.cjs
+          npm install --prefix /tmp/preview playwright-core@1.51.1
+          python3 -m http.server 8111 --bind 127.0.0.1 &
+          mkdir shots
+          node <<'JS'
+          const {chromium}=require('/tmp/preview/node_modules/playwright-core'),fs=require('fs');
+          (async()=>{
+            const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try{
+              for(const touch of [1,0]){const p=await b.newPage({viewport:{width:1280,height:720}});
+              p.on('pageerror',e=>console.log(e.stack));
+              await p.addInitScript(()=>{window.requestAnimationFrame=f=>{if(f.name==='loop')window.frameGame=f};localStorage.setItem('mujdoom_settings',JSON.stringify({map:'mall',quality:location.search?'low':'high'}))});
+              await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('game/game.js','utf8')+';'+fs.readFileSync('tests/dev3.js','utf8')}));
+              await p.goto('http://127.0.0.1:8111/game/'+(touch?'?touch=1':''));
+              await p.waitForFunction(()=>window.frameGame&&window.devTest,null,{polling:200});
+              console.log(await p.evaluate(()=>window.devTest()));
+              await p.close();}
+            }finally{await b.close()}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS

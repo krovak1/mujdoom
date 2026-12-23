@@ -14,7 +14,7 @@
     <div class="tb" data-b="crouch" style="right:calc(5vw + 19.9vh);bottom:7.1vh">⤓</div>
     <div class="tb sm" data-b="swap" style="right:5vw;top:33vh">⇄</div>
     <div class="tb sm" data-b="grenade" style="right:calc(5vw + 12vh);top:33vh">💣</div>
-    <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">👊</div>
+    <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">🔪</div>
     <div class="tb sm" data-b="light" style="right:calc(5vw + 36vh);top:33vh">🔦</div>
     <div class="tb sm hidden" data-b="use" style="right:calc(5vw + 34vh);bottom:40vh;border-color:#ffb347">☢</div>
     <div class="tb sm hidden" data-b="board" style="left:calc(50% + 150px);top:6px">≡</div>

@@ -1,0 +1,15 @@
+# MUJDOOM 3.0 • Poly Haven
+CC0 1.0 — https://polyhaven.com/license
+
+Local WebP surfaces (512 px, OpenGL normal and roughness for desktop)
+* https://polyhaven.com/a/wood_planks_dirt
+* https://polyhaven.com/a/concrete_wall_004
+* https://polyhaven.com/a/sand_01
+* https://polyhaven.com/a/rocky_terrain_02
+
+Selected glTF parts, repacked as GLB with 256 px textures
+* https://polyhaven.com/a/wooden_crate_01
+* https://polyhaven.com/a/wooden_hammer_01
+* https://polyhaven.com/a/wooden_barrels_01 (barrel01)
+* https://polyhaven.com/a/modular_factory_facade (window_centered_large_02)
+* https://polyhaven.com/a/modular_urban_apartments_facade (window_centered_large_02)

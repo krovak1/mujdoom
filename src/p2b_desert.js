@@ -196,9 +196,19 @@ function hall(x, z, w, d, h, doors) {
   // světlíky
   for (let i = 0; i < 3; i++) { const sky = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 3), new THREE.MeshBasicMaterial({ color: 0xfff4d8 })); sky.position.set(x - w / 4 + i * w / 4, H(x, z) + h - 0.02, z); world.add(sky); }
 }
+const barrels=[],fuelBand=new THREE.MeshBasicMaterial({color:0xffc833});
 function barrel(x, z, red) {
   const gy = H(x, z), m = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.2, 14), red ? DM.barrelRed : DM.barrel);
-  m.position.set(x, gy + 0.6, z); solid(m, 'metal'); addCircle(x, z, 0.45, gy + 1.2, 'barrel');
+  m.position.set(x, gy + 0.6, z); solid(m, 'metal');
+  const collider=addCircle(x,z,.45,gy+1.2,'barrel');
+  if(red){
+    m.userData.fuel=barrels.length;
+    barrels.push({m,collider,spent:false});
+    for(const y of [-.38,.38]){
+      const band=new THREE.Mesh(new THREE.CylinderGeometry(.431,.431,.08,16),fuelBand);
+      band.position.y=y;m.add(band);
+    }
+  }
 }
 function palm(x, z) {
   const gy = H(x, z), h = sr(6, 9), lean = sr(-0.25, 0.25), dir = sr(0, 6);
@@ -386,14 +396,18 @@ function applyLook(L) {
 function loadMap(id) {
   if (!MAPS[id]) id = 'park';
   MAP = MAPS[id]; MAP.id = id;
-  world.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
-  world.clear();
+  world.traverse((o) => { if(o.isInstancedMesh)o.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
+  world.clear(); barrels.length=0;
   colliders.length = 0; solidMeshes.length = 0; mapMarks.length = 0; crystals.length = 0; flickerLamps.length = 0; fireEmitters.length = 0;
   curH = MAP.h; BOUND = MAP.bound; TGRID = MAP.tgrid || null;
   srnd = mulberry32({ park: 20261212, desert: 4242, base: 777 }[id] || 1);
   worldAnims.length = 0; EXTRA_POS.length = 0;
   MAP.gen();
   if (MAP.detail) MAP.detail();
+  const extra=id==='park'?[[10,7],[-11,-6],[22,-10],[-24,14],[8,-13],[-8,14]]:
+    id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:[];
+  for(const [x,z] of extra)if(spotFree(x,z,.65))barrel(x,z,true);
+  dressMap();
   SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);

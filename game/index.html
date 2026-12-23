@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MUJDOOM: INVAZE – 2.1.0</title>
+<title>MUJDOOM: INVAZE – 3.0 DEV</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.png">
 </head>
@@ -29,7 +29,7 @@
   <div id="ammoBox" class="panel">
     <div id="ammoNum"><span id="ammoMag">30</span><span id="ammoRes">/ 120</span></div>
     <div id="weaponName">M4A1</div>
-    <div id="slots"><div data-i="0">1 P226</div><div data-i="1">2 M4A1</div><div data-i="2">3 M870</div><div data-i="3">4 PLAZMA</div><div data-i="4">5 RL-4</div></div>
+    <div id="slots"><div data-i="0">1 P226</div><div data-i="1">2 M4A1</div><div data-i="2">3 M870</div><div data-i="3">4 PLAZMA</div><div data-i="4">5 RL-4</div><div data-i="5">6 NŮŽ</div></div>
     <div id="extras"><span id="gren">💣 2/3</span><span id="flIcon">🔦 VYP</span></div>
   </div>
   <div id="bossBar" class="hidden"><div class="bname">VLÁDCE</div><div class="btrack"><div id="bossFill"></div></div></div>
@@ -48,19 +48,32 @@
 <div id="vignette"></div>
 <div id="dmgFlash"></div>
 
+<div id="killcam" class="hidden"></div>
 <div id="menu" class="overlay">
   <img id="hero" src="squad.webp" alt="MUJDOOM Invaze" draggable="false" fetchpriority="high">
-  <div class="identity"><button id="profile" title="Vybrat postavu"><strong id="callSign"></strong><small id="roleName"></small></button><button id="preferences" aria-label="Nastavení">⚙</button></div>
-  <div class="card">
-    <button class="btn" id="btnStart"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3l16 9-16 9z"/></svg>HRÁT <b>›</b></button>
-    <button class="btn" id="btnMP"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q5 1 4 6"/></svg>MULTIPLAYER <b>›</b></button>
-    <button class="btn" id="characters"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="5"/><path d="M3 22v-2a9 7 0 0 1 18 0v2z"/></svg>POSTAVY</button>
+  <div class="card" id="rootMenu">
+    <button class="btn" id="single"><span>▶</span> SINGLEPLAYER</button>
+    <button class="btn" id="btnMP"><span>◈</span> MULTIPLAYER</button>
+    <button class="btn" id="preferences"><span>⚙</span> NASTAVENÍ</button>
+    <button class="btn" id="exitGame"><span>⏻</span> UKONČIT HRU</button>
+  </div>
+  <div class="card hidden" id="soloMenu">
+    <h2>SINGLEPLAYER</h2>
+    <button class="btn" id="soloMode">INVAZE</button>
+    <p id="modeText"></p>
     <div class="mapSwitch">
       <button id="prevMap" aria-label="Předchozí mapa">‹</button>
       <button class="btn small mapBtn" title="Další mapa"></button>
       <button id="nextMap" aria-label="Další mapa">›</button>
     </div>
-    <details class="menuSection"><summary>NASTAVENÍ HRY</summary>
+    <button class="btn diff"></button>
+    <button class="btn" id="btnStart">▶ HRÁT</button>
+    <button class="btn backRoot">‹ ZPĚT</button>
+  </div>
+  <div class="card hidden" id="optionsMenu">
+    <h2>NASTAVENÍ</h2>
+    <button class="btn backRoot">‹ ZPĚT</button>
+    <details open class="menuSection"><summary>NASTAVENÍ HRY</summary>
     <div class="set">Citlivost myši <input type="range" min="0.3" max="2.5" step="0.05" class="sens"></div>
     <div class="set">Hlasitost <input type="range" min="0" max="1" step="0.05" class="vol"></div>
     <div class="set">České hlášky <input aria-label="Hlasitost českých hlášek" type="range" min="0" max="1" step="0.05" class="voice"></div>
@@ -70,14 +83,14 @@
     <div class="set"><button class="btn small skin"></button></div>
     </details>
     <details class="menuSection"><summary>OVLÁDÁNÍ</summary>
-    <div class="touchHelp">LEVÁ STRANA: pohyb (vytlač joystick nahoru až za okraj = sprint) · PRAVÁ STRANA: rozhlížení tažením · 🔥 střelba (táhni prstem i při střelbě) · ◎ míření · ⤒ skok · ⤓ přikrčení · R přebít · ⇄ zbraň (nebo ťukni na slot) · 💣 granát · 👊 úder · 🔦 baterka</div>
+    <div class="touchHelp">LEVÁ STRANA: pohyb (vytlač joystick nahoru až za okraj = sprint) · PRAVÁ STRANA: rozhlížení tažením · 🔥 střelba (táhni prstem i při střelbě) · ◎ míření · ⤒ skok · ⤓ přikrčení · R přebít · ⇄ zbraň (nebo ťukni na slot) · 💣 granát · 🔪 nůž · 🔦 baterka</div>
     <div class="controls">
       <b>W A S D</b><span>pohyb</span>
       <b>Myš · LMB · RMB</b><span>rozhlížení · střelba · míření</span>
       <b>R</b><span>přebít</span>
-      <b>1–5, kolečko</b><span>zbraně (4 a 5 se odemykají vylepšením)</span>
+      <b>1–6, kolečko</b><span>zbraně (4 a 5 se odemykají vylepšením)</span>
       <b>G</b><span>granát</span>
-      <b>V / Q</b><span>úder pažbou</span>
+      <b>V / Q</b><span>rychlý útok nožem</span>
       <b>F</b><span>baterka</span>
       <b>E</b><span>použít (letecký úder v bunkru)</span>
       <b>Mezerník · Shift · C</b><span>skok · sprint · přikrčení</span>
@@ -85,8 +98,8 @@
     </div>
     </details>
   </div>
-  <div id="bestNote"></div>
-  <footer><span>MUJDOOM &nbsp; / &nbsp; 2.1.0</span><strong>Stiskni <kbd>MEZERNÍK</kbd> pro rychlou hru</strong><span>ESC &nbsp; Nastavení</span></footer>
+  <div class="hidden" id="bestNote"></div>
+  <footer><span>MUJDOOM &nbsp; / &nbsp; 3.0 DEV</span><strong><kbd>ESC</kbd> &nbsp; Zpět</strong><span>INVAZE</span></footer>
 </div>
 
 <div id="pause" class="overlay hidden">

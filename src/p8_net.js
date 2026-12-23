@@ -145,7 +145,13 @@ function buildChar(id, color, teamColor, avatar) {
   acts.Death.setLoop(THREE.LoopOnce, 1); acts.Death.clampWhenFinished = true;
   const m = { g, glb: true, flash, meshes, mats, mixer, acts, weap, cur: null, gun: null };
   m.play = (name, fade = 0.2) => { if (m.cur === name) return; const a = acts[name]; if (!a) return; a.reset().play(); if (m.cur) acts[m.cur].crossFadeTo(a, fade, false); m.cur = name; };
-  m.setGun = (wi) => { const n = WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
+  const knife=new THREE.Group();
+  B(knife,.05,.035,.28,VM.metal,0,0,.13);
+  B(knife,.12,.04,.025,VM.grip,0,0,0);
+  knife.visible=false;g.add(knife);
+  knife.position.copy(wp(bone.LowerArmR)).add(new V3(0,0,.28));
+  weap.Knife=knife;
+  m.setGun = (wi) => { const n = wi===5?'Knife':WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
   m.muzzle = (out) => { const w = weap[m.gun]; if (w) w.getWorldPosition(out); else g.getWorldPosition(out).y += 1.3; return out.add(tmpA.set(Math.sin(g.rotation.y - Math.PI), 0, Math.cos(g.rotation.y - Math.PI)).multiplyScalar(0.45)); };
   m.setGun(1); m.play('Idle_Shoot', 0);
   return m;
@@ -337,6 +343,16 @@ function onFromClient(from, m) {
       bcast({t:'pl',l:playerList()});renderLobby();
       break;
     case 'team': if (!NET.inMatch && NET.gm === 'tdm') { pl.team = 1 - pl.team; bcast({ t: 'pl', l: playerList() }); renderLobby(); } break;
+    case 'fuel': {
+      const b=barrels[m.id];
+      if(NET.inMatch&&!pl.dead&&Number.isInteger(m.id)&&b&&!b.spent){
+        const origin=pl.pos.clone();origin.y+=1.55;
+        const to=b.m.position.clone().sub(origin);
+        const probe=new THREE.Raycaster(origin,to.clone().normalize(),0,Math.min(260,to.length()+.5));
+        if(probe.intersectObjects(solidMeshes,false)[0]?.object===b.m)igniteFuel(m.id,from);
+      }
+      break;
+    }
     case 'sh': bcast({ t: 'sh', i: from, o: m.o, e: m.e, w: m.w }, from); remoteShot(from, m.o, m.e, m.w); break;
     case 'hit': {
       if (pl.dead) break;
@@ -382,7 +398,9 @@ function onClientMsg(m) {
       if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), source, m.grenade === true); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), source);
       P.shake = Math.max(P.shake, clamp(1.6 - d / (m.r * 4), 0, 1.4)); break; }
     case 'dm': dmgFlashT = 0.12; SFX.hurt(); P.shake = Math.max(P.shake, 0.4); if (m.f) damageIndicator(m.f[0], m.f[1]); break;
-    case 'die': localDeath(m.by); break;
+    case 'fuel': spendFuel(m.id);break;
+    case 'blast': if(!P.dead)P.vel.add(new V3(...m.v));break;
+    case 'die': localDeath(m.by,m.killer,m.origin); break;
     case 'rs': respawnLocal(m.p, m.y, !!m.f); break;
     case 'kf': addKillFeed(m.h, !!m.hs); break;
     case 'kp': onNetKill(m.pts, m.n, !!m.h, !!m.g); break;
@@ -513,13 +531,15 @@ function spawnPlayer(pl, full) {
   else toClient(pl.id, { t: 'rs', p: [r2(x), r2(y), r2(z)], y: r2(yaw), f: full ? 1 : 0 });
 }
 function respawnLocal(p, yaw, full) {
+  stopKillcam();
   P.dead = false; P.pos.set(p[0], p[1], p[2]); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = 0; P.eye = 1.65; P.hp = P.maxHp; P.armor = 0;
   if (full && NET.gm !== 'coop') {
     WS = W.map((w) => ({ ammo: magOf(w), res: w.res, next: 0, bloom: 0 })); P.grenades = 2; P.reloadT = 0; resetWeaponMotion(); P.wi = 1; updateSlots();
   }
   camera.position.set(p[0], p[1] + 1.65, p[2]);
 }
-function localDeath(by) {
+function localDeath(by,killer,origin) {
+  beginKillcam(killer,origin?new V3(...origin):null,by);
   P.dead = true; P.hp = 0; mouse.left = false; P.reloadT = 0;
   SFX.hurt();
   showCenter('PADL JSI', (by ? 'zabil tě ' + by + ' · ' : '') + (NET.gm === 'coop' ? 'vrátíš se v další vlně' : 'respawn za 3 s'), 3);
@@ -541,9 +561,9 @@ function applyDamage(id, amt, from, by = -1, head = false, pt = null) {
   if (pl.armor > 0) { const ab = Math.min(pl.armor, a * 0.6); pl.armor -= ab; a -= ab; }
   pl.hp -= a; pl.lastHurt = G.time;
   toClient(id, { t: 'dm', a: r2(a), f: from ? [r2(from.x), r2(from.z)] : null });
-  if (pl.hp <= 0) playerKilled(id, by, head);
+  if (pl.hp <= 0) playerKilled(id, by, head, from);
 }
-function playerKilled(id, by, head) {
+function playerKilled(id, by, head, origin) {
   const pl = NET.players.get(id); if (!pl || pl.dead) return;
   pl.dead = true; pl.hp = 0; pl.deaths++; pl.respT = NET.gm === 'coop' ? -1 : 3;
   const killer = by >= 0 ? NET.players.get(by) : null;
@@ -556,8 +576,8 @@ function playerKilled(id, by, head) {
   } else if (by === id) { pl.score -= 50; html = `${pl.name} se zabil sám`; }
   else html = `👽 ufouni ☠ ${pl.name}`;
   bcast({ t: 'kf', h: html, hs: head ? 1 : 0 }); addKillFeed(html, head);
-  if (id === NET.id) localDeath(killer && by !== id ? killer.name : '');
-  else toClient(id, { t: 'die', by: killer && by !== id ? killer.name : '' });
+  if (id === NET.id) localDeath(killer && by !== id ? killer.name : '',by,origin?.toArray());
+  else toClient(id, { t: 'die', killer:by, origin:origin?.toArray(), by: killer && by !== id ? killer.name : '' });
   checkMatchEnd();
 }
 function onNetKill(pts, name, head, gib) {
@@ -615,7 +635,7 @@ function hostSnapshot() {
     if (p.id === NET.id) pl.push([p.id, r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r2(P.yaw), r2(P.pitch), P.wi, (P.crouch ? 1 : 0) | (P.dead ? 2 : 0), Math.ceil(P.hp), Math.ceil(P.armor)]);
     else pl.push([p.id, r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch), p.wi, (p.flags & 1) | (p.dead ? 2 : 0), Math.ceil(p.hp), Math.ceil(p.armor)]);
   }
-  const m = { t: 's', pl };
+  const m = { t:'s',pl,spent:barrels.filter(b=>b.spent).map(b=>b.m.userData.fuel) };
   if (NET.gm === 'coop') {
     m.en = enemies.filter((e) => !e.dead).map((e) => [e.eid, ETYPES.indexOf(e.type), r2(e.g.position.x), r2(e.g.position.y), r2(e.g.position.z), r2(e.g.rotation.y), e.spawnT > 0 ? 1 : 0]);
     m.w = [G.wave, aliveCount() + G.list.length, Math.ceil(G.interT), G.clearT > 0 ? 1 : 0, G.boss ? r2(Math.max(0, G.boss.hp / G.boss.maxHp)) : -1];
@@ -624,6 +644,7 @@ function hostSnapshot() {
   bcast(m);
 }
 function applySnapshot(m) {
+  for(const i of m.spent||[])spendFuel(i);
   const now = performance.now() / 1000;
   for (const [id, x, y, z, yaw, pitch, wi, f, hp, ar] of m.pl) {
     if (id === NET.id) { if (!P.dead) { P.hp = hp; P.armor = ar; } continue; }
@@ -888,29 +909,30 @@ function mpError(t) { $('mpErr').textContent = t; $('mpErr').classList.remove('h
   addEventListener('keyup', (e) => { if (e.code === 'Tab') $('board').classList.add('hidden'); });
 }
 
-function updateMenuPhoto() {
-  const id=avatarId(settings.avatar);
-  $('callSign').textContent=NET.name;
-  $('roleName').textContent=AVATARS[id];
+
+function menuPage(page){
+  for(const id of ['rootMenu','soloMenu','optionsMenu'])$(id).classList.toggle('hidden',id!==page);
+  $('bestNote').classList.toggle('hidden',page!=='soloMenu');
+  $(page).scrollTop=0;
 }
-updateMenuPhoto();
-$('characters').onclick=()=>{
-  $('btnMP').click();
-  $('roster').querySelector('[aria-pressed=true]')?.focus();
+function soloLabel(){
+  const rush=settings.solo==='rush';
+  $('soloMode').textContent=rush?'NÁPOR':'INVAZE';
+  $('modeText').textContent=rush?'Všechny zbraně od začátku. Dvakrát rychlejší příchod nepřátel.':'Přežij vlny a vybírej vylepšení. Každou pátou vlnu přijde Vládce.';
+}
+soloLabel();
+$('soloMode').onclick=()=>{settings.solo=settings.solo==='rush'?'invasion':'rush';saveSettings();soloLabel();};
+$('single').onclick=()=>menuPage('soloMenu');
+$('preferences').onclick=()=>menuPage('optionsMenu');
+document.querySelectorAll('.backRoot').forEach(b=>b.onclick=()=>menuPage('rootMenu'));
+$('exitGame').onclick=()=>{
+  const app=window.Capacitor?.Plugins?.App;
+  if(app?.exitApp)return app.exitApp();
+  window.close();
+  $('exitGame').textContent='ZAVŘI KARTU HRY';
 };
 addEventListener('keydown',e=>{
-  if(e.repeat || G.state!=='menu' || $('menu').classList.contains('hidden')) return;
-  if(e.code==='Escape'){
-    const open=document.querySelector('#menu details[open]');
-    if(open) open.open=false;
-    else $('preferences').click();
-  } else if(e.code==='Space' && e.target===document.body){
-    e.preventDefault(); $('btnStart').click();
-  }
+  if(e.code!=='Escape'||e.repeat||G.state!=='menu')return;
+  if(!$('menu').classList.contains('hidden'))menuPage('rootMenu');
+  else if(!$('mp').classList.contains('hidden')&&!isMP())$('mpBack').click();
 });
-$('profile').onclick=()=>$('btnMP').click();
-$('preferences').onclick=()=>{
-  const panel=document.querySelector('#menu details');
-  panel.open=!panel.open;
-  if(panel.open) panel.scrollIntoView({block:'nearest'});
-};

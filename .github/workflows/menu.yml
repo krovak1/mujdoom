@@ -1,0 +1,48 @@
+name: Static menu
+on:
+  push:
+    branches: [main]
+    paths: ['game/portraits/**', 'game/index.html', 'game/style.css', '.github/workflows/menu.yml']
+permissions:
+  contents: read
+jobs:
+  menu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh src/build.sh && git diff --exit-code game/game.js
+          npm install --prefix /tmp/preview playwright-core@1.51.1
+          python3 -m http.server 8111 --bind 127.0.0.1 &
+          mkdir shots
+          node <<'JS'
+          const {chromium}=require('/tmp/preview/node_modules/playwright-core');
+          (async()=>{
+            const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try{
+              const p=await b.newPage({viewport:{width:1280,height:720}});
+              const errors=[];
+              p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+              await p.goto('http://127.0.0.1:8111/game/');
+              await p.waitForSelector('#menu img#hero');
+              for(const id of ['Soldier','Enemy','Hazmat','Alien']){
+                await p.click('#btnMP');
+                await p.click('[data-avatar="'+id+'"]');
+                await p.click('#mpBack');
+                await p.evaluate(async id=>{
+                  const el=document.querySelector('#hero');
+                  await el.decode();
+                  if(!el.src.endsWith('/'+id+'.webp') || document.querySelector('#menu canvas'))throw Error(id);
+                },id);
+                await p.screenshot({path:'shots/'+id+'.png'});
+              }
+              await p.setViewportSize({width:390,height:844});
+              await p.screenshot({path:'shots/mobile.png'});
+              if(errors.length)throw Error(errors.join());
+            }finally{await b.close()}
+          })();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: menu
+          path: shots/

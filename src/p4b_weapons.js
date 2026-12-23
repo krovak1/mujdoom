@@ -2,12 +2,29 @@
 /* =====================================================================
    DEFINICE ZBRANÍ, STŘELBA, PROJEKTILY, GRANÁTY, NA BLÍZKO
    ===================================================================== */
+function buildKnife(){
+  const g=new THREE.Group(), blade=new THREE.Group();
+  g.add(blade);blade.rotation.set(-.42,-.45,.24);
+  const steel=new THREE.MeshStandardMaterial({color:0xb8cdda,metalness:.78,roughness:.27,side:THREE.DoubleSide});
+  const edge=new THREE.BufferGeometry();
+  edge.setAttribute('position',new THREE.Float32BufferAttribute([
+    -.023,.06,0, .023,.06,0, .022,.21,0, -.023,.06,0,.022,.21,0,-.023,.185,0,
+    -.023,.185,0,.022,.21,0,.009,.29,0],3));
+  edge.computeVertexNormals();blade.add(new THREE.Mesh(edge,steel));
+  B(blade,.024,.146,.006,VM.metal,.004,.135,.002);
+  B(blade,.084,.013,.028,VM.blued,0,.059,0);
+  B(blade,.038,.15,.035,VM.grip,0,-.018,0);
+  for(let i=0;i<6;i++)B(blade,.042,.006,.04,VM.olive,0,-.084+i*.024,0);
+  rightArm(g,0,-.014,.01);
+  return {g,flash:addFlash(g,0,0,0)};
+}
 const W = [
   { id: 'pistol', name: 'P226 PISTOLE', dmg: 38, head: 2.5, rpm: 430, auto: false, mag: 12, maxRes: Infinity, res: Infinity, reload: 1.25, spread: 0.009, bloomAdd: 0.006, pellets: 1, recoil: 0.032, kick: 0.035, range: 170, falloff: [30, 90, 0.6], sound: 'pistol', fovAds: 60, hip: new V3(0.12, -0.11, -0.33), ads: new V3(0, 0, -0.3), unlocked: true, type: 'hit', ...buildPistol() },
   { id: 'rifle', name: 'M4A1 KARABINA', dmg: 28, head: 2.2, rpm: 720, auto: true, mag: 30, maxRes: 300, res: 150, reload: 2.0, spread: 0.006, bloomAdd: 0.0035, pellets: 1, recoil: 0.021, kick: 0.025, range: 260, falloff: [60, 160, 0.7], sound: 'rifle', fovAds: 46, hip: new V3(0.13, -0.105, -0.3), ads: new V3(0, 0, -0.27), unlocked: true, type: 'hit', ...buildRifle() },
   { id: 'shotgun', name: 'M870 BROKOVNICE', dmg: 19, head: 1.5, rpm: 75, auto: false, mag: 6, maxRes: 48, res: 24, reload: 2.4, spread: 0.055, bloomAdd: 0, pellets: 10, recoil: 0.075, kick: 0.07, range: 70, falloff: [8, 35, 0.25], sound: 'shotgun', fovAds: 62, hip: new V3(0.13, -0.11, -0.31), ads: new V3(0, 0, -0.26), unlocked: true, type: 'hit', ...buildShotgun() },
   { id: 'plasma', name: 'PLAZMOVÁ PUŠKA', dmg: 34, splash: 14, splashR: 1.8, head: 1.6, rpm: 560, auto: true, mag: 40, maxRes: 240, res: 120, reload: 1.7, spread: 0.01, bloomAdd: 0.002, pellets: 1, recoil: 0.012, kick: 0.018, speed: 75, sound: 'plasma', fovAds: 55, hip: new V3(0.13, -0.1, -0.31), ads: new V3(0, 0, -0.28), unlocked: false, type: 'proj', ...buildPlasma() },
   { id: 'rocket', name: 'RAKETOMET RL-4', dmg: 80, splash: 240, splashR: 7, head: 1, rpm: 50, auto: false, mag: 1, maxRes: 12, res: 5, reload: 2.2, spread: 0.002, bloomAdd: 0, pellets: 1, recoil: 0.06, kick: 0.09, speed: 48, sound: 'rocket', fovAds: 52, hip: new V3(0.17, -0.075, -0.4), ads: new V3(0, 0.0, -0.3), unlocked: false, type: 'proj', ...buildRocket() },
+  {id:'knife',name:'BOJOVÝ NŮŽ',type:'melee',dmg:105,auto:true,mag:1,res:0,maxRes:0,spread:0,fovAds:75,hip:new V3(.16,-.115,-.34),ads:new V3(.16,-.115,-.34),unlocked:true,...buildKnife()},
 ];
 W.forEach((w, i) => { w.idx = i; w.g.visible = false; weaponScene.add(w.g); if (w.pump) w.pumpZ = w.pump.position.z; });
 let WS = [];
@@ -105,7 +122,7 @@ function updateProjectiles(dt) {
       const mul = p.by === NET.id ? P.mods.dmg : 1;
       for (const e of enemies) {
         if (e.dead) continue;
-        const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
+        const c = new V3(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
         const rr = e.T.rad * e.T.scale + (p.kind === 'rocket' ? 0.15 : 0.1);
         if (segPointDist2(p.prev, p.pos, c) < rr * rr) {
           hit = true;
@@ -133,7 +150,24 @@ function updateProjectiles(dt) {
 }
 
 /* ---------- exploze s poškozením ---------- */
+function spendFuel(id){
+  const b=barrels[id]; if(!b||b.spent)return false;
+  b.spent=true;b.m.visible=false;
+  for(const list of [colliders,mapMarks,solidMeshes,staticShootables]){
+    const i=list.indexOf(list===colliders||list===mapMarks?b.collider:b.m);
+    if(i>=0)list.splice(i,1);
+  }
+  navDirty=true;rebuildShootables();return true;
+}
+function igniteFuel(id,by=NET.id){
+  if(isClient()){wsSend({t:'fuel',id});return;}
+  if(!spendFuel(id))return;
+  if(isHost())bcast({t:'fuel',id});
+  explodeAt(barrels[id].m.position.clone(),6,185,'player','fire',null,by);
+}
 function explodeAt(pos, radius, dmg, owner, kind, from, by, grenade = false) {
+  pos=pos.clone();
+  if(grenade)pos.y=Math.max(pos.y,H(pos.x,pos.z)+.24);
   explosionFX(pos, radius, kind);
   const dist = pos.distanceTo(camera.position), source = SFX.spatial(pos);
   if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), source, grenade);
@@ -144,22 +178,30 @@ function explodeAt(pos, radius, dmg, owner, kind, from, by, grenade = false) {
   if (by === undefined && owner === 'player') by = NET.id;
   if (owner === 'player' || owner === 'strike') {
     const mul = owner === 'player' && by === NET.id ? P.mods.dmg : 1;
+    for(const [id,b] of barrels.entries()){
+      if(!b.spent && b.m.position.distanceTo(pos)<radius*.88)igniteFuel(id,by);
+    }
     for (const e of enemies) {
       if (owner === 'strike' && inShelter(e.g.position)) continue;
       if (e.dead) continue;
-      const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
+      const c = new V3(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
       const d = c.distanceTo(pos);
-      if (d < radius + e.T.rad) hurtEnemy(e, dmg * mul * clamp(1 - d / (radius + e.T.rad), 0.25, 1), false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone(), by: owner === 'player' ? by : undefined });
+      if(d>=radius+e.T.rad)continue;
+      const fall=grenade?1-.83*(d/(radius+e.T.rad))**2:clamp(1-d/(radius+e.T.rad),.25,1);
+      const killed=hurtEnemy(e, dmg * mul * fall, false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone(), by: owner === 'player' ? by : undefined });
+      if(grenade&&by===NET.id)hitMarker(killed,false);
     }
   }
   for (const tg of netTargets()) {
     const pd = tmpB.set(tg.pos.x, tg.pos.y + 0.9, tg.pos.z).distanceTo(pos);
     if (pd >= radius || (owner === 'strike' && inShelter(tmpC.set(tg.pos.x, tg.pos.y + 1, tg.pos.z)))) continue;
-    const f = clamp(1 - pd / radius, 0.2, 1);
+    const f = grenade ? 1-.85*(pd/radius)**2 : clamp(1 - pd / radius, 0.2, 1);
     const self = owner === 'player' && tg.id === by;
     const k = owner === 'player' ? (self ? 0.25 : 1) : owner === 'strike' ? 0.8 : 1;
     applyDamage(tg.id, dmg * f * k, from || pos, owner === 'player' ? by : -1);
-    if (tg.local) {
+    if(grenade && !tg.local && isHost() && (self||NET.gm==='dm'||(NET.gm==='tdm'&&teamOf(by)!==teamOf(tg.id))))
+      toClient(tg.id,{t:'blast',v:tg.pos.clone().sub(pos).setY(0).normalize().multiplyScalar(8*f).setY(4*f).toArray()});
+    if (tg.local && (!isMP()||owner!=='player'||self||NET.gm==='dm'||(NET.gm==='tdm'&&teamOf(by)!==teamOf(tg.id)))) {
       const push = tmpC.set(P.pos.x - pos.x, 0, P.pos.z - pos.z).normalize().multiplyScalar(8 * f);
       P.vel.x += push.x; P.vel.z += push.z; P.vel.y += 3 * f;
     }
@@ -198,6 +240,7 @@ function cycleWeapon(dir) {
 function tryFire() {
   const w = W[P.wi], s = WS[P.wi];
   if (P.dead || P.switchT > 0 || P.reloadT > 0 || P.throwT > 0 || P.meleeT > 0 || G.time < s.next) return false;
+  if(w.type==='melee'){melee();return true;}
   if (s.ammo <= 0) { SFX.empty(); s.next = G.time + 0.3; if (s.res > 0) startReload(); return true; }
   s.ammo--; s.next = G.time + 60 / w.rpm;
   camera.updateMatrixWorld();
@@ -274,6 +317,7 @@ function fireHitscan(w, origin, muzzleW) {
           if (hurtEnemy(e, dmg, isHead, h.point, dir, { from: origin, shotgun: w.id === 'shotgun' && h.distance < 6, by: NET.id })) killed = true;
         }
       } else if (pid !== undefined) { if (hitPlayer(pid, dmg, isHead, h.point, origin)) { hitAny = true; if (isHead) head = true; } }
+      else if(h.object.userData.fuel!==undefined)igniteFuel(h.object.userData.fuel);
       else impact(h);
       if (showTracer) tracer(muzzleW, h.point);
       if (i === 0) firstEnd = h.point.clone();
@@ -315,17 +359,18 @@ function throwGrenade() {
 function melee() {
   if (P.dead) return;
   if (P.meleeT > 0 || P.throwT > 0) return;
+  const damage=W[5].dmg*P.mods.dmg;
   P.meleeT = 0.55; P.reloadT = 0; SFX.melee();
   setTimeout(() => {
-    if (G.state !== 'playing') return;
-    camera.matrixWorld.extractBasis(_r, _u, _f); _f.negate();
+    if (G.state !== 'playing'||P.dead||P.meleeT<=0) return;
+    camera.updateMatrixWorld();camera.matrixWorld.extractBasis(_r, _u, _f); _f.negate();
     for (const e of enemies) {
       if (e.dead) continue;
-      const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
+      const c = new V3(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
       const d = tmpB.copy(c).sub(camera.position); const dist = d.length();
-      if (dist < 2.6 + e.T.rad && d.normalize().dot(_f) > 0.4) {
+      if (dist < 2.6 + e.T.rad && d.normalize().dot(_f) > 0.55 && lineOfSight(camera.position,c)) {
         SFX.meleeHit(); P.shake = Math.max(P.shake, 0.35);
-        hurtEnemy(e, 75 * P.mods.dmg, false, c.clone(), _f.clone(), { from: camera.position.clone(), melee: true });
+        hurtEnemy(e, damage, false, c.clone(), _f.clone(), { from: camera.position.clone(), melee: true });
         e.knock.copy(_f).multiplyScalar(7); e.knock.y = 0;
         hitMarker(e.dead, false);
         return;
@@ -335,7 +380,7 @@ function melee() {
       if (pl.id === NET.id || pl.dead || !pl.model) continue;
       const c = tmpA.copy(pl.model.g.position); c.y += 1;
       const d = tmpB.copy(c).sub(camera.position); const dist = d.length();
-      if (dist < 2.8 && d.normalize().dot(_f) > 0.4) { if (hitPlayer(pl.id, 75 * P.mods.dmg, false, c.clone(), camera.position.clone())) { SFX.meleeHit(); hitMarker(false, false); } return; }
+      if (dist < 2.8 && d.normalize().dot(_f) > 0.55 && lineOfSight(camera.position,c)) { if (hitPlayer(pl.id, damage, false, c.clone(), camera.position.clone())) { SFX.meleeHit(); hitMarker(false, false); } return; }
     }
   }, 110);
 }

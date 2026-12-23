@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.1.0';
+const VERSION = '3.0.0-dev.1';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -1666,9 +1666,19 @@ function hall(x, z, w, d, h, doors) {
   // světlíky
   for (let i = 0; i < 3; i++) { const sky = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 3), new THREE.MeshBasicMaterial({ color: 0xfff4d8 })); sky.position.set(x - w / 4 + i * w / 4, H(x, z) + h - 0.02, z); world.add(sky); }
 }
+const barrels=[],fuelBand=new THREE.MeshBasicMaterial({color:0xffc833});
 function barrel(x, z, red) {
   const gy = H(x, z), m = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.2, 14), red ? DM.barrelRed : DM.barrel);
-  m.position.set(x, gy + 0.6, z); solid(m, 'metal'); addCircle(x, z, 0.45, gy + 1.2, 'barrel');
+  m.position.set(x, gy + 0.6, z); solid(m, 'metal');
+  const collider=addCircle(x,z,.45,gy+1.2,'barrel');
+  if(red){
+    m.userData.fuel=barrels.length;
+    barrels.push({m,collider,spent:false});
+    for(const y of [-.38,.38]){
+      const band=new THREE.Mesh(new THREE.CylinderGeometry(.431,.431,.08,16),fuelBand);
+      band.position.y=y;m.add(band);
+    }
+  }
 }
 function palm(x, z) {
   const gy = H(x, z), h = sr(6, 9), lean = sr(-0.25, 0.25), dir = sr(0, 6);
@@ -1856,14 +1866,18 @@ function applyLook(L) {
 function loadMap(id) {
   if (!MAPS[id]) id = 'park';
   MAP = MAPS[id]; MAP.id = id;
-  world.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
-  world.clear();
+  world.traverse((o) => { if(o.isInstancedMesh)o.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
+  world.clear(); barrels.length=0;
   colliders.length = 0; solidMeshes.length = 0; mapMarks.length = 0; crystals.length = 0; flickerLamps.length = 0; fireEmitters.length = 0;
   curH = MAP.h; BOUND = MAP.bound; TGRID = MAP.tgrid || null;
   srnd = mulberry32({ park: 20261212, desert: 4242, base: 777 }[id] || 1);
   worldAnims.length = 0; EXTRA_POS.length = 0;
   MAP.gen();
   if (MAP.detail) MAP.detail();
+  const extra=id==='park'?[[10,7],[-11,-6],[22,-10],[-24,14],[8,-13],[-8,14]]:
+    id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:[];
+  for(const [x,z] of extra)if(spotFree(x,z,.65))barrel(x,z,true);
+  dressMap();
   SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
   applyLook(MAP.look);
@@ -2859,10 +2873,29 @@ const reliefMaterials = [
   [DM.wood, 0.24], [BM.ground, 0.32], [BM.concrete, 0.24], [BM.grate, 0.28],
   [XM.stone, 0.24], [XM.asphalt, 0.22], ...BM.cont.map(m => [m, 0.4]),
 ];
+// Poly Haven CC0. Keep the procedural surface until the local images have loaded.
+function installSurface(material,name,tiles){
+  if(typeof Image==='undefined')return;
+  const loader=new THREE.TextureLoader();
+  const maps=(IS_TOUCH ? ['diff']:['diff','nor_gl','rough']).map(layer=>loader.loadAsync('textures/'+name+'_'+layer+'.webp'));
+  Promise.all(maps).then(([albedo,normal,rough])=>{
+    for(const t of [albedo,normal,rough].filter(Boolean)){
+      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(tiles,tiles);t.anisotropy=4;
+    }
+    albedo.colorSpace=THREE.SRGBColorSpace;
+    material.userData.scan={normal:normal||null,rough:rough||null};material.map=albedo;
+    material.normalScale.set(.66,.66);applySurfaceQuality();
+  }).catch(()=>console.warn('Missing surface',name));
+}
 let brushedSteel;
 function applySurfaceQuality() {
   const high = HIGH();
   for (const [mat, scale] of reliefMaterials) {
+    const scan=mat.userData.scan;
+    if(scan){
+      mat.normalMap=high?scan.normal:null;mat.roughnessMap=high?scan.rough:null;
+      mat.bumpMap=null;mat.needsUpdate=true;continue;
+    }
     const detail = high ? reliefFor(mat.map) : null;
     if (mat.bumpMap === detail) continue;
     mat.bumpMap = mat.roughnessMap = detail;
@@ -2884,6 +2917,82 @@ function applySurfaceQuality() {
   }
 }
 applySurfaceQuality();
+
+installSurface(M.crate,'wood_planks_dirt',1);
+installSurface(DM.wood,'wood_planks_dirt',1);
+installSurface(M.concrete,'concrete_wall_004',1);
+installSurface(BM.concrete,'concrete_wall_004',1);
+installSurface(BM.ground,'rocky_terrain_02',110);
+installSurface(DM.sand,'sand_01',125);
+
+// Detailní modely sdílejí geometrii. Kolize a zásahy stále řeší původní tělesa.
+const propCache=new Map(),proxyMaterial=new THREE.MeshBasicMaterial({visible:false});
+function localProp(name){
+  if(!propCache.has(name))propCache.set(name,new GLTFLoader().loadAsync('models/'+name+'.glb').then(({scene:g})=>{
+    const box=new THREE.Box3().setFromObject(g);
+    g.position.sub(box.getCenter(new V3()));
+    g.traverse(o=>{if(o.geometry)o.geometry.userData.shared=true});
+    const centered=new THREE.Group();centered.add(g);
+    return {centered,size:box.getSize(new V3())};
+  }));
+  return propCache.get(name);
+}
+function dressMap(){
+  if(typeof Image==='undefined')return;
+  const group=new THREE.Group();world.add(group);
+  const city=MAP.id==='park', factory=MAP.id==='base';
+  if(city||factory){
+    const edge=BOUND+9, floors=city?5:3,cols=IS_TOUCH?4:7;
+    const blocks=new THREE.InstancedMesh(new THREE.BoxGeometry(),city?M.concrete:BM.concrete,4);
+    group.add(blocks);
+    const placement=(side,x,y,z)=>new THREE.Matrix4().makeRotationY(side*Math.PI/2)
+      .multiply(new THREE.Matrix4().makeTranslation(x,y,z));
+    for(let i=0;i<4;i++)blocks.setMatrixAt(i,placement(i,0,floors*2-1,-edge-6).scale(new V3(cols*5,floors*4+2,12)));
+    localProp(city?'modular_urban_apartments_facade':'modular_factory_facade').then(({centered,size})=>{
+      if(!group.parent)return;
+      centered.updateMatrixWorld(true);
+      centered.traverse(o=>{
+        if(!o.isMesh)return;
+        const batch=new THREE.InstancedMesh(o.geometry,o.material,4*cols*floors);
+        let k=0;
+        for(let i=0;i<4;i++)for(let j=0;j<cols;j++)for(let f=0;f<floors;f++)
+          batch.setMatrixAt(k++,placement(i,(j-(cols-1)/2)*5,f*4+2,-edge+.32)
+            .scale(new V3(5,4,.58).divide(size)).multiply(o.matrixWorld));
+        group.add(batch);
+      });
+    }).catch(()=>console.warn('Facade unavailable'));
+  }
+  if(IS_TOUCH)return;
+  const nearby=[];
+  for(const m of solidMeshes){
+    const crate=m.geometry===crateGeo;
+    if(!crate&&m.material!==DM.barrel)continue;
+    const original=m.material;
+    nearby.push({m,original,crate,detail:null,loading:false});
+  }
+  let elapsed=1;
+  worldAnims.push(dt=>{
+    elapsed+=dt;if(elapsed<.3)return;elapsed=0;
+    for(const entry of nearby){
+      const {m,original,crate}=entry;
+      const active=HIGH()&&m.position.distanceToSquared(camera.position)<19*19;
+      if(entry.detail){entry.detail.visible=active;m.material=active?proxyMaterial:original;continue;}
+      if(!active||entry.loading)continue;
+      entry.loading=true;
+      localProp(crate?'wooden_crate_01':'wooden_barrels_01').then(({centered,size})=>{
+        if(!group.parent)return;
+        const g=centered.clone();g.scale.copy(crate?new V3(1.2,1.2,1.2):new V3(.84,1.2,.84)).divide(size);
+        const detail=new THREE.Group();detail.add(g);detail.visible=false;m.add(detail);entry.detail=detail;
+        if(crate&&nearby.find(e=>e.crate&&e.loading)===entry)
+          localProp('wooden_hammer_01').then(({centered,size})=>{
+            const tool=centered.clone();tool.scale.setScalar(.52/Math.max(...size.toArray()));
+            tool.rotation.z=Math.PI/2;tool.position.y=.6+new THREE.Box3().setFromObject(tool).getSize(new V3()).y/2;
+            detail.add(tool);
+          }).catch(()=>{});
+      }).catch(()=>console.warn('Detail unavailable'));
+    }
+  });
+}
 /* Pasáž ORBIT. Výška galerií je společná pro terén, hráče i navigaci. */
 function mallHeight(x,z) {
   return Math.abs(x)<15 ? 0 : Math.max(0,Math.min(4,(24-Math.abs(z))/3));
@@ -3984,12 +4093,29 @@ function buildRocket() {
 /* =====================================================================
    DEFINICE ZBRANÍ, STŘELBA, PROJEKTILY, GRANÁTY, NA BLÍZKO
    ===================================================================== */
+function buildKnife(){
+  const g=new THREE.Group(), blade=new THREE.Group();
+  g.add(blade);blade.rotation.set(-.42,-.45,.24);
+  const steel=new THREE.MeshStandardMaterial({color:0xb8cdda,metalness:.78,roughness:.27,side:THREE.DoubleSide});
+  const edge=new THREE.BufferGeometry();
+  edge.setAttribute('position',new THREE.Float32BufferAttribute([
+    -.023,.06,0, .023,.06,0, .022,.21,0, -.023,.06,0,.022,.21,0,-.023,.185,0,
+    -.023,.185,0,.022,.21,0,.009,.29,0],3));
+  edge.computeVertexNormals();blade.add(new THREE.Mesh(edge,steel));
+  B(blade,.024,.146,.006,VM.metal,.004,.135,.002);
+  B(blade,.084,.013,.028,VM.blued,0,.059,0);
+  B(blade,.038,.15,.035,VM.grip,0,-.018,0);
+  for(let i=0;i<6;i++)B(blade,.042,.006,.04,VM.olive,0,-.084+i*.024,0);
+  rightArm(g,0,-.014,.01);
+  return {g,flash:addFlash(g,0,0,0)};
+}
 const W = [
   { id: 'pistol', name: 'P226 PISTOLE', dmg: 38, head: 2.5, rpm: 430, auto: false, mag: 12, maxRes: Infinity, res: Infinity, reload: 1.25, spread: 0.009, bloomAdd: 0.006, pellets: 1, recoil: 0.032, kick: 0.035, range: 170, falloff: [30, 90, 0.6], sound: 'pistol', fovAds: 60, hip: new V3(0.12, -0.11, -0.33), ads: new V3(0, 0, -0.3), unlocked: true, type: 'hit', ...buildPistol() },
   { id: 'rifle', name: 'M4A1 KARABINA', dmg: 28, head: 2.2, rpm: 720, auto: true, mag: 30, maxRes: 300, res: 150, reload: 2.0, spread: 0.006, bloomAdd: 0.0035, pellets: 1, recoil: 0.021, kick: 0.025, range: 260, falloff: [60, 160, 0.7], sound: 'rifle', fovAds: 46, hip: new V3(0.13, -0.105, -0.3), ads: new V3(0, 0, -0.27), unlocked: true, type: 'hit', ...buildRifle() },
   { id: 'shotgun', name: 'M870 BROKOVNICE', dmg: 19, head: 1.5, rpm: 75, auto: false, mag: 6, maxRes: 48, res: 24, reload: 2.4, spread: 0.055, bloomAdd: 0, pellets: 10, recoil: 0.075, kick: 0.07, range: 70, falloff: [8, 35, 0.25], sound: 'shotgun', fovAds: 62, hip: new V3(0.13, -0.11, -0.31), ads: new V3(0, 0, -0.26), unlocked: true, type: 'hit', ...buildShotgun() },
   { id: 'plasma', name: 'PLAZMOVÁ PUŠKA', dmg: 34, splash: 14, splashR: 1.8, head: 1.6, rpm: 560, auto: true, mag: 40, maxRes: 240, res: 120, reload: 1.7, spread: 0.01, bloomAdd: 0.002, pellets: 1, recoil: 0.012, kick: 0.018, speed: 75, sound: 'plasma', fovAds: 55, hip: new V3(0.13, -0.1, -0.31), ads: new V3(0, 0, -0.28), unlocked: false, type: 'proj', ...buildPlasma() },
   { id: 'rocket', name: 'RAKETOMET RL-4', dmg: 80, splash: 240, splashR: 7, head: 1, rpm: 50, auto: false, mag: 1, maxRes: 12, res: 5, reload: 2.2, spread: 0.002, bloomAdd: 0, pellets: 1, recoil: 0.06, kick: 0.09, speed: 48, sound: 'rocket', fovAds: 52, hip: new V3(0.17, -0.075, -0.4), ads: new V3(0, 0.0, -0.3), unlocked: false, type: 'proj', ...buildRocket() },
+  {id:'knife',name:'BOJOVÝ NŮŽ',type:'melee',dmg:105,auto:true,mag:1,res:0,maxRes:0,spread:0,fovAds:75,hip:new V3(.16,-.115,-.34),ads:new V3(.16,-.115,-.34),unlocked:true,...buildKnife()},
 ];
 W.forEach((w, i) => { w.idx = i; w.g.visible = false; weaponScene.add(w.g); if (w.pump) w.pumpZ = w.pump.position.z; });
 let WS = [];
@@ -4087,7 +4213,7 @@ function updateProjectiles(dt) {
       const mul = p.by === NET.id ? P.mods.dmg : 1;
       for (const e of enemies) {
         if (e.dead) continue;
-        const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
+        const c = new V3(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
         const rr = e.T.rad * e.T.scale + (p.kind === 'rocket' ? 0.15 : 0.1);
         if (segPointDist2(p.prev, p.pos, c) < rr * rr) {
           hit = true;
@@ -4115,7 +4241,24 @@ function updateProjectiles(dt) {
 }
 
 /* ---------- exploze s poškozením ---------- */
+function spendFuel(id){
+  const b=barrels[id]; if(!b||b.spent)return false;
+  b.spent=true;b.m.visible=false;
+  for(const list of [colliders,mapMarks,solidMeshes,staticShootables]){
+    const i=list.indexOf(list===colliders||list===mapMarks?b.collider:b.m);
+    if(i>=0)list.splice(i,1);
+  }
+  navDirty=true;rebuildShootables();return true;
+}
+function igniteFuel(id,by=NET.id){
+  if(isClient()){wsSend({t:'fuel',id});return;}
+  if(!spendFuel(id))return;
+  if(isHost())bcast({t:'fuel',id});
+  explodeAt(barrels[id].m.position.clone(),6,185,'player','fire',null,by);
+}
 function explodeAt(pos, radius, dmg, owner, kind, from, by, grenade = false) {
+  pos=pos.clone();
+  if(grenade)pos.y=Math.max(pos.y,H(pos.x,pos.z)+.24);
   explosionFX(pos, radius, kind);
   const dist = pos.distanceTo(camera.position), source = SFX.spatial(pos);
   if (kind === 'fire' || radius > 3) SFX.explosion(clamp(1.2 - dist / 120, 0.1, 1.2), source, grenade);
@@ -4126,22 +4269,30 @@ function explodeAt(pos, radius, dmg, owner, kind, from, by, grenade = false) {
   if (by === undefined && owner === 'player') by = NET.id;
   if (owner === 'player' || owner === 'strike') {
     const mul = owner === 'player' && by === NET.id ? P.mods.dmg : 1;
+    for(const [id,b] of barrels.entries()){
+      if(!b.spent && b.m.position.distanceTo(pos)<radius*.88)igniteFuel(id,by);
+    }
     for (const e of enemies) {
       if (owner === 'strike' && inShelter(e.g.position)) continue;
       if (e.dead) continue;
-      const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
+      const c = new V3(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
       const d = c.distanceTo(pos);
-      if (d < radius + e.T.rad) hurtEnemy(e, dmg * mul * clamp(1 - d / (radius + e.T.rad), 0.25, 1), false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone(), by: owner === 'player' ? by : undefined });
+      if(d>=radius+e.T.rad)continue;
+      const fall=grenade?1-.83*(d/(radius+e.T.rad))**2:clamp(1-d/(radius+e.T.rad),.25,1);
+      const killed=hurtEnemy(e, dmg * mul * fall, false, c.clone(), c.clone().sub(pos).normalize(), { explosive: true, from: pos.clone(), by: owner === 'player' ? by : undefined });
+      if(grenade&&by===NET.id)hitMarker(killed,false);
     }
   }
   for (const tg of netTargets()) {
     const pd = tmpB.set(tg.pos.x, tg.pos.y + 0.9, tg.pos.z).distanceTo(pos);
     if (pd >= radius || (owner === 'strike' && inShelter(tmpC.set(tg.pos.x, tg.pos.y + 1, tg.pos.z)))) continue;
-    const f = clamp(1 - pd / radius, 0.2, 1);
+    const f = grenade ? 1-.85*(pd/radius)**2 : clamp(1 - pd / radius, 0.2, 1);
     const self = owner === 'player' && tg.id === by;
     const k = owner === 'player' ? (self ? 0.25 : 1) : owner === 'strike' ? 0.8 : 1;
     applyDamage(tg.id, dmg * f * k, from || pos, owner === 'player' ? by : -1);
-    if (tg.local) {
+    if(grenade && !tg.local && isHost() && (self||NET.gm==='dm'||(NET.gm==='tdm'&&teamOf(by)!==teamOf(tg.id))))
+      toClient(tg.id,{t:'blast',v:tg.pos.clone().sub(pos).setY(0).normalize().multiplyScalar(8*f).setY(4*f).toArray()});
+    if (tg.local && (!isMP()||owner!=='player'||self||NET.gm==='dm'||(NET.gm==='tdm'&&teamOf(by)!==teamOf(tg.id)))) {
       const push = tmpC.set(P.pos.x - pos.x, 0, P.pos.z - pos.z).normalize().multiplyScalar(8 * f);
       P.vel.x += push.x; P.vel.z += push.z; P.vel.y += 3 * f;
     }
@@ -4180,6 +4331,7 @@ function cycleWeapon(dir) {
 function tryFire() {
   const w = W[P.wi], s = WS[P.wi];
   if (P.dead || P.switchT > 0 || P.reloadT > 0 || P.throwT > 0 || P.meleeT > 0 || G.time < s.next) return false;
+  if(w.type==='melee'){melee();return true;}
   if (s.ammo <= 0) { SFX.empty(); s.next = G.time + 0.3; if (s.res > 0) startReload(); return true; }
   s.ammo--; s.next = G.time + 60 / w.rpm;
   camera.updateMatrixWorld();
@@ -4256,6 +4408,7 @@ function fireHitscan(w, origin, muzzleW) {
           if (hurtEnemy(e, dmg, isHead, h.point, dir, { from: origin, shotgun: w.id === 'shotgun' && h.distance < 6, by: NET.id })) killed = true;
         }
       } else if (pid !== undefined) { if (hitPlayer(pid, dmg, isHead, h.point, origin)) { hitAny = true; if (isHead) head = true; } }
+      else if(h.object.userData.fuel!==undefined)igniteFuel(h.object.userData.fuel);
       else impact(h);
       if (showTracer) tracer(muzzleW, h.point);
       if (i === 0) firstEnd = h.point.clone();
@@ -4297,17 +4450,18 @@ function throwGrenade() {
 function melee() {
   if (P.dead) return;
   if (P.meleeT > 0 || P.throwT > 0) return;
+  const damage=W[5].dmg*P.mods.dmg;
   P.meleeT = 0.55; P.reloadT = 0; SFX.melee();
   setTimeout(() => {
-    if (G.state !== 'playing') return;
-    camera.matrixWorld.extractBasis(_r, _u, _f); _f.negate();
+    if (G.state !== 'playing'||P.dead||P.meleeT<=0) return;
+    camera.updateMatrixWorld();camera.matrixWorld.extractBasis(_r, _u, _f); _f.negate();
     for (const e of enemies) {
       if (e.dead) continue;
-      const c = tmpA.set(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
+      const c = new V3(e.g.position.x, e.g.position.y + e.T.h * 0.5 * e.T.scale, e.g.position.z);
       const d = tmpB.copy(c).sub(camera.position); const dist = d.length();
-      if (dist < 2.6 + e.T.rad && d.normalize().dot(_f) > 0.4) {
+      if (dist < 2.6 + e.T.rad && d.normalize().dot(_f) > 0.55 && lineOfSight(camera.position,c)) {
         SFX.meleeHit(); P.shake = Math.max(P.shake, 0.35);
-        hurtEnemy(e, 75 * P.mods.dmg, false, c.clone(), _f.clone(), { from: camera.position.clone(), melee: true });
+        hurtEnemy(e, damage, false, c.clone(), _f.clone(), { from: camera.position.clone(), melee: true });
         e.knock.copy(_f).multiplyScalar(7); e.knock.y = 0;
         hitMarker(e.dead, false);
         return;
@@ -4317,7 +4471,7 @@ function melee() {
       if (pl.id === NET.id || pl.dead || !pl.model) continue;
       const c = tmpA.copy(pl.model.g.position); c.y += 1;
       const d = tmpB.copy(c).sub(camera.position); const dist = d.length();
-      if (dist < 2.8 && d.normalize().dot(_f) > 0.4) { if (hitPlayer(pl.id, 75 * P.mods.dmg, false, c.clone(), camera.position.clone())) { SFX.meleeHit(); hitMarker(false, false); } return; }
+      if (dist < 2.8 && d.normalize().dot(_f) > 0.55 && lineOfSight(camera.position,c)) { if (hitPlayer(pl.id, damage, false, c.clone(), camera.position.clone())) { SFX.meleeHit(); hitMarker(false, false); } return; }
     }
   }, 110);
 }
@@ -5284,7 +5438,7 @@ function damagePlayer(amount, from, by = -1, head = false) {
   P.hp -= a; P.lastHurt = G.time; P.shake = Math.max(P.shake, 0.4);
   dmgFlashT = 0.12; SFX.hurt();
   if (from) damageIndicator(from.x, from.z);
-  if (P.hp <= 0) { P.hp = 0; if (isMP()) playerKilled(NET.id, by, head); else gameOver(); }
+  if (P.hp <= 0) { P.hp = 0; if (isMP()) playerKilled(NET.id, by, head, from); else {beginKillcam(by,from);gameOver();} }
 }
 function hitMarker(killed, head) { const hm = $('hitmarker'); hm.classList.toggle('kill', killed); hm.classList.toggle('head', head && !killed); hitT = killed ? 0.3 : 0.15; }
 
@@ -5436,7 +5590,7 @@ function updateWaves(dt) {
   const alive = aliveCount();
   if (G.list.length && alive < Math.max(3, Math.round(Math.min(6 + G.wave, 16) * D().alive)) && G.spawnT <= 0) {
     requestSpawn(G.list.shift());
-    G.spawnT = rand(0.7, 1.5);
+    G.spawnT = rand(0.7, 1.5)*(!isMP()&&settings.solo==='rush'?.5:1);
   }
   if (G.wave > 0 && !G.list.length && alive === 0) {
     SFX.radio('clear',3,2);
@@ -5505,7 +5659,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') throwGrenade();
   if (e.code === 'KeyV' || e.code === 'KeyQ') melee();
   if (e.code === 'KeyF') { P.flashlight = !P.flashlight; SFX.flashlight(); }
-  if (/^Digit[1-5]$/.test(e.code)) switchWeapon(+e.code.slice(5) - 1);
+  if (/^Digit[1-6]$/.test(e.code)) switchWeapon(+e.code.slice(5) - 1);
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -5544,7 +5698,7 @@ function updatePlayer(dt) {
   const accel = P.onGround ? 14 : 2.5;
   P.vel.x += (wx * speed - P.vel.x) * damp(accel, dt);
   P.vel.z += (wz * speed - P.vel.z) * damp(accel, dt);
-  if (keys.Space && P.onGround && !P.jumpHeld) { P.vel.y = 7.2; P.onGround = false; SFX.jump(); }
+  if (keys.Space && P.onGround && !P.jumpHeld) { P.vel.y = 8.65; P.onGround = false; SFX.jump(); }
   P.jumpHeld = !!keys.Space;
   P.vel.y -= 22 * dt;
   const was = P.onGround;
@@ -5651,13 +5805,13 @@ function updateWeapon(dt) {
     }
     if (P.reloadT <= 0) { const take = Math.min(magOf(w) - s.ammo, s.res); s.ammo += take; if (s.res !== Infinity) s.res -= take; }
   }
-  const wantAds = mouse.right && P.switchT <= 0 && P.reloadT <= 0 && !P.sprinting && P.throwT <= 0 && P.meleeT <= 0;
+  const wantAds = P.wi!==5 && mouse.right && P.switchT <= 0 && P.reloadT <= 0 && !P.sprinting && P.throwT <= 0 && P.meleeT <= 0;
   P.ads += ((wantAds ? 1 : 0) - P.ads) * damp(14, dt);
   if (mouse.left && (w.auto || !mouse.fired)) { if (tryFire()) mouse.fired = true; }
   vm.heat = Math.max(0, vm.heat - dt * 0.6);
 }
 function updateViewmodel(dt) {
-  const w = W[P.wi];
+  const w = P.meleeT>0 ? W[5] : W[P.wi];
   W.forEach((x) => (x.g.visible = x === w));
   const hs = Math.hypot(P.vel.x, P.vel.z), adsK = 1 - P.ads * 0.88;
   let px = w.hip.x + (w.ads.x - w.hip.x) * P.ads, py = w.hip.y + (w.ads.y - w.hip.y) * P.ads, pz = w.hip.z + (w.ads.z - w.hip.z) * P.ads;
@@ -5735,7 +5889,7 @@ function updateHUD() {
   $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%';
   $('hpFill').style.background = hp > P.maxHp * 0.6 ? 'linear-gradient(90deg,#33c552,#7fe08f)' : hp > P.maxHp * 0.3 ? 'linear-gradient(90deg,#d9a21b,#f0cf5a)' : 'linear-gradient(90deg,#c62020,#ef5a4a)';
   $('arFill').style.width = P.armor + '%';
-  setT('ammoMag', s.ammo); setT('ammoRes', s.res === Infinity ? '/ ∞' : `/ ${s.res}`); setT('weaponName', w.name);
+  setT('ammoMag', P.wi===5?'⚔':s.ammo); setT('ammoRes', P.wi===5?'':s.res === Infinity ? '/ ∞' : `/ ${s.res}`); setT('weaponName', w.name);
   setT('gren', `💣 ${P.grenades}/${P.maxGrenades}`); setT('flIcon', P.flashlight ? '🔦 ZAP' : '🔦 VYP');
   const mg = magOf(w);
   $('ammoMag').style.color = s.ammo === 0 ? '#ff4a3a' : s.ammo <= mg * 0.25 ? '#ffcc33' : '#fff';
@@ -5791,6 +5945,8 @@ function drawMinimap() {
    MENU / STAVY
    ===================================================================== */
 function resetGame() {
+  stopKillcam();
+  if(barrels.some(b=>b.spent))loadMap(MAP.id);
   enemies.forEach((e) => scene.remove(e.g)); enemies.length = 0;
   pickups.forEach((p) => scene.remove(p.mesh)); pickups.length = 0;
   projectiles.forEach((p) => scene.remove(p.mesh)); projectiles.length = 0;
@@ -5801,7 +5957,7 @@ function resetGame() {
   P.mods = { dmg: 1, reload: 1, mag: 1, head: 1, speed: 1 };
   TOUCH.crouch = false; mouse.right = false; mouse.left = false;
   P.pos.set(MAP.spawn[0], H(MAP.spawn[0], MAP.spawn[1]), MAP.spawn[1]); P.vel.set(0, 0, 0);
-  W[3].unlocked = false; W[4].unlocked = false;
+  W[3].unlocked = W[4].unlocked = !isMP() && settings.solo==='rush';
   resetWeaponMotion();
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
   P.dead = false; NET.upPending = null;
@@ -5810,7 +5966,7 @@ function resetGame() {
   $('killfeed').innerHTML = '';
   updateSlots();
   SFX.radio('locknload',2,1);
-  showCenter('INVAZE ZAČALA', MAP.sub, 2.8);
+  showCenter(!isMP()&&settings.solo==='rush'?'NÁPOR':'INVAZE ZAČALA', MAP.sub, 2.8);
 }
 function lockPointer() {
   if (TOUCH.on) { touchResume(); return; }
@@ -5822,7 +5978,7 @@ function lockPointer() {
 }
 function lockFailed() { if (G.state === 'starting') { G.state = 'paused'; showOverlay('pause'); } }
 document.addEventListener('pointerlockerror', lockFailed);
-function showOverlay(id) { if(id==='menu') updateMenuPhoto(); $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
+function showOverlay(id) { if(id)stopKillcam(); if(id==='menu') menuPage('rootMenu'); $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (locked) { if (G.state === 'paused' || G.state === 'starting') { G.state = 'playing'; showOverlay(null); $('hud').classList.remove('hidden'); } }
@@ -5887,7 +6043,7 @@ function gameOver() {
   $('goTitle').textContent = 'UNESLI TĚ'; $('btnRestart').classList.remove('hidden'); $('btnRestart').textContent = 'ZNOVU'; $('btnMenu').textContent = 'MENU';
   $('goStats').innerHTML = `Mapa: <b>${MAP.name}</b> · Obtížnost: <b>${D().name}</b><br>Přežité vlny: <b>${Math.max(0, G.wave - 1)}</b><br>Zabití ufouni: <b>${G.kills}</b><br>Skóre: <b>${G.score}</b>${record ? '<br><b class="rec">NOVÝ REKORD!</b>' : `<br>Rekord: ${G.best}`}`;
   document.exitPointerLock();
-  setTimeout(() => { if (G.state === 'dead') { showOverlay('gameover'); $('hud').classList.add('hidden'); } }, 1400);
+  setTimeout(() => { if (G.state === 'dead') { showOverlay('gameover'); $('hud').classList.add('hidden'); } }, killcam ? 2450 : 1400);
 }
 updateBest();
 
@@ -5929,6 +6085,7 @@ function loop(now) {
     updateFX(dt);
     updateCamera();
     updateViewmodel(dt);
+    if(killcam)playKillcam(realDt);
   } else if (G.state === 'menu' || G.state === 'starting' && !G.wave && !G.time) {
     if (isMP()) netTick(realDt);
     menuT += realDt * 0.035;
@@ -5960,7 +6117,7 @@ function loop(now) {
   if (HIGH()) composer.render(); else renderer.render(scene, camera);
   if (G.state !== 'menu' && !(G.state === 'starting' && !G.time)) {
     renderer.clearDepth();
-    renderer.render(weaponScene, vmCam);
+    if(!killcam) renderer.render(weaponScene, vmCam);
     updateHUD();
     if ((frame++ & 1) === 0) drawMinimap();
   }
@@ -5970,6 +6127,33 @@ function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
 window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { NAV, navCell, BOUND_: () => BOUND, PROPS_READY: () => PROPS.ready, world, reachableCells, EXTRA_POS, findSpawnSpot, spawnReach, SFX, updateThrowHand, throwHand, switchWeapon, applySkin, makeGrenade, throwGrenade, spotFree, shootables: () => shootables, rebuildShootables, computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
+
+let killcam=null;
+function beginKillcam(id,origin,name){
+  const attacker=isMP()&&id!==NET.id?NET.players.get(id):null;
+  if(!attacker&&!origin)return;
+  const target=attacker?.pos||origin;
+  if(target.distanceTo(P.pos)<.5)return;
+  killcam={attacker,target:target.clone(),eye:P.pos.clone().add(new V3(0,1.35,0)),time:0,fov:camera.fov};
+  $('killcam').textContent='KILL CAM   /   '+(name||'ZDROJ ZÁSAHU');
+  $('killcam').classList.remove('hidden');
+  document.body.classList.add('watching');
+}
+function playKillcam(dt){
+  const k=killcam;
+  k.time+=dt;
+  const focus=k.attacker?.model?.g.position||k.target;
+  const aim=focus.clone();aim.y+=k.attacker?1.18:.45;
+  camera.position.copy(k.eye);
+  camera.lookAt(aim);
+  camera.fov=THREE.MathUtils.lerp(k.fov,Math.max(28,66-aim.distanceTo(k.eye)*2),1-Math.exp(-4*k.time));
+  camera.updateProjectionMatrix();
+}
+function stopKillcam(){
+  if(!killcam)return;
+  camera.fov=killcam.fov;camera.updateProjectionMatrix();killcam=null;
+  $('killcam').classList.add('hidden');document.body.classList.remove('watching');
+}
 
 /* =====================================================================
    DOTYKOVÉ OVLÁDÁNÍ (Android / mobil / tablet)
@@ -5986,7 +6170,7 @@ window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs
     <div class="tb" data-b="crouch" style="right:calc(5vw + 19.9vh);bottom:7.1vh">⤓</div>
     <div class="tb sm" data-b="swap" style="right:5vw;top:33vh">⇄</div>
     <div class="tb sm" data-b="grenade" style="right:calc(5vw + 12vh);top:33vh">💣</div>
-    <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">👊</div>
+    <div class="tb sm" data-b="melee" style="right:calc(5vw + 24vh);top:33vh">🔪</div>
     <div class="tb sm" data-b="light" style="right:calc(5vw + 36vh);top:33vh">🔦</div>
     <div class="tb sm hidden" data-b="use" style="right:calc(5vw + 34vh);bottom:40vh;border-color:#ffb347">☢</div>
     <div class="tb sm hidden" data-b="board" style="left:calc(50% + 150px);top:6px">≡</div>
@@ -6269,7 +6453,13 @@ function buildChar(id, color, teamColor, avatar) {
   acts.Death.setLoop(THREE.LoopOnce, 1); acts.Death.clampWhenFinished = true;
   const m = { g, glb: true, flash, meshes, mats, mixer, acts, weap, cur: null, gun: null };
   m.play = (name, fade = 0.2) => { if (m.cur === name) return; const a = acts[name]; if (!a) return; a.reset().play(); if (m.cur) acts[m.cur].crossFadeTo(a, fade, false); m.cur = name; };
-  m.setGun = (wi) => { const n = WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
+  const knife=new THREE.Group();
+  B(knife,.05,.035,.28,VM.metal,0,0,.13);
+  B(knife,.12,.04,.025,VM.grip,0,0,0);
+  knife.visible=false;g.add(knife);
+  knife.position.copy(wp(bone.LowerArmR)).add(new V3(0,0,.28));
+  weap.Knife=knife;
+  m.setGun = (wi) => { const n = wi===5?'Knife':WI_GUN[wi] || 'AK'; if (m.gun === n) return; if (m.gun) weap[m.gun].visible = false; weap[n].visible = true; m.gun = n; };
   m.muzzle = (out) => { const w = weap[m.gun]; if (w) w.getWorldPosition(out); else g.getWorldPosition(out).y += 1.3; return out.add(tmpA.set(Math.sin(g.rotation.y - Math.PI), 0, Math.cos(g.rotation.y - Math.PI)).multiplyScalar(0.45)); };
   m.setGun(1); m.play('Idle_Shoot', 0);
   return m;
@@ -6461,6 +6651,16 @@ function onFromClient(from, m) {
       bcast({t:'pl',l:playerList()});renderLobby();
       break;
     case 'team': if (!NET.inMatch && NET.gm === 'tdm') { pl.team = 1 - pl.team; bcast({ t: 'pl', l: playerList() }); renderLobby(); } break;
+    case 'fuel': {
+      const b=barrels[m.id];
+      if(NET.inMatch&&!pl.dead&&Number.isInteger(m.id)&&b&&!b.spent){
+        const origin=pl.pos.clone();origin.y+=1.55;
+        const to=b.m.position.clone().sub(origin);
+        const probe=new THREE.Raycaster(origin,to.clone().normalize(),0,Math.min(260,to.length()+.5));
+        if(probe.intersectObjects(solidMeshes,false)[0]?.object===b.m)igniteFuel(m.id,from);
+      }
+      break;
+    }
     case 'sh': bcast({ t: 'sh', i: from, o: m.o, e: m.e, w: m.w }, from); remoteShot(from, m.o, m.e, m.w); break;
     case 'hit': {
       if (pl.dead) break;
@@ -6506,7 +6706,9 @@ function onClientMsg(m) {
       if (m.k === 'fire' || m.r > 3) SFX.explosion(clamp(1.2 - d / 120, 0.1, 1.2), source, m.grenade === true); else SFX.plasmaImpact(clamp(1 - d / 60, 0.1, 1), source);
       P.shake = Math.max(P.shake, clamp(1.6 - d / (m.r * 4), 0, 1.4)); break; }
     case 'dm': dmgFlashT = 0.12; SFX.hurt(); P.shake = Math.max(P.shake, 0.4); if (m.f) damageIndicator(m.f[0], m.f[1]); break;
-    case 'die': localDeath(m.by); break;
+    case 'fuel': spendFuel(m.id);break;
+    case 'blast': if(!P.dead)P.vel.add(new V3(...m.v));break;
+    case 'die': localDeath(m.by,m.killer,m.origin); break;
     case 'rs': respawnLocal(m.p, m.y, !!m.f); break;
     case 'kf': addKillFeed(m.h, !!m.hs); break;
     case 'kp': onNetKill(m.pts, m.n, !!m.h, !!m.g); break;
@@ -6637,13 +6839,15 @@ function spawnPlayer(pl, full) {
   else toClient(pl.id, { t: 'rs', p: [r2(x), r2(y), r2(z)], y: r2(yaw), f: full ? 1 : 0 });
 }
 function respawnLocal(p, yaw, full) {
+  stopKillcam();
   P.dead = false; P.pos.set(p[0], p[1], p[2]); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = 0; P.eye = 1.65; P.hp = P.maxHp; P.armor = 0;
   if (full && NET.gm !== 'coop') {
     WS = W.map((w) => ({ ammo: magOf(w), res: w.res, next: 0, bloom: 0 })); P.grenades = 2; P.reloadT = 0; resetWeaponMotion(); P.wi = 1; updateSlots();
   }
   camera.position.set(p[0], p[1] + 1.65, p[2]);
 }
-function localDeath(by) {
+function localDeath(by,killer,origin) {
+  beginKillcam(killer,origin?new V3(...origin):null,by);
   P.dead = true; P.hp = 0; mouse.left = false; P.reloadT = 0;
   SFX.hurt();
   showCenter('PADL JSI', (by ? 'zabil tě ' + by + ' · ' : '') + (NET.gm === 'coop' ? 'vrátíš se v další vlně' : 'respawn za 3 s'), 3);
@@ -6665,9 +6869,9 @@ function applyDamage(id, amt, from, by = -1, head = false, pt = null) {
   if (pl.armor > 0) { const ab = Math.min(pl.armor, a * 0.6); pl.armor -= ab; a -= ab; }
   pl.hp -= a; pl.lastHurt = G.time;
   toClient(id, { t: 'dm', a: r2(a), f: from ? [r2(from.x), r2(from.z)] : null });
-  if (pl.hp <= 0) playerKilled(id, by, head);
+  if (pl.hp <= 0) playerKilled(id, by, head, from);
 }
-function playerKilled(id, by, head) {
+function playerKilled(id, by, head, origin) {
   const pl = NET.players.get(id); if (!pl || pl.dead) return;
   pl.dead = true; pl.hp = 0; pl.deaths++; pl.respT = NET.gm === 'coop' ? -1 : 3;
   const killer = by >= 0 ? NET.players.get(by) : null;
@@ -6680,8 +6884,8 @@ function playerKilled(id, by, head) {
   } else if (by === id) { pl.score -= 50; html = `${pl.name} se zabil sám`; }
   else html = `👽 ufouni ☠ ${pl.name}`;
   bcast({ t: 'kf', h: html, hs: head ? 1 : 0 }); addKillFeed(html, head);
-  if (id === NET.id) localDeath(killer && by !== id ? killer.name : '');
-  else toClient(id, { t: 'die', by: killer && by !== id ? killer.name : '' });
+  if (id === NET.id) localDeath(killer && by !== id ? killer.name : '',by,origin?.toArray());
+  else toClient(id, { t: 'die', killer:by, origin:origin?.toArray(), by: killer && by !== id ? killer.name : '' });
   checkMatchEnd();
 }
 function onNetKill(pts, name, head, gib) {
@@ -6739,7 +6943,7 @@ function hostSnapshot() {
     if (p.id === NET.id) pl.push([p.id, r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r2(P.yaw), r2(P.pitch), P.wi, (P.crouch ? 1 : 0) | (P.dead ? 2 : 0), Math.ceil(P.hp), Math.ceil(P.armor)]);
     else pl.push([p.id, r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch), p.wi, (p.flags & 1) | (p.dead ? 2 : 0), Math.ceil(p.hp), Math.ceil(p.armor)]);
   }
-  const m = { t: 's', pl };
+  const m = { t:'s',pl,spent:barrels.filter(b=>b.spent).map(b=>b.m.userData.fuel) };
   if (NET.gm === 'coop') {
     m.en = enemies.filter((e) => !e.dead).map((e) => [e.eid, ETYPES.indexOf(e.type), r2(e.g.position.x), r2(e.g.position.y), r2(e.g.position.z), r2(e.g.rotation.y), e.spawnT > 0 ? 1 : 0]);
     m.w = [G.wave, aliveCount() + G.list.length, Math.ceil(G.interT), G.clearT > 0 ? 1 : 0, G.boss ? r2(Math.max(0, G.boss.hp / G.boss.maxHp)) : -1];
@@ -6748,6 +6952,7 @@ function hostSnapshot() {
   bcast(m);
 }
 function applySnapshot(m) {
+  for(const i of m.spent||[])spendFuel(i);
   const now = performance.now() / 1000;
   for (const [id, x, y, z, yaw, pitch, wi, f, hp, ar] of m.pl) {
     if (id === NET.id) { if (!P.dead) { P.hp = hp; P.armor = ar; } continue; }
@@ -7012,32 +7217,33 @@ function mpError(t) { $('mpErr').textContent = t; $('mpErr').classList.remove('h
   addEventListener('keyup', (e) => { if (e.code === 'Tab') $('board').classList.add('hidden'); });
 }
 
-function updateMenuPhoto() {
-  const id=avatarId(settings.avatar);
-  $('callSign').textContent=NET.name;
-  $('roleName').textContent=AVATARS[id];
+
+function menuPage(page){
+  for(const id of ['rootMenu','soloMenu','optionsMenu'])$(id).classList.toggle('hidden',id!==page);
+  $('bestNote').classList.toggle('hidden',page!=='soloMenu');
+  $(page).scrollTop=0;
 }
-updateMenuPhoto();
-$('characters').onclick=()=>{
-  $('btnMP').click();
-  $('roster').querySelector('[aria-pressed=true]')?.focus();
+function soloLabel(){
+  const rush=settings.solo==='rush';
+  $('soloMode').textContent=rush?'NÁPOR':'INVAZE';
+  $('modeText').textContent=rush?'Všechny zbraně od začátku. Dvakrát rychlejší příchod nepřátel.':'Přežij vlny a vybírej vylepšení. Každou pátou vlnu přijde Vládce.';
+}
+soloLabel();
+$('soloMode').onclick=()=>{settings.solo=settings.solo==='rush'?'invasion':'rush';saveSettings();soloLabel();};
+$('single').onclick=()=>menuPage('soloMenu');
+$('preferences').onclick=()=>menuPage('optionsMenu');
+document.querySelectorAll('.backRoot').forEach(b=>b.onclick=()=>menuPage('rootMenu'));
+$('exitGame').onclick=()=>{
+  const app=window.Capacitor?.Plugins?.App;
+  if(app?.exitApp)return app.exitApp();
+  window.close();
+  $('exitGame').textContent='ZAVŘI KARTU HRY';
 };
 addEventListener('keydown',e=>{
-  if(e.repeat || G.state!=='menu' || $('menu').classList.contains('hidden')) return;
-  if(e.code==='Escape'){
-    const open=document.querySelector('#menu details[open]');
-    if(open) open.open=false;
-    else $('preferences').click();
-  } else if(e.code==='Space' && e.target===document.body){
-    e.preventDefault(); $('btnStart').click();
-  }
+  if(e.code!=='Escape'||e.repeat||G.state!=='menu')return;
+  if(!$('menu').classList.contains('hidden'))menuPage('rootMenu');
+  else if(!$('mp').classList.contains('hidden')&&!isMP())$('mpBack').click();
 });
-$('profile').onclick=()=>$('btnMP').click();
-$('preferences').onclick=()=>{
-  const panel=document.querySelector('#menu details');
-  panel.open=!panel.open;
-  if(panel.open) panel.scrollIntoView({block:'nearest'});
-};
 /* =====================================================================
    BOTI — počítačoví hráči v multiplayeru (simuluje je hostitel)
    ===================================================================== */

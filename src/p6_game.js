@@ -24,7 +24,7 @@ function damagePlayer(amount, from, by = -1, head = false) {
   P.hp -= a; P.lastHurt = G.time; P.shake = Math.max(P.shake, 0.4);
   dmgFlashT = 0.12; SFX.hurt();
   if (from) damageIndicator(from.x, from.z);
-  if (P.hp <= 0) { P.hp = 0; if (isMP()) playerKilled(NET.id, by, head); else gameOver(); }
+  if (P.hp <= 0) { P.hp = 0; if (isMP()) playerKilled(NET.id, by, head, from); else {beginKillcam(by,from);gameOver();} }
 }
 function hitMarker(killed, head) { const hm = $('hitmarker'); hm.classList.toggle('kill', killed); hm.classList.toggle('head', head && !killed); hitT = killed ? 0.3 : 0.15; }
 
@@ -176,7 +176,7 @@ function updateWaves(dt) {
   const alive = aliveCount();
   if (G.list.length && alive < Math.max(3, Math.round(Math.min(6 + G.wave, 16) * D().alive)) && G.spawnT <= 0) {
     requestSpawn(G.list.shift());
-    G.spawnT = rand(0.7, 1.5);
+    G.spawnT = rand(0.7, 1.5)*(!isMP()&&settings.solo==='rush'?.5:1);
   }
   if (G.wave > 0 && !G.list.length && alive === 0) {
     SFX.radio('clear',3,2);
@@ -245,7 +245,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') throwGrenade();
   if (e.code === 'KeyV' || e.code === 'KeyQ') melee();
   if (e.code === 'KeyF') { P.flashlight = !P.flashlight; SFX.flashlight(); }
-  if (/^Digit[1-5]$/.test(e.code)) switchWeapon(+e.code.slice(5) - 1);
+  if (/^Digit[1-6]$/.test(e.code)) switchWeapon(+e.code.slice(5) - 1);
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -284,7 +284,7 @@ function updatePlayer(dt) {
   const accel = P.onGround ? 14 : 2.5;
   P.vel.x += (wx * speed - P.vel.x) * damp(accel, dt);
   P.vel.z += (wz * speed - P.vel.z) * damp(accel, dt);
-  if (keys.Space && P.onGround && !P.jumpHeld) { P.vel.y = 7.2; P.onGround = false; SFX.jump(); }
+  if (keys.Space && P.onGround && !P.jumpHeld) { P.vel.y = 8.65; P.onGround = false; SFX.jump(); }
   P.jumpHeld = !!keys.Space;
   P.vel.y -= 22 * dt;
   const was = P.onGround;
@@ -391,13 +391,13 @@ function updateWeapon(dt) {
     }
     if (P.reloadT <= 0) { const take = Math.min(magOf(w) - s.ammo, s.res); s.ammo += take; if (s.res !== Infinity) s.res -= take; }
   }
-  const wantAds = mouse.right && P.switchT <= 0 && P.reloadT <= 0 && !P.sprinting && P.throwT <= 0 && P.meleeT <= 0;
+  const wantAds = P.wi!==5 && mouse.right && P.switchT <= 0 && P.reloadT <= 0 && !P.sprinting && P.throwT <= 0 && P.meleeT <= 0;
   P.ads += ((wantAds ? 1 : 0) - P.ads) * damp(14, dt);
   if (mouse.left && (w.auto || !mouse.fired)) { if (tryFire()) mouse.fired = true; }
   vm.heat = Math.max(0, vm.heat - dt * 0.6);
 }
 function updateViewmodel(dt) {
-  const w = W[P.wi];
+  const w = P.meleeT>0 ? W[5] : W[P.wi];
   W.forEach((x) => (x.g.visible = x === w));
   const hs = Math.hypot(P.vel.x, P.vel.z), adsK = 1 - P.ads * 0.88;
   let px = w.hip.x + (w.ads.x - w.hip.x) * P.ads, py = w.hip.y + (w.ads.y - w.hip.y) * P.ads, pz = w.hip.z + (w.ads.z - w.hip.z) * P.ads;
@@ -475,7 +475,7 @@ function updateHUD() {
   $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%';
   $('hpFill').style.background = hp > P.maxHp * 0.6 ? 'linear-gradient(90deg,#33c552,#7fe08f)' : hp > P.maxHp * 0.3 ? 'linear-gradient(90deg,#d9a21b,#f0cf5a)' : 'linear-gradient(90deg,#c62020,#ef5a4a)';
   $('arFill').style.width = P.armor + '%';
-  setT('ammoMag', s.ammo); setT('ammoRes', s.res === Infinity ? '/ ∞' : `/ ${s.res}`); setT('weaponName', w.name);
+  setT('ammoMag', P.wi===5?'⚔':s.ammo); setT('ammoRes', P.wi===5?'':s.res === Infinity ? '/ ∞' : `/ ${s.res}`); setT('weaponName', w.name);
   setT('gren', `💣 ${P.grenades}/${P.maxGrenades}`); setT('flIcon', P.flashlight ? '🔦 ZAP' : '🔦 VYP');
   const mg = magOf(w);
   $('ammoMag').style.color = s.ammo === 0 ? '#ff4a3a' : s.ammo <= mg * 0.25 ? '#ffcc33' : '#fff';
@@ -531,6 +531,8 @@ function drawMinimap() {
    MENU / STAVY
    ===================================================================== */
 function resetGame() {
+  stopKillcam();
+  if(barrels.some(b=>b.spent))loadMap(MAP.id);
   enemies.forEach((e) => scene.remove(e.g)); enemies.length = 0;
   pickups.forEach((p) => scene.remove(p.mesh)); pickups.length = 0;
   projectiles.forEach((p) => scene.remove(p.mesh)); projectiles.length = 0;
@@ -541,7 +543,7 @@ function resetGame() {
   P.mods = { dmg: 1, reload: 1, mag: 1, head: 1, speed: 1 };
   TOUCH.crouch = false; mouse.right = false; mouse.left = false;
   P.pos.set(MAP.spawn[0], H(MAP.spawn[0], MAP.spawn[1]), MAP.spawn[1]); P.vel.set(0, 0, 0);
-  W[3].unlocked = false; W[4].unlocked = false;
+  W[3].unlocked = W[4].unlocked = !isMP() && settings.solo==='rush';
   resetWeaponMotion();
   WS = W.map((w) => ({ ammo: w.mag, res: w.res, next: 0, bloom: 0 }));
   P.dead = false; NET.upPending = null;
@@ -550,7 +552,7 @@ function resetGame() {
   $('killfeed').innerHTML = '';
   updateSlots();
   SFX.radio('locknload',2,1);
-  showCenter('INVAZE ZAČALA', MAP.sub, 2.8);
+  showCenter(!isMP()&&settings.solo==='rush'?'NÁPOR':'INVAZE ZAČALA', MAP.sub, 2.8);
 }
 function lockPointer() {
   if (TOUCH.on) { touchResume(); return; }
@@ -562,7 +564,7 @@ function lockPointer() {
 }
 function lockFailed() { if (G.state === 'starting') { G.state = 'paused'; showOverlay('pause'); } }
 document.addEventListener('pointerlockerror', lockFailed);
-function showOverlay(id) { if(id==='menu') updateMenuPhoto(); $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
+function showOverlay(id) { if(id)stopKillcam(); if(id==='menu') menuPage('rootMenu'); $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (locked) { if (G.state === 'paused' || G.state === 'starting') { G.state = 'playing'; showOverlay(null); $('hud').classList.remove('hidden'); } }
@@ -627,7 +629,7 @@ function gameOver() {
   $('goTitle').textContent = 'UNESLI TĚ'; $('btnRestart').classList.remove('hidden'); $('btnRestart').textContent = 'ZNOVU'; $('btnMenu').textContent = 'MENU';
   $('goStats').innerHTML = `Mapa: <b>${MAP.name}</b> · Obtížnost: <b>${D().name}</b><br>Přežité vlny: <b>${Math.max(0, G.wave - 1)}</b><br>Zabití ufouni: <b>${G.kills}</b><br>Skóre: <b>${G.score}</b>${record ? '<br><b class="rec">NOVÝ REKORD!</b>' : `<br>Rekord: ${G.best}`}`;
   document.exitPointerLock();
-  setTimeout(() => { if (G.state === 'dead') { showOverlay('gameover'); $('hud').classList.add('hidden'); } }, 1400);
+  setTimeout(() => { if (G.state === 'dead') { showOverlay('gameover'); $('hud').classList.add('hidden'); } }, killcam ? 2450 : 1400);
 }
 updateBest();
 
@@ -669,6 +671,7 @@ function loop(now) {
     updateFX(dt);
     updateCamera();
     updateViewmodel(dt);
+    if(killcam)playKillcam(realDt);
   } else if (G.state === 'menu' || G.state === 'starting' && !G.wave && !G.time) {
     if (isMP()) netTick(realDt);
     menuT += realDt * 0.035;
@@ -700,7 +703,7 @@ function loop(now) {
   if (HIGH()) composer.render(); else renderer.render(scene, camera);
   if (G.state !== 'menu' && !(G.state === 'starting' && !G.time)) {
     renderer.clearDepth();
-    renderer.render(weaponScene, vmCam);
+    if(!killcam) renderer.render(weaponScene, vmCam);
     updateHUD();
     if ((frame++ & 1) === 0) drawMinimap();
   }
@@ -710,3 +713,30 @@ function simStep(dt) { // ladění: simulace bez vykreslování
   G.time += dt; updatePlayer(dt); updateWeapon(dt); if (!isClient()) { updateEnemies(dt); updateSpawns(dt); if (!isMP() || NET.gm === 'coop') updateWaves(dt); } updateProjectiles(dt); updatePickups(dt); updateAirstrike(dt); netTick(dt); updateFX(dt); updateCamera(); updateViewmodel(dt); updateWorld(dt, G.time); camera.updateMatrixWorld(); scene.updateMatrixWorld();
 }
 window.__mujdoom = { NET, hostStartMatch, hostGame, joinGame, leaveMP, connectWs, AIR, triggerAirstrike, H, simStep, mouse, keys, aliveCount, G, P, enemies, W, WS: () => WS, requestSpawn, createEnemy, startWave, openUpgrades, spawnPickup, explodeAt, loadMap, scene, camera, THREE, get buildSoldier() { return buildSoldier; }, get PCOL() { return PCOL; }, get dbg() { return { NAV, navCell, BOUND_: () => BOUND, PROPS_READY: () => PROPS.ready, world, reachableCells, EXTRA_POS, findSpawnSpot, spawnReach, SFX, updateThrowHand, throwHand, switchWeapon, applySkin, makeGrenade, throwGrenade, spotFree, shootables: () => shootables, rebuildShootables, computeSpawns, mkPlayer, ensureModel, CHAR, renderer, composer, TYPES, weaponScene, settings, applyQuality, MAPS, BOUND, updateWorld, bloom }; } };
+
+let killcam=null;
+function beginKillcam(id,origin,name){
+  const attacker=isMP()&&id!==NET.id?NET.players.get(id):null;
+  if(!attacker&&!origin)return;
+  const target=attacker?.pos||origin;
+  if(target.distanceTo(P.pos)<.5)return;
+  killcam={attacker,target:target.clone(),eye:P.pos.clone().add(new V3(0,1.35,0)),time:0,fov:camera.fov};
+  $('killcam').textContent='KILL CAM   /   '+(name||'ZDROJ ZÁSAHU');
+  $('killcam').classList.remove('hidden');
+  document.body.classList.add('watching');
+}
+function playKillcam(dt){
+  const k=killcam;
+  k.time+=dt;
+  const focus=k.attacker?.model?.g.position||k.target;
+  const aim=focus.clone();aim.y+=k.attacker?1.18:.45;
+  camera.position.copy(k.eye);
+  camera.lookAt(aim);
+  camera.fov=THREE.MathUtils.lerp(k.fov,Math.max(28,66-aim.distanceTo(k.eye)*2),1-Math.exp(-4*k.time));
+  camera.updateProjectionMatrix();
+}
+function stopKillcam(){
+  if(!killcam)return;
+  camera.fov=killcam.fov;camera.updateProjectionMatrix();killcam=null;
+  $('killcam').classList.add('hidden');document.body.classList.remove('watching');
+}
