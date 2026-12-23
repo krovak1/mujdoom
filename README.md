@@ -5,11 +5,18 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 2.1.0
- 
-Čtvrtou mapu **Obchodní dům ORBIT** vybereš v hlavní nabídce tlačítkem Mapa nebo při zakládání multiplayerové hry.
+## 3.0.0-dev.1
 
-V hlavní nabídce je skupinová fotka z hangáru. Vybranou postavu najdeš pod přezdívkou. Kliknutím na jméno otevřeš multiplayer. Na výběr je Voják, Žoldák, Chemik a Ufoun. Pro společnou hru používejte na všech zařízeních verzi 2.1.0.
+Vývojová větev `developer`. Pro společnou hru použijte na všech zařízeních stejnou verzi. Stabilní vydání zůstává na větvi `main`.
+
+- **Singleplayer** nabízí výběr mapy, obtížnosti a režimu. V Invazi získáš další zbraně vylepšováním. V Náporu je máš od začátku a nepřátelé přicházejí v kratších intervalech.
+- **Multiplayer** má vlastní volbu mapy, režimu, limitu a obtížnosti kooperace. Vybrat si můžeš Vojáka, Žoldáka, Chemika nebo Ufouna.
+- Výstřel nebo blízký výbuch odpálí červený sud se žlutými pruhy. Na bedny a nízké překážky vyskočíš mezerníkem. Granát může zranit a odhodit i tebe.
+- Nůž vybereš klávesou **6**. Pro rychlý útok se stávající zbraní stiskni **V** nebo **Q**. Po smrti kamera krátce přiblíží místo útoku, v multiplayeru sleduje střelce.
+- Na dotykových zařízeních se načítají jen barevné vrstvy nových povrchů a jednodušší rekvizity. Na počítači ve vysoké kvalitě se poblíž kamery zobrazí detailní bedny, dřevěné sudy a nářadí. [Zdroje modelů a textur](game/textures/CREDITS.md)
+- Automatický test v GitHub Actions sestaví Android APK a zkontroluje obsah balíčku. Test v Chromu simuluje dotykové ovládání. Rychlost vykreslování závisí na konkrétním zařízení.
+
+## Dřívější změny ve verzi 2.1.0
 
 - RC6 mění Pouštní město a Základnu. Tržiště má pohyblivé plachty a lucerny, kaňon dostal osvětlenou vozovku a kontrolní stanoviště.
 - RC5 používá tři střídající se výstřely pro karabinu, nahrávku brokovnice Saiga 12 a samostatný výbuch ručního granátu.
@@ -46,9 +53,9 @@ Hotové balíčky najdeš v **[Releases](https://github.com/krovak1/mujdoom/rele
 | W A S D | pohyb |
 | myš / LMB / RMB | rozhlížení / střelba / míření |
 | R | přebít |
-| 1–5, kolečko | zbraně (4 a 5 se odemykají vylepšením) |
+| 1–6, kolečko | zbraně (4 a 5 se odemykají vylepšením) |
 | G | granát |
-| V / Q | úder pažbou |
+| V / Q | rychlý útok nožem |
 | F | baterka |
 | Mezerník / Shift / C | skok / sprint / přikrčení |
 | E | použít (letecký úder na mapě Základna) |
@@ -59,7 +66,7 @@ Hotové balíčky najdeš v **[Releases](https://github.com/krovak1/mujdoom/rele
 Hra se na mobilu drží na šířku a přes celou obrazovku.
 - **levá polovina:** joystick (vytlačením nahoru za okraj sprint) · **pravá polovina:** rozhlížení tažením
 - **🔥** střelba (dá se jím zároveň táhnout) · **◎** míření · **⤒** skok · **⤓** přikrčení · **R** přebít
-- **⇄** zbraň (nebo ťuknout na slot) · **💣** granát · **👊** úder · **🔦** baterka · **II** pauza (i tlačítko Zpět)
+- **⇄** zbraň (nebo ťuknout na slot) · **💣** granát · **🔪** rychlý útok nožem · **🔦** baterka · **II** pauza (i tlačítko Zpět)
 - **pomoc s mířením** (lze vypnout v pauze), grafika je na mobilu ve výchozím stavu NÍZKÁ
 
 Stejné ovládání funguje i v mobilním prohlížeči (`?touch=1` ho vynutí i na PC).
@@ -110,7 +117,7 @@ Postavy a rekvizity ve složce `game/models` pochází z **Toon Shooter Game Kit
 
 ## Co ve hře je
 - **Ufouni:** Šedivec (plazmová pistole), Lovec (rychlý, skáče a kouše), Dron (létá a krouží), Kolos (těžký kanón, dupnutí) a **VLÁDCE** – boss každou 5. vlnu
-- **Zbraně:** pistole P226, M4A1 s kolimátorem, brokovnice M870, ukořistěná plazmová puška, raketomet RL-4, granáty, úder pažbou
+- **Zbraně:** pistole P226, M4A1 s kolimátorem, brokovnice M870, ukořistěná plazmová puška, raketomet RL-4, granáty, rychlý útok nožem
 - **Vylepšení mezi vlnami** – vybíráš 1 ze 3 (poškození, zdraví, zásobníky, regenerace, upírství, odemčení zbraní…)
 - **Obtížnost** REKRUT / LEHKÁ / NORMÁLNÍ / TĚŽKÁ – lze měnit kdykoli v pauze
 - série zabití s násobičem bodů, zásahy do hlavy, čísla poškození, roztrhání výbuchem
