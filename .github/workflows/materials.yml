@@ -1,0 +1,37 @@
+name: CC0 material samples
+on:
+  push:
+    branches: [developer]
+    paths: ['.github/workflows/materials.yml']
+permissions:
+  contents: read
+jobs:
+  textures:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir samples
+          sudo apt-get update -qq && sudo apt-get install -y imagemagick
+          python3 - <<'PY'
+          import urllib.request,json
+          def get(url):
+            return json.load(urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'MUJDOOM-asset-import/3.0 (+https://github.com/krovak1/mujdoom)'}),timeout=15))
+          import subprocess
+          catalog=get('https://api.polyhaven.com/assets?t=textures')
+          for options in [['grass_path_2','grass_path_3','aerial_grass_rock','grass_bermuda_01'],['marble_tiles_003','marble_tiles_002','marble_tiles_001','floor_tiles_02'],['asphalt_02','asphalt_01','asphalt_track'],['plastered_wall_02','plaster_wall_02','rough_plaster_01']]:
+            for n in options:
+              if n not in catalog:continue
+              data=get('https://api.polyhaven.com/files/'+n)
+              try:
+                for layer in ['Diffuse','nor_gl','Rough']:
+                  url=data[layer]['1k']['jpg']['url']
+                  assert url.startswith('https://dl.polyhaven.org/')
+                  subprocess.run(['convert','-','-resize','512x512!','-quality','80','samples/'+n+'_'+dict(Diffuse='diff',Rough='rough',nor_gl='nor_gl')[layer]+'.webp'],input=urllib.request.urlopen(url,timeout=30).read(),check=True)
+                print('Selected',n)
+                break
+              except KeyError:continue
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples
+          path: samples/
