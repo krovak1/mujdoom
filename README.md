@@ -5,7 +5,7 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 3.0.0-dev.1
+## 3.0.0-dev.2
 
 Vývojová větev `developer`. Pro společnou hru použijte na všech zařízeních stejnou verzi. Stabilní vydání zůstává na větvi `main`.
 
@@ -13,7 +13,7 @@ Vývojová větev `developer`. Pro společnou hru použijte na všech zařízen�
 - **Multiplayer** má vlastní volbu mapy, režimu, limitu a obtížnosti kooperace. Vybrat si můžeš Vojáka, Žoldáka, Chemika nebo Ufouna.
 - Výstřel nebo blízký výbuch odpálí červený sud se žlutými pruhy. Na bedny a nízké překážky vyskočíš mezerníkem. Granát může zranit a odhodit i tebe.
 - Nůž vybereš klávesou **6**. Pro rychlý útok se stávající zbraní stiskni **V** nebo **Q**. Po smrti kamera krátce přiblíží místo útoku, v multiplayeru sleduje střelce.
-- Na dotykových zařízeních se načítají jen barevné vrstvy nových povrchů a do devíti metrů nejvýše dvě detailní rekvizity na nízkou kvalitu. Vyšší nastavení dovolí až čtyři. Na počítači ve vysoké kvalitě se poblíž kamery zobrazí detailní bedny, dřevěné sudy a nářadí. [Zdroje modelů a textur](game/textures/CREDITS.md)
+- Nastavení → Realistické textury a modely přepíná mezi původními a novými povrchy. Na telefonu při nízké kvalitě uvidíš barevné textury a do devíti metrů nejvýše dvě detailní rekvizity. Vysoká a ultra zapnou také reliéf a drsnost. Vyšší nastavení dovolí až čtyři. Na počítači ve vysoké kvalitě se poblíž kamery zobrazí detailní bedny, dřevěné sudy a nářadí. [Zdroje modelů a textur](game/textures/CREDITS.md)
 - Automatický test v GitHub Actions sestaví Android APK a zkontroluje obsah balíčku. Test v Chromu simuluje dotykové ovládání. Rychlost vykreslování závisí na konkrétním zařízení.
 
 ## Dřívější změny ve verzi 2.1.0

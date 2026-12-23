@@ -611,7 +611,14 @@ document.querySelectorAll('.voice').forEach(inp=>{
   inp.onchange=()=>{ if (settings.voice>0) { SFX.init(); SFX.radio('go',2,0.5); } };
 });
 document.querySelectorAll('.mus').forEach((b) => { b.onclick = () => { settings.music = !settings.music; saveSettings(); syncBtns(); }; });
+document.querySelectorAll('.realistic').forEach(b=>b.onclick=()=>{
+  settings.realistic=!realistic();saveSettings();applySurfaceQuality();syncBtns();
+});
 function syncBtns() {
+  document.querySelectorAll('.realistic').forEach(b=>{
+    b.textContent='Realistické textury a modely: '+(realistic()?'ZAP':'VYP');
+    b.setAttribute('aria-pressed',String(realistic()));
+  });
   document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + qualityProfile().label));
   document.querySelectorAll('.mus').forEach((b) => (b.textContent = 'Hudba: ' + (settings.music ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diff').forEach((b) => (b.textContent = 'Obtížnost: ' + D().name));

@@ -40,5 +40,11 @@ window.devTest=async()=>{
   damagePlayer(500,new V3(1,1,25));check(killcam,'camera');playKillcam(.05);stopKillcam();
   if(!IS_TOUCH)await Promise.all(['wooden_crate_01','wooden_barrels_01','wooden_hammer_01'].map(localProp));
   await Promise.all(propCache.values());check(M.crate.userData.scan,'surface');
+  const mats=[M.ground,DM.sand,DM.plaster,BM.ground,runwayMat,mallMaterials.get('porcelain')];
+  await Promise.all(mats.map(m=>m.userData.scan.baseRequest));
+  check(mats.every(m=>m.map===m.userData.scan.base&&m.map.image.width===512),'real surfaces');
+  const toggle=document.querySelector('.realistic');toggle.click();
+  check(mats.every(m=>m.map===m.userData.scan.original),'light surfaces');
+  toggle.click();check(mats.every(m=>m.map===m.userData.scan.base),'restore surfaces');
   return [IS_TOUCH,counts,renderer.getPixelRatio()];
 };

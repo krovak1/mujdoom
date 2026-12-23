@@ -348,18 +348,28 @@ const reliefMaterials = [
   [XM.stone, 0.24], [XM.asphalt, 0.22], ...BM.cont.map(m => [m, 0.4]),
 ];
 // Poly Haven CC0. Keep the procedural surface until the local images have loaded.
-function installSurface(material,name,tiles){
-  if(typeof Image==='undefined')return;
-  const loader=new THREE.TextureLoader();
-  const maps=(IS_TOUCH ? ['diff']:['diff','nor_gl','rough']).map(layer=>loader.loadAsync('textures/'+name+'_'+layer+'.webp'));
-  Promise.all(maps).then(([albedo,normal,rough])=>{
-    for(const t of [albedo,normal,rough].filter(Boolean)){
-      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(tiles,tiles);t.anisotropy=4;
-    }
-    albedo.colorSpace=THREE.SRGBColorSpace;
-    material.userData.scan={normal:normal||null,rough:rough||null};material.map=albedo;
-    material.normalScale.set(.66,.66);applySurfaceQuality();
-  }).catch(()=>console.warn('Missing surface',name));
+const surfaceCache=new Map();
+const realistic=()=>settings.realistic!==false;
+function installSurface(material,name,tiles,decorate){
+  if(typeof Image==='undefined'||material.userData.scan)return;
+  if(!reliefMaterials.some(([m])=>m===material))reliefMaterials.push([material,.12]);
+  material.userData.scan={original:material.map,name,tiles,decorate};
+  applySurfaceQuality();
+}
+function loadSurface(scan,details){
+  const layers=details?['nor_gl','rough']:['diff'];
+  const key=scan.name+'/'+scan.tiles+'/'+layers[0];
+  if(!surfaceCache.has(key)){
+    const loader=new THREE.TextureLoader();
+    surfaceCache.set(key,Promise.all(layers.map(async layer=>{
+      const t=await loader.loadAsync('textures/'+scan.name+'_'+layer+'.webp');
+      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.setScalar(scan.tiles);
+      t.anisotropy=IS_TOUCH?2:4;
+      if(layer==='diff')t.colorSpace=THREE.SRGBColorSpace;
+      return t;
+    })));
+  }
+  return surfaceCache.get(key);
 }
 let brushedSteel;
 function applySurfaceQuality() {
@@ -367,7 +377,24 @@ function applySurfaceQuality() {
   for (const [mat, scale] of reliefMaterials) {
     const scan=mat.userData.scan;
     if(scan){
-      mat.normalMap=high?scan.normal:null;mat.roughnessMap=high?scan.rough:null;
+      const on=realistic(),detail=on&&high;
+      if(on&&!scan.baseRequest){
+        scan.baseRequest=loadSurface(scan,false).then(([t])=>{
+          scan.base=scan.decorate?scan.decorate(t):t;
+          applySurfaceQuality();
+        }).catch(()=>console.warn('Missing surface',scan.name));
+      }
+      if(detail&&!scan.detailRequest){
+        scan.detailRequest=loadSurface(scan,true).then(([normal,rough])=>{
+          scan.normal=normal;scan.rough=rough;applySurfaceQuality();
+        }).catch(()=>console.warn('Missing relief',scan.name));
+      }
+      const map=on&&scan.base||scan.original;
+      const normal=detail&&scan.normal||null,rough=detail&&scan.rough||null;
+      if(mat.map===map&&mat.normalMap===normal&&mat.roughnessMap===rough)continue;
+      mat.map=map;mat.normalMap=normal;mat.roughnessMap=rough;
+      mat.normalScale.set(.66,.66);
+      if(mat===M.ground)mat.color.setScalar(on&&scan.base?3.4:1);
       mat.bumpMap=null;mat.needsUpdate=true;continue;
     }
     const detail = high ? reliefFor(mat.map) : null;
@@ -392,6 +419,9 @@ function applySurfaceQuality() {
 }
 applySurfaceQuality();
 
+installSurface(M.ground,'grass_path_2',145);
+installSurface(DM.plaster,'plastered_wall_02',2);
+installSurface(XM.asphalt,'asphalt_02',3);
 installSurface(M.crate,'wood_planks_dirt',1);
 installSurface(DM.wood,'wood_planks_dirt',1);
 installSurface(M.concrete,'concrete_wall_004',1);
@@ -433,6 +463,8 @@ function dressMap(){
           batch.setMatrixAt(k++,placement(i,(j-(cols-1)/2)*5,f*4+2,-edge+.32)
             .scale(new V3(5,4,.58).divide(size)).multiply(o.matrixWorld));
         group.add(batch);
+        batch.visible=realistic();
+        worldAnims.push(()=>{batch.visible=realistic()});
       });
     }).catch(()=>console.warn('Facade unavailable'));
   }
@@ -452,7 +484,7 @@ function dressMap(){
     let budget=IS_TOUCH?(settings.quality==='low'?2:4):Infinity;
     for(const entry of nearby){
       const {m,original,crate}=entry;
-      const active=(IS_TOUCH||HIGH())&&m.position.distanceToSquared(camera.position)<radius*radius&&budget-- > 0;
+      const active=realistic()&&(IS_TOUCH||HIGH())&&m.position.distanceToSquared(camera.position)<radius*radius&&budget-- > 0;
       if(entry.detail){entry.detail.visible=active;m.material=active?proxyMaterial:original;continue;}
       if(!active||entry.loading)continue;
       entry.loading=true;

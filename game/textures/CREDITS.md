@@ -1,9 +1,13 @@
 # MUJDOOM 3.0 • Poly Haven
 CC0 1.0 — https://polyhaven.com/license
 
-Local WebP surfaces (512 px, OpenGL normal and roughness for desktop)
+Local WebP surfaces (512 px, OpenGL normal and roughness on high and ultra)
 * https://polyhaven.com/a/wood_planks_dirt
 * https://polyhaven.com/a/concrete_wall_004
+* https://polyhaven.com/a/asphalt_02
+* https://polyhaven.com/a/grass_path_2
+* https://polyhaven.com/a/plastered_wall_02
+* https://polyhaven.com/a/floor_tiles_02
 * https://polyhaven.com/a/sand_01
 * https://polyhaven.com/a/rocky_terrain_02
 

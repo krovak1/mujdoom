@@ -9,6 +9,9 @@ if (pkgVersion ==~ /2\.0\.0-rc\.[1-9][0-9]?/) {
     buildCode = 19900 + pkgVersion.tokenize('.').last().toInteger()
 }
 
+if (pkgVersion == '3.0.0-dev.2') buildCode = 30001
+if (pkgVersion == '3.0.0') buildCode = 30099
+
 android {
     namespace "cz.krovak1.mujdoom"
     compileSdk rootProject.ext.compileSdkVersion

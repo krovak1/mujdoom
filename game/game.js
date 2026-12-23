@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '3.0.0-dev.1';
+const VERSION = '3.0.0-dev.2';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -2875,18 +2875,28 @@ const reliefMaterials = [
   [XM.stone, 0.24], [XM.asphalt, 0.22], ...BM.cont.map(m => [m, 0.4]),
 ];
 // Poly Haven CC0. Keep the procedural surface until the local images have loaded.
-function installSurface(material,name,tiles){
-  if(typeof Image==='undefined')return;
-  const loader=new THREE.TextureLoader();
-  const maps=(IS_TOUCH ? ['diff']:['diff','nor_gl','rough']).map(layer=>loader.loadAsync('textures/'+name+'_'+layer+'.webp'));
-  Promise.all(maps).then(([albedo,normal,rough])=>{
-    for(const t of [albedo,normal,rough].filter(Boolean)){
-      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(tiles,tiles);t.anisotropy=4;
-    }
-    albedo.colorSpace=THREE.SRGBColorSpace;
-    material.userData.scan={normal:normal||null,rough:rough||null};material.map=albedo;
-    material.normalScale.set(.66,.66);applySurfaceQuality();
-  }).catch(()=>console.warn('Missing surface',name));
+const surfaceCache=new Map();
+const realistic=()=>settings.realistic!==false;
+function installSurface(material,name,tiles,decorate){
+  if(typeof Image==='undefined'||material.userData.scan)return;
+  if(!reliefMaterials.some(([m])=>m===material))reliefMaterials.push([material,.12]);
+  material.userData.scan={original:material.map,name,tiles,decorate};
+  applySurfaceQuality();
+}
+function loadSurface(scan,details){
+  const layers=details?['nor_gl','rough']:['diff'];
+  const key=scan.name+'/'+scan.tiles+'/'+layers[0];
+  if(!surfaceCache.has(key)){
+    const loader=new THREE.TextureLoader();
+    surfaceCache.set(key,Promise.all(layers.map(async layer=>{
+      const t=await loader.loadAsync('textures/'+scan.name+'_'+layer+'.webp');
+      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.setScalar(scan.tiles);
+      t.anisotropy=IS_TOUCH?2:4;
+      if(layer==='diff')t.colorSpace=THREE.SRGBColorSpace;
+      return t;
+    })));
+  }
+  return surfaceCache.get(key);
 }
 let brushedSteel;
 function applySurfaceQuality() {
@@ -2894,7 +2904,24 @@ function applySurfaceQuality() {
   for (const [mat, scale] of reliefMaterials) {
     const scan=mat.userData.scan;
     if(scan){
-      mat.normalMap=high?scan.normal:null;mat.roughnessMap=high?scan.rough:null;
+      const on=realistic(),detail=on&&high;
+      if(on&&!scan.baseRequest){
+        scan.baseRequest=loadSurface(scan,false).then(([t])=>{
+          scan.base=scan.decorate?scan.decorate(t):t;
+          applySurfaceQuality();
+        }).catch(()=>console.warn('Missing surface',scan.name));
+      }
+      if(detail&&!scan.detailRequest){
+        scan.detailRequest=loadSurface(scan,true).then(([normal,rough])=>{
+          scan.normal=normal;scan.rough=rough;applySurfaceQuality();
+        }).catch(()=>console.warn('Missing relief',scan.name));
+      }
+      const map=on&&scan.base||scan.original;
+      const normal=detail&&scan.normal||null,rough=detail&&scan.rough||null;
+      if(mat.map===map&&mat.normalMap===normal&&mat.roughnessMap===rough)continue;
+      mat.map=map;mat.normalMap=normal;mat.roughnessMap=rough;
+      mat.normalScale.set(.66,.66);
+      if(mat===M.ground)mat.color.setScalar(on&&scan.base?3.4:1);
       mat.bumpMap=null;mat.needsUpdate=true;continue;
     }
     const detail = high ? reliefFor(mat.map) : null;
@@ -2919,6 +2946,9 @@ function applySurfaceQuality() {
 }
 applySurfaceQuality();
 
+installSurface(M.ground,'grass_path_2',145);
+installSurface(DM.plaster,'plastered_wall_02',2);
+installSurface(XM.asphalt,'asphalt_02',3);
 installSurface(M.crate,'wood_planks_dirt',1);
 installSurface(DM.wood,'wood_planks_dirt',1);
 installSurface(M.concrete,'concrete_wall_004',1);
@@ -2960,6 +2990,8 @@ function dressMap(){
           batch.setMatrixAt(k++,placement(i,(j-(cols-1)/2)*5,f*4+2,-edge+.32)
             .scale(new V3(5,4,.58).divide(size)).multiply(o.matrixWorld));
         group.add(batch);
+        batch.visible=realistic();
+        worldAnims.push(()=>{batch.visible=realistic()});
       });
     }).catch(()=>console.warn('Facade unavailable'));
   }
@@ -2979,7 +3011,7 @@ function dressMap(){
     let budget=IS_TOUCH?(settings.quality==='low'?2:4):Infinity;
     for(const entry of nearby){
       const {m,original,crate}=entry;
-      const active=(IS_TOUCH||HIGH())&&m.position.distanceToSquared(camera.position)<radius*radius&&budget-- > 0;
+      const active=realistic()&&(IS_TOUCH||HIGH())&&m.position.distanceToSquared(camera.position)<radius*radius&&budget-- > 0;
       if(entry.detail){entry.detail.visible=active;m.material=active?proxyMaterial:original;continue;}
       if(!active||entry.loading)continue;
       entry.loading=true;
@@ -3055,6 +3087,7 @@ function genMall(){
       }
       for(let i=0;i<8000;i++){g.fillStyle='rgba(20,40,70,.06)';g.fillRect(srnd()*n,srnd()*n,2,2);}
     },20)}));
+  installSurface(floor,'floor_tiles_02',20);
   terrain=makeTerrain(80,80,floor,(c,x,z)=>{
     const a=Math.abs(x), b=Math.abs(z);
     c.setHex(a>23?0x655f70:a<2||Math.abs(a-10)<1?0x293848:0x788195);
@@ -3441,6 +3474,13 @@ const runwayMat=new THREE.MeshStandardMaterial({roughness:0.76,map:canvasTex(512
   }
   for(let i=0;i<4500;i++) {g.fillStyle='#282d383f';g.fillRect(random()*n,random()*n,2,random()*20);}
 })});
+// Zachovat směrové šipky a vodicí pruhy na asfaltu.
+installSurface(runwayMat,'asphalt_02',1,t=>canvasTex(512,(g,n)=>{
+  g.drawImage(t.image,0,0,n,n);
+  const old=runwayMat.userData.scan.original.image;
+  for(const [x,y,w,h] of [[18,0,14,512],[480,0,14,512],[252,52,8,198],[62,260,61,49],[390,260,61,49]])
+    g.drawImage(old,x,y,w,h,x,y,w,h);
+}));
 const towerSign = new THREE.MeshBasicMaterial({map:canvasTex(1024,(g,n)=>{
   g.scale(1,4);g.fillStyle='#101d2a';g.fillRect(0,0,n,256);
   g.fillStyle='#efac38';g.fillRect(0,0,240,256);
@@ -6029,7 +6069,14 @@ document.querySelectorAll('.voice').forEach(inp=>{
   inp.onchange=()=>{ if (settings.voice>0) { SFX.init(); SFX.radio('go',2,0.5); } };
 });
 document.querySelectorAll('.mus').forEach((b) => { b.onclick = () => { settings.music = !settings.music; saveSettings(); syncBtns(); }; });
+document.querySelectorAll('.realistic').forEach(b=>b.onclick=()=>{
+  settings.realistic=!realistic();saveSettings();applySurfaceQuality();syncBtns();
+});
 function syncBtns() {
+  document.querySelectorAll('.realistic').forEach(b=>{
+    b.textContent='Realistické textury a modely: '+(realistic()?'ZAP':'VYP');
+    b.setAttribute('aria-pressed',String(realistic()));
+  });
   document.querySelectorAll('.qual').forEach((b) => (b.textContent = 'Grafika: ' + qualityProfile().label));
   document.querySelectorAll('.mus').forEach((b) => (b.textContent = 'Hudba: ' + (settings.music ? 'ZAP' : 'VYP')));
   document.querySelectorAll('.diff').forEach((b) => (b.textContent = 'Obtížnost: ' + D().name));

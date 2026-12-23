@@ -126,6 +126,13 @@ const runwayMat=new THREE.MeshStandardMaterial({roughness:0.76,map:canvasTex(512
   }
   for(let i=0;i<4500;i++) {g.fillStyle='#282d383f';g.fillRect(random()*n,random()*n,2,random()*20);}
 })});
+// Zachovat směrové šipky a vodicí pruhy na asfaltu.
+installSurface(runwayMat,'asphalt_02',1,t=>canvasTex(512,(g,n)=>{
+  g.drawImage(t.image,0,0,n,n);
+  const old=runwayMat.userData.scan.original.image;
+  for(const [x,y,w,h] of [[18,0,14,512],[480,0,14,512],[252,52,8,198],[62,260,61,49],[390,260,61,49]])
+    g.drawImage(old,x,y,w,h,x,y,w,h);
+}));
 const towerSign = new THREE.MeshBasicMaterial({map:canvasTex(1024,(g,n)=>{
   g.scale(1,4);g.fillStyle='#101d2a';g.fillRect(0,0,n,256);
   g.fillStyle='#efac38';g.fillRect(0,0,240,256);

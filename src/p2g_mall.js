@@ -56,6 +56,7 @@ function genMall(){
       }
       for(let i=0;i<8000;i++){g.fillStyle='rgba(20,40,70,.06)';g.fillRect(srnd()*n,srnd()*n,2,2);}
     },20)}));
+  installSurface(floor,'floor_tiles_02',20);
   terrain=makeTerrain(80,80,floor,(c,x,z)=>{
     const a=Math.abs(x), b=Math.abs(z);
     c.setHex(a>23?0x655f70:a<2||Math.abs(a-10)<1?0x293848:0x788195);
