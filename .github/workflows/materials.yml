@@ -1,0 +1,43 @@
+name: CC0 material samples
+on:
+  push:
+    branches: [developer]
+    paths: ['.github/workflows/materials.yml']
+permissions:
+  contents: read
+jobs:
+  textures:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir samples
+          pip install numpy opencv-python-headless
+          python3 - <<'PY'
+          import urllib.request,json
+          def get(url):
+            return json.load(urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'MUJDOOM-asset-import/3.0 (+https://github.com/krovak1/mujdoom)'}),timeout=15))
+          import subprocess
+          import numpy as np, cv2
+          for n in ['kloofendal_48d_partly_cloudy_puresky','sunset_fairway','kloppenheim_06_puresky','qwantani_dusk_2_puresky','moonless_golf','dikhololo_night','rock_face_03','rock_face_02','brown_rock','red_sandstone']:
+            try:
+              d=get('https://api.polyhaven.com/files/'+n)
+              def fetch(item):
+                assert item['url'].startswith('https://dl.polyhaven.org/')
+                return cv2.imdecode(np.frombuffer(urllib.request.urlopen(item['url'],timeout=30).read(),np.uint8),-1)
+              if 'hdri' in d:
+                a=fetch(d['hdri']['2k']['hdr'])[:1024]
+                a=a/max(np.percentile(a[:425],65),1.e-7)*.5
+                a=(255*np.power(a/(1+a),1/2.2)).astype('uint8')
+                cv2.imwrite('samples/'+n+'.webp',a[:512],[cv2.IMWRITE_WEBP_QUALITY,87])
+                cv2.imwrite('samples/'+n+'_lite.webp',cv2.resize(a[:512],(1024,256),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,80])
+              else:
+                for k,layer in [('Diffuse','diff'),('nor_gl','nor_gl'),('Rough','rough')]:
+                  a=fetch(d[k]['1k']['jpg'])
+                  cv2.imwrite('samples/'+n+'_'+layer+'.webp',cv2.resize(a,(512,512),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,82])
+              print(n,'ok')
+            except Exception as e: print(n,str(e))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples
+          path: samples/
