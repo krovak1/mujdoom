@@ -114,25 +114,25 @@ jobs:
         with:
           name: web
           path: out/mujdoom-web-*.zip
-      - name: Vydání 2.1.0
-        if: github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.1.0'
+      - name: Vydání 3.0.0
+        if: github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v3.0.0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd out
           for suffix in rpm deb AppImage apk zip setup.exe portable.exe; do test -s mujdoom-*"$suffix"; done
-          unzip -p mujdoom-web-v2.1.0.zip game/game.js | cmp - ../game/game.js
-          unzip -p mujdoom-2.1.0-android.apk assets/public/game.js | cmp - ../game/game.js
-          unzip -p mujdoom-web-v2.1.0.zip game/squad.webp | cmp - ../game/squad.webp
-          unzip -p mujdoom-2.1.0-android.apk assets/public/squad.webp | cmp - ../game/squad.webp
+          unzip -p mujdoom-web-v3.0.0.zip game/game.js | cmp - ../game/game.js
+          unzip -p mujdoom-3.0.0-android.apk assets/public/game.js | cmp - ../game/game.js
+          unzip -p mujdoom-web-v3.0.0.zip game/squad.webp | cmp - ../game/squad.webp
+          unzip -p mujdoom-3.0.0-android.apk assets/public/squad.webp | cmp - ../game/squad.webp
           sha256sum mujdoom-* > SHA256SUMS.txt
-          gh release create v2.1.0 --target "$GITHUB_SHA" --latest --title 'MUJDOOM Invaze 2.1.0' --notes 'Nová mapa Obchodní dům ORBIT pro Invazi i multiplayer. Bojuj v atriu pod planetáriem, prozkoumej osm obchodů a obsaď galerie. V Invazi hledej vestu střídavě na obou galeriích a munici u jižního východu. Pro multiplayer aktualizujte všechna zařízení. Windows – setup nebo portable, Linux – RPM, DEB a AppImage, Android – APK, prohlížeč – web ZIP.' mujdoom-* SHA256SUMS.txt
-          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v2.1.0" and (.assets|length==8) and all(.assets[]; .size>0 and .state=="uploaded")'
-          gh release view v2.1.0 --json assets --jq '.assets[].url'
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.1.0" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release create v3.0.0 --target "$GITHUB_SHA" --latest --title 'MUJDOOM Invaze 3.0.0' --notes 'MUJDOOM Invaze 3.0 přináší přepracované menu a HUD, režim Nápor, výbušné sudy, skok na bedny, bojový nůž a kameru po smrti. Čtyři mapy s povrchy a panoramaty Poly Haven. Na mobilu lze snížit kvalitu nebo vypnout realistické textury. Pro společnou hru aktualizujte všechna zařízení. Windows – instalátor setup nebo portable, Linux – RPM, DEB a AppImage, Android – APK, prohlížeč – web ZIP.' mujdoom-* SHA256SUMS.txt
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v3.0.0" and (.assets|length==8) and all(.assets[]; .size>0 and .state=="uploaded")'
+          gh release view v3.0.0 --json assets --jq '.assets[].url'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v3.0.0" --jq .object.sha)" = "$GITHUB_SHA"
       - uses: softprops/action-gh-release@v2
-        if: github.ref != 'refs/heads/developer' && !(github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.1.0')
+        if: github.ref != 'refs/heads/developer' && !(github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v3.0.0')
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -148,32 +148,3 @@ jobs:
             - **Ubuntu / Debian / Mint:** `mujdoom-*.deb` → `sudo apt install ./mujdoom-*.deb`
             - **Jakékoli Linux distro:** `mujdoom-*.AppImage` (chmod +x a spustit)
             - **Prohlížeč:** `mujdoom-web-*.zip` → `start.sh` / `start.bat`
-
-      - name: Společné vývojové vydání 3.0 RTM
-        if: github.ref == 'refs/heads/developer' && steps.ver.outputs.tag == 'v3.0.0-rtm.1' && contains(github.event.head_commit.message, '[publish-rtm]')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        working-directory: out
-        run: |
-          set -eu
-          for suffix in rpm deb AppImage apk zip setup.exe portable.exe; do test -s mujdoom-*"$suffix"; done
-          unzip -p *.zip game/game.js | cmp - ../game/game.js
-          unzip -p *.apk assets/public/game.js | cmp - ../game/game.js
-          for f in ../game/textures/*.webp; do
-            unzip -p *.apk "assets/public/textures/${f##*/}" | cmp - "$f"
-          done
-          dpkg-deb --info *.deb
-          for i in {1..60}; do
-            results=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[] | select(.name=="MUJDOOM 3.0" or .name=="Map previews") | .conclusion')
-            if grep -Eq 'failure|cancelled|timed_out' <<<"$results"; then exit 1; fi
-            if [ "$(grep -c '^success$' <<<"$results")" -eq 2 ]; then break; fi
-            sleep 10
-          done
-          test "$(grep -c '^success$' <<<"$results")" -eq 2
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[] | select(.name=="MUJDOOM 3.0" and .conclusion=="success") | .id' | head -1)
-          gh run download "$run" -n hud -D previews
-          cp previews/desktop.png HUD-PC.png
-          cp previews/mobile.png HUD-Android.png
-          sha256sum mujdoom-* HUD-*.png > SHA256SUMS.txt
-          gh release create v3.0.0-rtm.1 --target "$GITHUB_SHA" --prerelease --latest=false --title 'MUJDOOM Invaze 3.0 RTM' --notes 'Kandidát na finální vydání 3.0. Nový HUD ve stylu hlavní nabídky, přehlednější zdraví, vesta, munice, radar a dotykové ovládání. Všechny čtyři mapy, grafika Poly Haven, výbušné sudy, nůž, skok na bedny a kamera po smrti. Pro multiplayer použijte na všech zařízeních tuto verzi. Windows nabízí instalátor setup.exe i portable.exe. Pro Fedoru stáhněte RPM, pro Ubuntu nebo Debian DEB.' mujdoom-* HUD-*.png SHA256SUMS.txt
-          gh release view v3.0.0-rtm.1 --json assets,isPrerelease,url

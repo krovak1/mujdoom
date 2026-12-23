@@ -5,11 +5,11 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## 3.0.0-rtm.1
+## 3.0.0
 
-RTM přidává nový HUD s ukazateli zdraví, vesty, munice, radarem a dotykovými tlačítky. Verze také přidává skalnaté hřebeny a oblohu z panoramat Poly Haven. Nízká a střední kvalita používají poloviční šířku panoramatu (1024 px), vysoká a ultra 2048 px.
+Verze 3.0 přidává nový HUD s ukazateli zdraví, vesty, munice, radarem a dotykovými tlačítky. Verze také přidává skalnaté hřebeny a oblohu z panoramat Poly Haven. Nízká a střední kvalita používají poloviční šířku panoramatu (1024 px), vysoká a ultra 2048 px.
 
-Vývojová větev `developer`. Pro společnou hru použijte na všech zařízeních stejnou verzi. Stabilní vydání zůstává na větvi `main`.
+Pro společnou hru použijte na všech zařízeních stejnou verzi. Stabilní vydání zůstává na větvi `main`.
 
 - **Singleplayer** nabízí výběr mapy, obtížnosti a režimu. V Invazi získáš další zbraně vylepšováním. V Náporu je máš od začátku a nepřátelé přicházejí v kratších intervalech.
 - **Multiplayer** má vlastní volbu mapy, režimu, limitu a obtížnosti kooperace. Vybrat si můžeš Vojáka, Žoldáka, Chemika nebo Ufouna.
