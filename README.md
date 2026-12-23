@@ -13,7 +13,7 @@ Vývojová větev `developer`. Pro společnou hru použijte na všech zařízen�
 - **Multiplayer** má vlastní volbu mapy, režimu, limitu a obtížnosti kooperace. Vybrat si můžeš Vojáka, Žoldáka, Chemika nebo Ufouna.
 - Výstřel nebo blízký výbuch odpálí červený sud se žlutými pruhy. Na bedny a nízké překážky vyskočíš mezerníkem. Granát může zranit a odhodit i tebe.
 - Nůž vybereš klávesou **6**. Pro rychlý útok se stávající zbraní stiskni **V** nebo **Q**. Po smrti kamera krátce přiblíží místo útoku, v multiplayeru sleduje střelce.
-- Na dotykových zařízeních se načítají jen barevné vrstvy nových povrchů a jednodušší rekvizity. Na počítači ve vysoké kvalitě se poblíž kamery zobrazí detailní bedny, dřevěné sudy a nářadí. [Zdroje modelů a textur](game/textures/CREDITS.md)
+- Na dotykových zařízeních se načítají jen barevné vrstvy nových povrchů a do devíti metrů nejvýše dvě detailní rekvizity na nízkou kvalitu. Vyšší nastavení dovolí až čtyři. Na počítači ve vysoké kvalitě se poblíž kamery zobrazí detailní bedny, dřevěné sudy a nářadí. [Zdroje modelů a textur](game/textures/CREDITS.md)
 - Automatický test v GitHub Actions sestaví Android APK a zkontroluje obsah balíčku. Test v Chromu simuluje dotykové ovládání. Rychlost vykreslování závisí na konkrétním zařízení.
 
 ## Dřívější změny ve verzi 2.1.0

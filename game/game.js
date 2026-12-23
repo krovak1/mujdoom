@@ -2963,7 +2963,6 @@ function dressMap(){
       });
     }).catch(()=>console.warn('Facade unavailable'));
   }
-  if(IS_TOUCH)return;
   const nearby=[];
   for(const m of solidMeshes){
     const crate=m.geometry===crateGeo;
@@ -2974,16 +2973,20 @@ function dressMap(){
   let elapsed=1;
   worldAnims.push(dt=>{
     elapsed+=dt;if(elapsed<.3)return;elapsed=0;
+    // Mobile: at most two nearby props on low, four on higher settings.
+    if(IS_TOUCH)nearby.sort((a,b)=>a.m.position.distanceToSquared(camera.position)-b.m.position.distanceToSquared(camera.position));
+    const radius=IS_TOUCH?(HIGH()?12:9):19;
+    let budget=IS_TOUCH?(settings.quality==='low'?2:4):Infinity;
     for(const entry of nearby){
       const {m,original,crate}=entry;
-      const active=HIGH()&&m.position.distanceToSquared(camera.position)<19*19;
+      const active=(IS_TOUCH||HIGH())&&m.position.distanceToSquared(camera.position)<radius*radius&&budget-- > 0;
       if(entry.detail){entry.detail.visible=active;m.material=active?proxyMaterial:original;continue;}
       if(!active||entry.loading)continue;
       entry.loading=true;
       localProp(crate?'wooden_crate_01':'wooden_barrels_01').then(({centered,size})=>{
         if(!group.parent)return;
         const g=centered.clone();g.scale.copy(crate?new V3(1.2,1.2,1.2):new V3(.84,1.2,.84)).divide(size);
-        const detail=new THREE.Group();detail.add(g);detail.visible=false;m.add(detail);entry.detail=detail;
+        const detail=new THREE.Group();detail.add(g);detail.visible=false;detail.name="polyDetail";m.add(detail);entry.detail=detail;
         if(crate&&nearby.find(e=>e.crate&&e.loading)===entry)
           localProp('wooden_hammer_01').then(({centered,size})=>{
             const tool=centered.clone();tool.scale.setScalar(.52/Math.max(...size.toArray()));

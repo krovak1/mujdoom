@@ -9,6 +9,13 @@ window.devTest=async()=>{
   const counts={};
   for(const id of ['desert','base','park','mall']){
     loadMap(id);counts[id]=barrels.length;
+    if(IS_TOUCH&&id==='park'){
+      camera.position.set(0,1.65,0);updateWorld(.35,0);
+      await localProp('wooden_crate_01');await new Promise(r=>setTimeout(r,20));
+      updateWorld(.35,.35);
+      const n=solidMeshes.filter(o=>o.getObjectByName('polyDetail')?.visible).length;
+      check(n>0&&n<=2,'mobile crate count '+n);
+    }
     check(barrels.length,'no barrels '+id);
   }
   resetGame();G.state='playing';check(W[4].unlocked,'rush');
