@@ -1,0 +1,60 @@
+name: Menu portraits
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/portraits.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --prefix /tmp/preview playwright-core@1.51.1
+          python3 -m http.server 8111 --bind 127.0.0.1 &
+          mkdir shots
+          node <<'JS'
+          const {chromium}=require('/tmp/preview/node_modules/playwright-core');
+          const fs=require('fs');
+          (async()=>{
+            const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try {
+              const p=await browser.newPage();
+              p.on('pageerror',e=>console.log(e.stack));
+              await p.addInitScript(()=>window.requestAnimationFrame=()=>0);
+              await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('game/game.js','utf8')+`
+                window.photo=id=>{
+                  const studio=new THREE.Scene(), lens=new THREE.PerspectiveCamera(36,1.25,0.05,20);
+                  lens.position.set(0,1.44,4.35);
+                  const key=new THREE.DirectionalLight(0xffdfb8,2.7), rim=new THREE.DirectionalLight(0x9ce1ff,4.6);
+                  key.position.set(3,5,4);rim.position.set(-3,2,-2);
+                  studio.add(key,rim,new THREE.HemisphereLight(0xdcecff,0x9c928a,1.5));
+                  const view=new THREE.WebGLRenderer({alpha:true,antialias:true});
+                  view.setSize(1600,1280);
+                  const ids=[id,...Object.keys(AVATARS).filter(k=>k!==id)].slice(0,3);
+                  ids.forEach((k,i)=>{
+                    const a=buildSoldier(1,suitColors[k],null,k);
+                    a.setGun([1,0,2,0][i]);a.mixer.update(0);
+                    a.g.position.set([.03,-1.23,1.32,-.61][i],i===3?.6:0,[.45,-1,-1.25,-2.5][i]);
+                    a.g.rotation.y=[-.22,-.48,.46,-.08][i];
+                    studio.add(a.g);
+                  });
+                  view.render(studio,lens);
+                  const data=view.domElement.toDataURL('image/webp',.94).split(',')[1];
+                  view.dispose();return data;
+                }`}));
+              await p.goto('http://127.0.0.1:8111/game/');
+              await p.waitForFunction(()=>window.__mujdoom?.dbg.CHAR.ready,null,{polling:200});
+              for(const id of ['Soldier','Hazmat','Enemy','Alien']){
+                const data=await p.evaluate(id=>window.photo(id),id);
+                fs.writeFileSync('shots/'+id+'.webp',Buffer.from(data,'base64'));
+              }
+            }finally{await browser.close()}
+          })();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portraits
+          path: shots/
