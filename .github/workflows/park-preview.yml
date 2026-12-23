@@ -3,6 +3,7 @@ on:
   push:
     branches: [developer]
     paths: ['tests/**', 'game/game.js', '.github/workflows/park-preview.yml']
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read

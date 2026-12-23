@@ -506,7 +506,7 @@ function animateEnemy(e, sp, dt) {
     e.legs[i].rotation.x = (i ? -step : step) * 0.55;
     e.knees[i].rotation.x = Math.max(0, Math.sin(e.phase + (i ? Math.PI : 0) + 1.6)) * 0.9 * amp;
   }
-  if (e.type !== 'boss') e.arms[0].sh.rotation.x = -0.2 - step * 0.4;
+  if (e.type !== 'boss') e.arms[0].sh.rotation.x = -0.2 - step * 0.07;
   if (e.core) {
     const pulse = 1 + Math.sin(e.motionTime * 6) * 0.15;
     e.core.scale.set(e.coreS[0] * pulse, e.coreS[1] * pulse, e.coreS[2]);

@@ -68,6 +68,20 @@ window.checkGameplay = async () => {
 
 window.checkRoster = () => {
   if(!CHAR.ready) throw Error('Character rigs not ready');
+  for(const id of Object.keys(AVATARS)){
+    const rig=buildSoldier(1,suitColors[id],null,id);
+    rig.mixer.update(0);
+    const bones=['UpperArmL','UpperArmR','LowerArmL','LowerArmR'].map(n=>rig.g.getObjectByName(n));
+    const grip=bones.map(b=>b.quaternion.clone());
+    for(const action of ['Idle_Shoot','Walk_Shoot','Run_Shoot','Jump_Idle']){
+      rig.play(action);
+      for(let i=0;i<120;i++){
+        rig.mixer.update(1/60);
+        if(bones.some((b,j)=>b.quaternion.angleTo(grip[j])>0.005)) throw Error(id+' arm drift '+action);
+      }
+    }
+    rig.mats.forEach(m=>m.dispose());
+  }
   NET.mode='host';NET.id=0;NET.gm='tdm';NET.inMatch=false;
   NET.players.set(0,mkPlayer(0,'Test'));
   NET.players.set(1,mkPlayer(1,'Luna'));

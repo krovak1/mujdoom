@@ -1,6 +1,6 @@
 name: Sestavení a vydání
 
-# Na developer sestaví [rc-build] pouze testovací artefakty. Značka [rtm-2.0.0] vydá stabilní 2.0.0.
+# Na developer sestaví [rc-build] pouze testovací artefakty.
 # Spouští se: tagem v*, ručně (Actions → Run workflow), nebo pushem do main se značkou [release] ve zprávě commitu
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   linux:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]') || contains(github.event.head_commit.message, '[rtm-2.0.0]')))
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]')))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
             dist/*.AppImage
 
   rpm:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]') || contains(github.event.head_commit.message, '[rtm-2.0.0]')))
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]')))
     # rpm 4.20+ (Fedora 41, Ubuntu 26.04) nespolupracuje s fpm v electron-builderu → Ubuntu 24.04 (rpm 4.18)
     runs-on: ubuntu-24.04
     steps:
@@ -47,7 +47,7 @@ jobs:
           path: dist/*.rpm
 
   windows:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]') || contains(github.event.head_commit.message, '[rtm-2.0.0]')))
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]')))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
           path: dist/*.exe
 
   android:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]') || contains(github.event.head_commit.message, '[rtm-2.0.0]')))
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || (github.ref == 'refs/heads/developer' && (contains(github.event.head_commit.message, '[rc-build]')))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -82,13 +82,21 @@ jobs:
           name: android
           path: out/*.apk
 
+  gameplay:
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
+    uses: ./.github/workflows/park-preview.yml
+    permissions:
+      contents: read
+
   release:
-    needs: [linux, windows, rpm, android]
+    needs: [linux, windows, rpm, android, gameplay]
+    if: always() && !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.rpm.result == 'success' && needs.android.result == 'success' && (needs.gameplay.result == 'success' || needs.gameplay.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
+        with: { path: packages }
+      - run: mkdir out && cp packages/{linux,windows,rpm,android}/* out/
       - name: Verze
         id: ver
         run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
@@ -99,46 +107,22 @@ jobs:
         with:
           name: web
           path: out/mujdoom-web-*.zip
-      - name: Vydat ověřenou verzi 2.0.0 z developer
-        if: github.ref == 'refs/heads/developer' && github.event_name == 'push' && contains(github.event.head_commit.message, '[rtm-2.0.0]')
+      - name: Vydání 2.0
+        if: github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.0.1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "${{ steps.ver.outputs.tag }}" = v2.0.0
           cd out
-          for suffix in rpm deb AppImage apk zip setup.exe portable.exe; do
-            test -s mujdoom-*"$suffix"
-          done
-          unzip -tq mujdoom-web-v2.0.0.zip
-          unzip -p mujdoom-web-v2.0.0.zip game/hangar.webp | cmp - ../game/hangar.webp
-          unzip -p mujdoom-2.0.0-android.apk assets/public/hangar.webp | cmp - ../game/hangar.webp
+          for suffix in rpm deb AppImage apk zip setup.exe portable.exe; do test -s mujdoom-*"$suffix"; done
+          unzip -p mujdoom-web-v2.0.1.zip game/game.js | cmp - ../game/game.js
+          unzip -p mujdoom-2.0.1-android.apk assets/public/game.js | cmp - ../game/game.js
           sha256sum mujdoom-* > SHA256SUMS.txt
-          cat > ../rtm-notes.md <<'NOTES'
-          ## MUJDOOM Invaze 2.0.0 RTM
-
-          - Nová nabídka s živou 3D postavou v hangáru. Kliknutím na jméno otevřeš multiplayer.
-          - Voják, Žoldák, Chemik nebo Ufoun. Pro společnou hru používejte všichni verzi 2.0.0.
-          - Nová podoba Parku, Pouštního města i Základny a opravy pohybu u zdí.
-          - České hlášky, střelba z karabiny a brokovnice a samostatný výbuch granátu.
-
-          | Systém | Soubor |
-          |---|---|
-          | Fedora / openSUSE | RPM |
-          | Debian / Ubuntu / Mint | DEB |
-          | Ostatní Linux | AppImage |
-          | Windows | setup.exe nebo portable.exe |
-          | Android | APK |
-          | Prohlížeč | mujdoom-web-v2.0.0.zip, po rozbalení spusť start.sh nebo start.bat |
-
-          Soubor SHA256SUMS.txt obsahuje kontrolní součty všech sedmi balíčků.
-          NOTES
-          gh release create v2.0.0 --target "$GITHUB_SHA" --latest --title 'MUJDOOM Invaze 2.0.0 RTM' --notes-file ../rtm-notes.md mujdoom-* SHA256SUMS.txt
-          gh release view v2.0.0 --json url,tagName,isDraft,isPrerelease,assets --jq '.url, .assets[].url'
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.0.0" | jq -e '(.draft == false) and (.prerelease == false) and (.assets | length == 8) and all(.assets[]; .size > 0 and .state == "uploaded")'
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.0.0" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release create v2.0 --target "$GITHUB_SHA" --latest --title 'MUJDOOM Invaze 2.0' --notes 'Opraveno máchání rukama v hlavní nabídce i během hry. Opravné sestavení 2.0.1. Pro multiplayer aktualizujte všechna zařízení. Windows – setup nebo portable, Linux – RPM, DEB a AppImage, Android – APK, prohlížeč – web ZIP.' mujdoom-* SHA256SUMS.txt
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v2.0" and (.assets|length==8) and all(.assets[]; .size>0 and .state=="uploaded")'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.0" --jq .object.sha)" = "$GITHUB_SHA"
       - uses: softprops/action-gh-release@v2
-        if: github.ref != 'refs/heads/developer'
+        if: github.ref != 'refs/heads/developer' && !(github.ref == 'refs/heads/main' && steps.ver.outputs.tag == 'v2.0.1')
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}

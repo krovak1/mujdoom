@@ -44,7 +44,7 @@ const TOUCH = { on: IS_TOUCH, mx: 0, mz: 0, sprint: false, crouch: false };
 if (IS_TOUCH) document.documentElement.classList.add('touch');
 
 /* ---------------- multiplayer – stav (logika v p8_net.js) ---------------- */
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 const NET = {
   mode: 'sp', ws: null, id: 0, name: 'Hráč', gm: 'dm', map: 'base', limit: 20, players: new Map(), inMatch: false,
   sendT: 0, snapT: 0, boardT: 0, infoT: 0, eidN: 1, pidN: 1, hosts: [], ips: [], port: 27777,
@@ -4860,7 +4860,7 @@ function animateEnemy(e, sp, dt) {
     e.legs[i].rotation.x = (i ? -step : step) * 0.55;
     e.knees[i].rotation.x = Math.max(0, Math.sin(e.phase + (i ? Math.PI : 0) + 1.6)) * 0.9 * amp;
   }
-  if (e.type !== 'boss') e.arms[0].sh.rotation.x = -0.2 - step * 0.4;
+  if (e.type !== 'boss') e.arms[0].sh.rotation.x = -0.2 - step * 0.07;
   if (e.core) {
     const pulse = 1 + Math.sin(e.motionTime * 6) * 0.15;
     e.core.scale.set(e.coreS[0] * pulse, e.coreS[1] * pulse, e.coreS[2]);
@@ -5874,6 +5874,19 @@ const HEAD_BOX = { Soldier: [[0, 2.1, 0.22], [0.9, 0.82, 0.9]], Enemy: [[0, 1.95
   const L = new GLTFLoader(); let n = 0;
   for (const k of ['Soldier', 'Enemy', 'Hazmat']) L.load('models/' + k + '.glb', (g) => {
     g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
+    // Držení zbraně z prvního snímku. Nohy a pohyb těla dál řídí původní klip.
+    const aim = THREE.AnimationClip.findByName(g.animations, 'Idle_Shoot');
+    const armTrack = t => /(?:UpperArm|LowerArm|Hand|Shoulder)[LR]\./.test(t.name);
+    const grip = aim.tracks.filter(armTrack).map(t => {
+      const pose = t.clone();
+      pose.times = t.times.slice(0,1);
+      pose.values = t.values.slice(0,t.getValueSize());
+      return pose;
+    });
+    for (const clip of g.animations) {
+      if (['Idle_Shoot','Walk_Shoot','Run_Shoot','Jump_Idle'].includes(clip.name))
+        clip.tracks = clip.tracks.filter(t => !armTrack(t)).concat(grip);
+    }
     CHAR.src[k] = g;
     if (++n < 3) return;
     // měřítko podle výšky hlavy v klidové póze (hlava ≈ 1,62 m)
