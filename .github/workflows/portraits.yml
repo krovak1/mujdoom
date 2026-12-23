@@ -27,18 +27,18 @@ jobs:
               await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('game/game.js','utf8')+`
                 window.photo=id=>{
                   const studio=new THREE.Scene(), lens=new THREE.PerspectiveCamera(36,1.25,0.05,20);
-                  lens.position.set(0,1.44,4.35);
+                  lens.position.set(0,1.58,4.25);
                   const key=new THREE.DirectionalLight(0xffdfb8,2.7), rim=new THREE.DirectionalLight(0x9ce1ff,4.6);
                   key.position.set(3,5,4);rim.position.set(-3,2,-2);
                   studio.add(key,rim,new THREE.HemisphereLight(0xdcecff,0x9c928a,1.5));
                   const view=new THREE.WebGLRenderer({alpha:true,antialias:true});
                   view.setSize(1600,1280);
-                  const ids=[id,...Object.keys(AVATARS).filter(k=>k!==id)].slice(0,3);
+                  const ids=[id,...['Alien','Soldier','Hazmat','Enemy'].filter(k=>k!==id)].slice(0,3);
                   ids.forEach((k,i)=>{
                     const a=buildSoldier(1,suitColors[k],null,k);
-                    a.setGun([1,0,2,0][i]);a.mixer.update(0);
-                    a.g.position.set([.03,-1.23,1.32,-.61][i],i===3?.6:0,[.45,-1,-1.25,-2.5][i]);
-                    a.g.rotation.y=[-.22,-.48,.46,-.08][i];
+                    a.mixer.stopAllAction();a.acts.Idle.play();a.mixer.update(.1);a.weap[a.gun].visible=false;
+                    a.g.position.set([0,-1.39,1.39][i],k==='Alien'?-.22:0,[.45,-.48,-.48][i]);
+                    a.g.rotation.y=[-.12,.38,-.38][i];
                     studio.add(a.g);
                   });
                   view.render(studio,lens);
