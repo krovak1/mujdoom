@@ -557,7 +557,7 @@ function lockPointer() {
 }
 function lockFailed() { if (G.state === 'starting') { G.state = 'paused'; showOverlay('pause'); } }
 document.addEventListener('pointerlockerror', lockFailed);
-function showOverlay(id) { $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
+function showOverlay(id) { if(id==='menu') updateMenuPhoto(); $('pauseMP').classList.toggle('hidden', !isMP()); ['menu', 'pause', 'gameover', 'upgrade', 'mp'].forEach((o) => $(o).classList.toggle('hidden', o !== id)); }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (locked) { if (G.state === 'paused' || G.state === 'starting') { G.state = 'playing'; showOverlay(null); $('hud').classList.remove('hidden'); } }
@@ -645,7 +645,7 @@ function loop(now) {
   let dt = realDt;
   if (G.slowmo > 0) { G.slowmo -= realDt; dt *= G.slowmo > 0.5 ? 0.3 : 0.3 + (0.5 - G.slowmo) * 1.4; }
   worldT += dt;
-  if (G.state==="menu" && !$("menu").classList.contains("hidden") && !NET.inMatch) { renderHangar(worldT,realDt); SFX.updateMusic(0.18); return; }
+  if (G.state==="menu" && !$("menu").classList.contains("hidden") && !NET.inMatch) { SFX.updateMusic(0.18); return; }
   const playing = G.state === 'playing';
   const mp = isMP() && NET.inMatch && G.state !== 'menu';
   if (playing || G.state === 'dead' || mp) {

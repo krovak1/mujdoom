@@ -1,60 +1,48 @@
-name: Menu portraits
+name: Static menu
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/portraits.yml']
-  workflow_dispatch:
+    paths: ['game/squad.webp', 'game/index.html', 'game/style.css', '.github/workflows/portraits.yml']
 permissions:
   contents: read
 jobs:
-  photos:
+  menu:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: |
+          sh src/build.sh && git diff --exit-code game/game.js
           npm install --prefix /tmp/preview playwright-core@1.51.1
           python3 -m http.server 8111 --bind 127.0.0.1 &
           mkdir shots
           node <<'JS'
           const {chromium}=require('/tmp/preview/node_modules/playwright-core');
-          const fs=require('fs');
           (async()=>{
-            const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
-            try {
-              const p=await browser.newPage();
-              p.on('pageerror',e=>console.log(e.stack));
-              await p.addInitScript(()=>window.requestAnimationFrame=()=>0);
-              await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('game/game.js','utf8')+`
-                window.photo=id=>{
-                  const studio=new THREE.Scene(), lens=new THREE.PerspectiveCamera(36,1.25,0.05,20);
-                  lens.position.set(0,1.58,4.25);
-                  const key=new THREE.DirectionalLight(0xffdfb8,2.7), rim=new THREE.DirectionalLight(0x9ce1ff,4.6);
-                  key.position.set(3,5,4);rim.position.set(-3,2,-2);
-                  studio.add(key,rim,new THREE.HemisphereLight(0xdcecff,0x9c928a,1.5));
-                  const view=new THREE.WebGLRenderer({alpha:true,antialias:true});
-                  view.setSize(1600,1280);
-                  const ids=[id,...['Alien','Soldier','Hazmat','Enemy'].filter(k=>k!==id)].slice(0,3);
-                  ids.forEach((k,i)=>{
-                    const a=buildSoldier(1,suitColors[k],null,k);
-                    a.mixer.stopAllAction();a.acts.Idle.play();a.mixer.update(.1);a.weap[a.gun].visible=false;
-                    a.g.position.set([0,-1.39,1.39][i],k==='Alien'?-.22:0,[.45,-.48,-.48][i]);
-                    a.g.rotation.y=[-.12,.38,-.38][i];
-                    studio.add(a.g);
-                  });
-                  view.render(studio,lens);
-                  const data=view.domElement.toDataURL('image/webp',.94).split(',')[1];
-                  view.dispose();return data;
-                }`}));
+            const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try{
+              const p=await b.newPage({viewport:{width:1280,height:720}});
+              const errors=[];
+              p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
               await p.goto('http://127.0.0.1:8111/game/');
-              await p.waitForFunction(()=>window.__mujdoom?.dbg.CHAR.ready,null,{polling:200});
-              for(const id of ['Soldier','Hazmat','Enemy','Alien']){
-                const data=await p.evaluate(id=>window.photo(id),id);
-                fs.writeFileSync('shots/'+id+'.webp',Buffer.from(data,'base64'));
+              await p.waitForSelector('#menu img#hero');
+              for(const id of ['Soldier','Enemy','Hazmat','Alien']){
+                await p.click('#profile');
+                await p.click('[data-avatar="'+id+'"]');
+                await p.click('#mpBack');
+                await p.evaluate(async id=>{
+                  const el=document.querySelector('#hero');
+                  await el.decode();
+                  if(!el.src.endsWith("/squad.webp") || document.querySelector('#menu canvas'))throw Error(id);
+                },id);
+                await p.screenshot({path:'shots/'+id+'.png'});
               }
-            }finally{await browser.close()}
+              await p.setViewportSize({width:390,height:844});
+              await p.screenshot({path:'shots/mobile.png'});
+              if(errors.length)throw Error(errors.join());
+            }finally{await b.close()}
           })();
           JS
       - uses: actions/upload-artifact@v4
         with:
-          name: portraits
+          name: menu
           path: shots/

@@ -888,39 +888,26 @@ function mpError(t) { $('mpErr').textContent = t; $('mpErr').classList.remove('h
   addEventListener('keyup', (e) => { if (e.code === 'Tab') $('board').classList.add('hidden'); });
 }
 
-let hangar;
-function renderHangar(time,dt) {
-  const canvas=$('hero'), w=canvas.clientWidth,h=canvas.clientHeight;
+function updateMenuPhoto() {
   const id=avatarId(settings.avatar);
-  if($('callSign').textContent!==NET.name) $('callSign').textContent=NET.name;
-  if($('roleName').textContent!==AVATARS[id]) $('roleName').textContent=AVATARS[id];
-  if(!w || !h || !CHAR.ready) return;
-  if(!hangar){
-    const studio=new THREE.Scene(), lens=new THREE.PerspectiveCamera(36,1,0.05,15);
-    const key=new THREE.DirectionalLight(0xffdfb8,2.4), rim=new THREE.DirectionalLight(0x9ce1ff,4);
-    key.position.set(3,5,4); rim.position.set(-3,2,-2);
-    studio.add(key,rim,new THREE.HemisphereLight(0xdcecff,0x9c928a,1.45));
-    const view=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
-    view.setPixelRatio(Math.min(devicePixelRatio,1.5));
-    hangar={studio,lens,view,actors:new Map()};
-  }
-  const {studio,lens,view,actors}=hangar;
-  if(hangar.width!==w || hangar.height!==h){
-    hangar.width=w; hangar.height=h;
-    view.setSize(w,h,false);
-    lens.aspect=w/h; lens.updateProjectionMatrix();
-    lens.position.set(0,1.43,Math.max(4.3,3.3/lens.aspect));
-  }
-  if(!actors.has(id)) actors.set(id,buildSoldier(1,suitColors[id],null,id));
-  const actor=actors.get(id);
-  if(hangar.actor!==actor){
-    if(hangar.actor) studio.remove(hangar.actor.g);
-    studio.add(actor.g); hangar.actor=actor;
-  }
-  actor.mixer.update(dt);
-  actor.g.rotation.y=-0.34+0.12*Math.sin(time*0.68);
-  view.render(studio,lens);
+  $('callSign').textContent=NET.name;
+  $('roleName').textContent=AVATARS[id];
 }
+updateMenuPhoto();
+$('characters').onclick=()=>{
+  $('btnMP').click();
+  $('roster').querySelector('[aria-pressed=true]')?.focus();
+};
+addEventListener('keydown',e=>{
+  if(e.repeat || G.state!=='menu' || $('menu').classList.contains('hidden')) return;
+  if(e.code==='Escape'){
+    const open=document.querySelector('#menu details[open]');
+    if(open) open.open=false;
+    else $('preferences').click();
+  } else if(e.code==='Space' && e.target===document.body){
+    e.preventDefault(); $('btnStart').click();
+  }
+});
 $('profile').onclick=()=>$('btnMP').click();
 $('preferences').onclick=()=>{
   const panel=document.querySelector('#menu details');

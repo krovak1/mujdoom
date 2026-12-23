@@ -242,33 +242,43 @@ html.touch .menuSection .controls{display:none}
 #roster button:hover,#roster button:focus-visible{outline:2px solid #ffc85b}
 @media(max-height:550px){#roster{max-width:330px;margin:8px auto}#roster canvas{max-height:48px;object-fit:contain}}
 
-html body #menu{--rail:clamp(310px,31vw,560px);justify-content:flex-start;align-items:flex-start;padding:0;background:#17232e url(hangar.webp) 60% center/cover}
-#hero{position:fixed;right:0;top:0;width:calc(100% - var(--rail));height:100%;pointer-events:none}
-html body #menu .card{position:relative;width:var(--rail);min-height:100%;display:flex;flex-direction:column;justify-content:center;margin:0;padding:7vh 3vw;text-align:left;background:linear-gradient(120deg,#0b1118f7,#1c2832da);border:0;border-right:1px solid #ffffff3b;border-radius:0;backdrop-filter:blur(13px)}
-html body #menu h1{display:flex;align-items:center;gap:.45em;font:1000 clamp(26px,2.25vw,43px)/1 Arial,sans-serif;letter-spacing:.025em;color:#e5e9ec;text-shadow:0 3px 14px #0005;margin:0 0 3vh;padding:0 0 4vh;border-bottom:1px solid #ffffff42}
-#menu h1 svg{width:2em}
-#menu #btnStart,#menu #btnMP,#menu details summary{box-sizing:border-box;display:flex;align-items:center;width:100%;gap:14px;min-height:clamp(43px,7.3vh,84px);padding:0 6%;font:700 clamp(14px,1.33vw,24px) Arial;letter-spacing:.02em;border:0;background:none;color:#e0e5e8;box-shadow:none;margin:0;border-radius:7px}
-#menu #btnStart{background:linear-gradient(120deg,#ffb51c,#f99e04);color:#171409;box-shadow:inset 0 0 0 2px #ffd067,0 0 22px #ffa40444;margin-bottom:1vh}
-#menu #btnStart:hover{filter:brightness(1.13)}
-#menu .btn svg{width:1.28em;height:1.28em}
-#menu button b{display:none}
-#menu #btnMP:hover,#menu summary:hover,#menu .mapSwitch button:hover,#menu .identity button:hover{color:#ffb322;background:#ffffff0d}
-#menu .mapSwitch{display:flex;border-block:1px solid #ffffff26}
-#menu .mapSwitch button{margin:0;padding:6px 12px;border:0;background:none;color:#ffc04a;box-shadow:none;cursor:pointer;font-size:24px}
-#menu .mapSwitch .mapBtn{flex:1;font-size:13px;letter-spacing:.05em;color:white;padding:6px 0}
-#menu details{border:none;background:none;margin:0;padding:0}
-#menu details summary:before{content:'⚙';font:1.35em Arial;width:1em;text-align:center}
+html body #menu{background:#0d1922;padding:0;display:block;overflow:hidden;font-family:Arial,sans-serif}
+#hero{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+html body #menu .card{position:absolute;top:53%;transform:translateY(-50%);left:4%;margin:0;width:22%;max-height:76%;overflow:auto;background:linear-gradient(110deg,#081b28f7,#12212ee6);padding:clamp(8px,1.45vw,32px);border:2px solid #7998a8;box-shadow:inset 0 0 0 4px #0f1d29,inset 0 0 0 5px #446274;border-radius:14px;display:grid;gap:1vh;text-align:left;scrollbar-width:thin}
+#menu .card:before,#menu .card:after{content:'';position:absolute;left:30%;width:40%;height:3px;top:0;background:#6afaff;box-shadow:0 0 12px cyan}
+#menu .card:after{top:auto;bottom:0}
+#menu .card>.btn,#menu .menuSection summary,#menu .mapSwitch{display:flex;align-items:center;gap:1vw;width:100%;box-sizing:border-box;min-height:7vh;background:linear-gradient(110deg,#203847,#192d3c);border:1px solid #56788a;border-radius:3px;color:#eef6fa;font:bold clamp(11px,1.22vw,26px) Arial;letter-spacing:.015em;cursor:pointer;margin:0;padding:0 6%;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
+#menu .card>.btn:hover,#menu summary:hover,#menu .mapSwitch:hover,#menu button:focus-visible{background:#30566a;color:#fff}
+#menu .btn svg{width:1.55em;height:1.55em;color:#a6d9eb}
+#menu button b{margin-left:auto;color:#80faff;font-size:1.5em}
+#menu #btnStart{background:linear-gradient(110deg,#854319,#49321e);color:#fff3ce;border:2px solid #ffb346;box-shadow:inset 0 0 15px #ffa63866}
+#menu #btnStart:hover{background:#a45916}
+#menu #btnStart svg,#menu footer kbd{color:#ffbf59}
+#menu .mapSwitch{padding:0;gap:0}
+#menu .mapSwitch button{background:none;border:0;margin:0;box-shadow:none;padding:0 .6vw;color:#a6d9eb;cursor:pointer;font-size:1.65em}
+#menu .mapSwitch .mapBtn{flex:1;font-size:.86em;letter-spacing:0;padding:0;color:white}
+#menu details{background:none;margin:0;padding:0;border:none}
+#menu details summary:before{content:'⚙';color:#a6d9eb;font:1.5em Arial;width:1em}
 #menu details+details summary:before{content:'⌨'}
-#menu details[open]{background:#09141d96;padding-bottom:15px}
+#menu .card:has(details[open]){width:min(430px,93%);z-index:3}
 #menu .set .btn{max-width:100%;white-space:normal;padding:8px;font-size:12px}
-#menu #bestNote,#menu .identity{background:#46525b60;border:1px solid #ffffff38;border-radius:9px;color:#eef3f6;display:flex;align-items:center}
-#menu #bestNote{margin:3vh 0 0;font:700 clamp(14px,1vw,20px) Arial;padding:1.25vh 5%;gap:15px}
-#bestNote:before{content:'★';font-size:1.65em;color:#ffcc74}
-#menu footer{margin-top:5vh;font:12px Arial;color:#abb9c5;letter-spacing:.08em}
-#menu footer:first-letter{color:#68db94}
-#menu .identity{position:fixed;right:3vw;top:4vh;background:#10171eda;z-index:1}
-#menu .identity button{cursor:pointer;text-align:left;color:#fff;font:bold 16px Arial;border:none;background:none;padding:10px 16px}
-#menu .identity small{display:block;color:#bbc8d3;font-weight:400;margin-top:3px}
-#menu .identity #preferences{font-size:25px;border-left:1px solid #ffffff30}
-@media(max-height:500px){html body #menu .card{padding-block:12px}#menu footer,#menu #bestNote{display:none}html body #menu h1{font-size:20px;padding-bottom:8px;margin-bottom:8px}}
-@media(max-width:620px) and (orientation:portrait){html body #menu{--rail:100%;padding-top:35vh;box-sizing:border-box}#hero{height:39vh}html body #menu .card{padding:18px 7vw;min-height:65vh}html body #menu h1{font-size:21px;padding-bottom:10px;margin-bottom:10px}#menu .identity{top:8px;right:5px}#menu .identity button{font-size:12px;padding:6px}#menu .identity #preferences{display:none}}
+#menu .identity,#menu #bestNote,#menu footer{position:absolute;right:3%;top:5%;display:flex;align-items:center;background:#091b29e8;color:#fff;border:1px solid #7092a3}
+#menu .identity button{cursor:pointer;background:none;border:0;color:white;font:bold clamp(12px,1.2vw,24px) Arial;text-align:left;padding:.8vh 1vw}
+#menu .identity #preferences{font-size:1.6em;border-left:1px solid #587487}
+#menu .identity small{display:block;color:#81edff;margin-top:3px}
+#menu #bestNote{top:14%;font-weight:bold;font-size:clamp(11px,1.1vw,22px);padding:.6vh 1vw;color:#ffd280}
+#bestNote:before{content:'★';margin-right:.5em}
+#menu footer{inset:auto 0 0;justify-content:space-between;padding:1.3vh 2vw;color:#b9d1da;font-size:clamp(10px,1.08vw,21px);text-transform:uppercase}
+#menu footer strong{color:white}
+@media(min-aspect-ratio:2/1){#hero{object-fit:contain}}
+@media(max-aspect-ratio:4/3){
+ #hero{height:auto;object-fit:contain}
+ html body #menu .card{top:min(55vw,52%);transform:none;width:94%;left:3%;max-height:45%;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:12px}
+ #menu .card:has(details[open]){width:94%;grid-template-columns:1fr;max-height:80%;top:12%}
+ #menu #bestNote{top:36vw;display:none}
+ #menu .identity{top:2vw;right:2vw}
+ #menu .identity #preferences,#menu footer strong{display:none}
+ #menu .card>.btn,#menu .menuSection summary,#menu .mapSwitch{min-height:clamp(36px,6vh,56px);font-size:clamp(11px,2.4vw,16px)}
+}
+@media(max-height:500px){#menu #bestNote{display:none}#menu .card>.btn,#menu .menuSection summary,#menu .mapSwitch{min-height:9vh}}
+html.touch #menu footer strong{display:none}
