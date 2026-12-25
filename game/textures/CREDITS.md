@@ -25,3 +25,7 @@ Rock surfaces and skies (tone-mapped upper hemispheres exported to WebP in two r
 * https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
 * https://polyhaven.com/a/kloppenheim_06_puresky
 * https://polyhaven.com/a/qwantani_dusk_2_puresky
+
+Map „Dům na louce“ (project krovak1/zahrada), files `zahrada_*`
+* Surfaces, trees and furniture from Poly Haven, CC0: https://polyhaven.com/a/jacaranda_tree, /island_tree_01, /fir_sapling_medium, /dining_chair_02, /modern_arm_chair_01, /modern_coffee_table_01, /modern_wooden_cabinet, /outdoor_table_chair_set_01, /covered_car
+* Wood of the cabin, plywood and OSB: own photographs

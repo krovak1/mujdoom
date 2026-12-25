@@ -1,0 +1,36 @@
+name: Mapa Dům na louce
+on:
+  pull_request:
+  push:
+    branches: [main, developer]
+    paths: ['src/**', 'tests/zahrada.js', 'tests/mall.js', '.github/workflows/zahrada.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh src/build.sh && git diff --exit-code game/game.js
+          node tests/movement.cjs
+          node tests/sound.cjs
+          npm install --prefix /tmp/preview playwright-core@1.51.1
+          python3 -m http.server 8111 --bind 127.0.0.1 &
+          node <<'JS'
+          const {chromium}=require('/tmp/preview/node_modules/playwright-core'),fs=require('fs');
+          (async()=>{
+            const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try{
+              const p=await b.newPage({viewport:{width:640,height:360}});
+              p.on('pageerror',e=>{console.log(e.stack);process.exitCode=1});
+              await p.addInitScript(()=>{window.requestAnimationFrame=f=>{if(f.name==='loop')window.frameGame=f}});
+              await p.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:['game/game.js','tests/zahrada.js','tests/mall.js'].map(f=>fs.readFileSync(f,'utf8')).join(';')}));
+              await p.goto('http://127.0.0.1:8111/game/');
+              await p.waitForFunction(()=>window.frameGame&&window.zahradaTest&&window.mallTest,null,{polling:200});
+              await p.evaluate(()=>window.mallTest());
+              console.log(await p.evaluate(()=>window.zahradaTest()));
+            }finally{await b.close()}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS

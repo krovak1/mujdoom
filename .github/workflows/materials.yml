@@ -1,0 +1,13 @@
+name: Verify menu workflow
+on:
+  push:
+    branches: [developer]
+    paths: ['.github/workflows/materials.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git grep -l 'Menu overlaps squad' -- '.github/workflows/*.yml' | grep -v materials.yml

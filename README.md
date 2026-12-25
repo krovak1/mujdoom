@@ -11,6 +11,7 @@ Verze 3.0 přidává nový HUD s ukazateli zdraví, vesty, munice, radarem a dot
 
 Pro společnou hru použijte na všech zařízeních stejnou verzi. Stabilní vydání zůstává na větvi `main`.
 
+- Nová mapa **Dům na louce**: rodinný dům s patrem, chata, kurník, včelín, hřiště, sad a pole s traktorem. Šedivci a Lovci za tebou dojdou po schodech až do ložnice, Kolos a Vládce čekají venku. Model pochází z projektu [zahrada](https://github.com/krovak1/zahrada).
 - **Singleplayer** nabízí výběr mapy, obtížnosti a režimu. V Invazi získáš další zbraně vylepšováním. V Náporu je máš od začátku a nepřátelé přicházejí v kratších intervalech.
 - **Multiplayer** má vlastní volbu mapy, režimu, limitu a obtížnosti kooperace. Vybrat si můžeš Vojáka, Žoldáka, Chemika nebo Ufouna.
 - Výstřel nebo blízký výbuch odpálí červený sud se žlutými pruhy. Na bedny a nízké překážky vyskočíš mezerníkem. Granát může zranit a odhodit i tebe.

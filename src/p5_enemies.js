@@ -86,15 +86,16 @@ function spawnReach(x, z) { // jen místa, kam se dá z výchozího bodu mapy do
   if (navDirty || REACH_KEY !== MAP.id + ':' + colliders.length) { REACH = reachableCells(); REACH_KEY = MAP.id + ':' + colliders.length; }
   const c = navCell(x, z); return c >= 0 && REACH[c] === 1;
 }
+const outdoors = (x, z) => !MAP.upper || groundAt(x, z, 999) <= H(x, z) + 0.3; // paprsek nesmí skrz střechu
 function findSpawnSpot() {
   const tgs = netTargets(), base = tgs.length ? pick(tgs).pos : P.pos;
   const small = BOUND < 120;
   for (let k = 0; k < 120; k++) {
     const a = rand(0, Math.PI * 2), d = small ? rand(25, 90) : rand(40, 110);
     const x = base.x + Math.cos(a) * d, z = base.z + Math.sin(a) * d;
-    if (spotFree(x, z, 1.6) && spawnReach(x, z) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
+    if (spotFree(x, z, 1.6) && outdoors(x, z) && spawnReach(x, z) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
   }
-  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && spawnReach(x, z) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
+  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && outdoors(x, z) && spawnReach(x, z) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
   return [0, 0];
 }
 function requestSpawn(type) {
@@ -215,15 +216,18 @@ function alertNoise() { for (const e of enemies) if (!e.dead && e.seenT === 0) e
 
 
 /* ---------- navigace: mřížka + flow field k hráči ---------- */
-const NAV = { cell: 1, n: 0, half: 0, blocked: null, dist: null, queue: null, t: 0, pcell: -1 };
+const NAV = { cell: 1, n: 0, base: 0, up: null, link: null, path: null, half: 0, blocked: null, dist: null, queue: null, t: 0, pcell: -1 };
 function buildNav() {
   navDirty = false;
-  const cell = BOUND < 120 ? 1 : 2, n = Math.ceil((BOUND * 2) / cell) + 2;
-  NAV.cell = cell; NAV.n = n; NAV.half = BOUND + cell;
+  // Patro (MAP.upper) leží v poli za okrajem mapy: řádky od NAV.base výš. S přízemím ho spojuje NAV.link na schodech.
+  const U = MAP.upper, cell = U ? 0.5 : BOUND < 120 ? 1 : 2, base = Math.ceil((BOUND * 2) / cell) + 2, n = base + (U ? Math.ceil((U.x1 - U.x0) / cell) + 2 : 0);
+  NAV.cell = cell; NAV.n = n; NAV.half = BOUND + cell; NAV.base = base; NAV.up = U || null;
+  NAV.link = U ? new Int32Array(n * n).fill(-1) : null; NAV.path = U ? new Map() : null;
   NAV.height = new Float32Array(n * n);
   NAV.blocked = new Uint8Array(n * n); NAV.dist = new Int32Array(n * n); NAV.queue = new Int32Array(n * n);
-  const r = 0.55;
+  const r = U ? 0.3 : 0.55;
   for (const c of colliders) {
+    if (U && c.kind === 'stairs') continue; // po schodech vede vlastní cesta
     if (c.top - H(c.x, c.z) < 0.5) continue; // nízké věci se dají překročit
     if (c.bottom !== undefined && c.bottom - H(c.x, c.z) > 1.9) continue; // plošiny – dá se projít pod nimi
     const ex = (c.t === 'c' ? c.r : c.hw) + r, ez = (c.t === 'c' ? c.r : c.hd) + r;
@@ -240,28 +244,81 @@ function buildNav() {
     NAV.height[i * n + j] = H(x, z);
     if (Math.abs(x) > BOUND - 0.5 || Math.abs(z) > BOUND - 0.5) NAV.blocked[i * n + j] = 1;
   }
+  if (U) buildUpperNav(U);
   NAV.pcell = -1; NAV.pkey = ''; NAV.t = 0;
 }
-const navCell = (x, z) => { const i = Math.floor((x + NAV.half) / NAV.cell), j = Math.floor((z + NAV.half) / NAV.cell); return i < 0 || j < 0 || i >= NAV.n || j >= NAV.n ? -1 : i * NAV.n + j; };
+function buildUpperNav(U) {
+  const { n, cell, half, base, blocked, height, link, path } = NAV, r = 0.3;
+  const inHole = (x, z) => x > U.hole[0] && x < U.hole[1] && z > U.hole[2] && z < U.hole[3];
+  for (let i = base; i < n; i++) for (let j = 0; j < n; j++) {
+    const k = i * n + j, x = navX(k), z = navZ(k);
+    height[k] = U.y; blocked[k] = 1;
+    if (x < U.x0 || x > U.x1 || z < U.z0 || z > U.z1 || inHole(x, z) || groundAt(x, z, U.y + 0.1) < U.y - 0.1) continue;
+    blocked[k] = colliders.some((c) => c.top > U.y + 0.5 && (c.bottom === undefined || c.bottom < U.y + 1.6) && touchesFootprint(c, x, z, r)) ? 1 : 0;
+  }
+  // Průchod dveřmi: buňky se odblokují a cíl kroku leží přesně v ose dveří.
+  for (const [dx, dz, ux, uz, w, y] of ZAHRADA.dvere) {
+    if (w < 0.5) continue;
+    for (let t = -0.75; t <= 0.76; t += 0.125) {
+      const x = dx - uz * t, z = dz + ux * t, k = navCell(x, z, y); if (k < 0) continue;
+      blocked[k] = 0; if (Math.abs(t) < 0.45) path.set(k, [x, z]);
+    }
+  }
+  // Schody: cesta středem ramen, výška podle stupňů.
+  let y = 0, prev = -1;
+  for (let i = 1; i < U.stairs.length; i++) {
+    const [ax, az] = U.stairs[i - 1], [bx, bz] = U.stairs[i], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.05);
+    for (let s = 0; s <= m; s++) {
+      const x = ax + (bx - ax) * s / m, z = az + (bz - az) * s / m, k = navCell(x, z, 0);
+      y = Math.max(y, groundAt(x, z, y + 0.1));
+      if (k !== prev) { blocked[k] = 0; path.set(k, [x, z]); height[k] = y; prev = k; }
+    }
+  }
+  const top = navCell(U.top[0], U.top[1], U.y); blocked[top] = 0; link[prev] = top; link[top] = prev;
+}
+const navX = (c) => { const i = Math.floor(c / NAV.n); return NAV.up && i >= NAV.base ? NAV.up.x0 + (i - NAV.base + 0.5) * NAV.cell : (i + 0.5) * NAV.cell - NAV.half; };
+const navZ = (c) => (c % NAV.n + 0.5) * NAV.cell - NAV.half;
+// Sousední buňka ve směru k (0–7), k = 8 je spojka mezi přízemím a patrem.
+function navNext(c, k) {
+  if (k === 8) return NAV.link ? NAV.link[c] : -1;
+  const n = NAV.n, i = (c / n | 0) + DIRS8[k][0], j = c % n + DIRS8[k][1];
+  if (i < 0 || j < 0 || i >= n || j >= n) return -1;
+  const id = i * n + j;
+  return navStep(c, id) ? id : -1;
+}
+function navAim(c, next, x, z, out) { // směr ke středu buňky, ve dveřích a na schodech k jejich ose
+  const p = NAV.path?.get(next);
+  out.set((p ? p[0] : navX(next)) - x, 0, (p ? p[1] : navZ(next)) - z);
+  const l = out.length(); if (l < 1e-4) return null;
+  return out.divideScalar(l);
+}
+const navCell = (x, z, y = 0) => {
+  const U = NAV.up;
+  if (U && y > U.y - 0.6 && x > U.x0 && x < U.x1 && z > U.z0 && z < U.z1 && !(x > U.hole[0] && x < U.hole[1] && z > U.hole[2] && z < U.hole[3]))
+    return (NAV.base + Math.floor((x - U.x0) / NAV.cell)) * NAV.n + Math.floor((z + NAV.half) / NAV.cell);
+  const i = Math.floor((x + NAV.half) / NAV.cell), j = Math.floor((z + NAV.half) / NAV.cell); return i < 0 || j < 0 || i >= NAV.base || j >= NAV.n ? -1 : i * NAV.n + j; };
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 function freeCellNear(c) {
   const n = NAV.n, B = NAV.blocked;
   if (c < 0) return -1; if (!B[c]) return c;
   const si = Math.floor(c / n), sj = c % n;
-  for (let rr = 1; rr < 6; rr++) for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) return i * n + j; }
+  for (let rr = 1; rr < 6; rr++) for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j] && (i >= NAV.base) === (si >= NAV.base)) return i * n + j; }
   return -1;
 }
 // Stejná pravidla při hledání cesty i při provádění kroku.
 function navStep(c, next) {
   const { n, blocked, height, cell } = NAV;
-  if (blocked[next] || Math.abs(height[c] - height[next]) > 0.8 * cell) return false;
+  if (blocked[next]) return false;
+  const stairs = NAV.path && NAV.path.has(c) && NAV.path.has(next);
+  if (Math.abs(height[c] - height[next]) > (stairs ? 0.75 : 0.8 * cell)) return false;
+  if (stairs) return true;
   const dz = next % n - c % n;
   if (!dz || next - c === dz) return true;
   return !blocked[c + dz] && !blocked[next - dz];
 }
 function updateFlow() { // BFS ze všech živých hráčů zároveň → každý ufoun jde k nejbližšímu
   const n = NAV.n, Dd = NAV.dist, Q = NAV.queue;
-  const starts = [...new Set(netTargets().map((t) => freeCellNear(navCell(t.pos.x, t.pos.z))).filter((c) => c >= 0))];
+  const starts = [...new Set(netTargets().map((t) => freeCellNear(navCell(t.pos.x, t.pos.z, t.pos.y))).filter((c) => c >= 0))];
   if (!starts.length) { NAV.pkey = ''; Dd.fill(-1); return; }
   const key = starts.join(',');
   if (key === NAV.pkey) return;
@@ -270,30 +327,23 @@ function updateFlow() { // BFS ze všech živých hráčů zároveň → každý
   let qh = 0, qt = 0;
   for (const c of starts) { Dd[c] = 0; Q[qt++] = c; }
   while (qh < qt) {
-    const c = Q[qh++], ci = (c / n) | 0, cj = c - ci * n, nd = Dd[c] + 1;
-    for (let k = 0; k < 8; k++) {
-      const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
-      if (i < 0 || j < 0 || i >= n || j >= n) continue;
-      const id = i * n + j;
-      if (Dd[id] >= 0 || !navStep(c, id)) continue;
+    const c = Q[qh++], nd = Dd[c] + 1;
+    for (let k = 0; k < 9; k++) {
+      const id = navNext(c, k);
+      if (id < 0 || Dd[id] >= 0) continue;
       Dd[id] = nd; Q[qt++] = id;
     }
   }
 }
-function flowDir(x, z, out) {
-  const n = NAV.n, c = navCell(x, z); if (c < 0) return null;
-  const ci = (c / n) | 0, cj = c - ci * n;
-  let best = NAV.dist[c] >= 0 && !NAV.blocked[c] ? NAV.dist[c] : 1e9, bi = -1, bj = -1;
-  for (let k = 0; k < 8; k++) {
-    const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
-    if (i < 0 || j < 0 || i >= n || j >= n) continue;
-    const d = NAV.dist[i * n + j];
-    if (d >= 0 && d < best && navStep(c, i * n + j)) { best = d; bi = i; bj = j; }
+function flowDir(x, z, out, y = 0) {
+  const c = navCell(x, z, y); if (c < 0) return null;
+  let best = NAV.dist[c] >= 0 && !NAV.blocked[c] ? NAV.dist[c] : 1e9, next = -1;
+  for (let k = 0; k < 9; k++) {
+    const id = navNext(c, k); if (id < 0) continue;
+    const d = NAV.dist[id];
+    if (d >= 0 && d < best) { best = d; next = id; }
   }
-  if (bi < 0) return null;
-  const tx = (bi + 0.5) * NAV.cell - NAV.half, tz = (bj + 0.5) * NAV.cell - NAV.half;
-  out.set(tx - x, 0, tz - z); const l = out.length(); if (l < 1e-4) return null;
-  return out.divideScalar(l);
+  return next < 0 ? null : navAim(c, next, x, z, out);
 }
 const _flow = new V3();
 
@@ -359,7 +409,7 @@ function updateEnemies(dt) {
     if (e.type === 'hunter') {
       e.leapCD -= dt;
       const zig = e.hasLos ? Math.sin(G.time * 3 + e.phase) * 0.6 : 0;
-      const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
+      const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow, gp.y);
       const bx = fl ? fl.x : pd.x, bz = fl ? fl.z : pd.z;
       mx = bx - bz * zig; mz = bz + bx * zig;
       if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, SFX.spatial(gp), 1.3); }
@@ -368,16 +418,16 @@ function updateEnemies(dt) {
       if (e.hasLos && dist < 1.2) spd = 0;
     } else {
       if (!e.hasLos || dist > e.prefer) {
-        const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
+        const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow, gp.y);
         if (fl) { mx = fl.x; mz = fl.z; } else { mx = pd.x; mz = pd.z; }
       }
       else if (dist < e.prefer * 0.45) { mx = -pd.x; mz = -pd.z; }
       else {
         e.strafeT -= dt; if (e.strafeT <= 0) { e.strafe *= -1; e.strafeT = rand(1, 2.6); }
         // Změň stranu ještě před nárazem do překážky.
-        const cell = navCell(gp.x, gp.z);
+        const cell = navCell(gp.x, gp.z, gp.y);
         const sideOpen = side => {
-          const next = navCell(gp.x - pd.z * side * NAV.cell, gp.z + pd.x * side * NAV.cell);
+          const next = navCell(gp.x - pd.z * side * NAV.cell, gp.z + pd.x * side * NAV.cell, gp.y);
           return cell >= 0 && next >= 0 && navStep(cell, next);
         };
         if (!sideOpen(e.strafe)) {
@@ -392,13 +442,14 @@ function updateEnemies(dt) {
     if (e.detourT > 0) { e.detourT -= dt; const c = Math.cos(e.detour), s = Math.sin(e.detour), tx = mx * c - mz * s; mz = mx * s + mz * c; mx = tx; }
     gp.x += (mx * spd + e.knock.x) * dt; gp.z += (mz * spd + e.knock.z) * dt;
     e.knock.multiplyScalar(1 - damp(6, dt));
-    collide(gp, e.r, gp.y);
+    // V domě se menší ufouni protáhnou dveřmi, Kolos a Vládce zůstanou venku.
+    collide(gp, NAV.up && e.T.h < 2 ? Math.min(e.r, 0.3) : e.r, gp.y);
     for (const o of enemies) {
       if (o === e || o.dead || o.T.fly) continue;
       const sx = gp.x - o.g.position.x, sz = gp.z - o.g.position.z, d2 = sx * sx + sz * sz, md = e.r + o.r + 0.2;
       if (d2 < md * md && d2 > 1e-6) { const d = Math.sqrt(d2), push = (md - d) * 0.5; gp.x += sx / d * push; gp.z += sz / d * push; }
     }
-    const gy = H(gp.x, gp.z);
+    const gy = NAV.up ? groundAt(gp.x, gp.z, gp.y + 0.06) : H(gp.x, gp.z);
     if (e.air) { e.vy -= 20 * dt; gp.y += e.vy * dt; if (gp.y <= gy) { gp.y = gy; e.air = false; } }
     else gp.y = gy;
     const moved = Math.hypot(gp.x - ox, gp.z - oz);
