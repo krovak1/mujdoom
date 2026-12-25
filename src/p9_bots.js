@@ -43,27 +43,19 @@ function botField(b, goalCell) {
   const g = freeCellNear(goalCell); if (g < 0) return;
   const q = NAV.queue; let h = 0, t = 0; q[t++] = g; d[g] = 0;
   while (h < t) {
-    const c = q[h++], i = Math.floor(c / n), j = c % n;
-    for (const [di, dj] of DIRS8) {
-      const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue;
-      const k = a * n + bb; if (d[k] >= 0 || !navStep(c, k)) continue;
-      d[k] = d[c] + 1; q[t++] = k;
-    }
+    const c = q[h++];
+    for (let k = 0; k < 9; k++) { const id = navNext(c, k); if (id < 0 || d[id] >= 0) continue; d[id] = d[c] + 1; q[t++] = id; }
   }
   b.gcell = goalCell;
 }
 const _bDir = new V3(), _bEye = new V3(), _bT = new V3(), _bE = new V3();
 function botMoveDir(b, pos, out) {
-  const n = NAV.n, d = b.field; out.set(0, 0, 0);
+  const d = b.field; out.set(0, 0, 0);
   if (!d) return false;
-  const c = navCell(pos.x, pos.z); if (c < 0) return false;
+  const c = navCell(pos.x, pos.z, pos.y); if (c < 0) return false;
   let best = -1, bd = d[c] >= 0 ? d[c] : 1e9;
-  const i = Math.floor(c / n), j = c % n;
-  for (const [di, dj] of DIRS8) { const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue; const k = a * n + bb; if (d[k] >= 0 && d[k] < bd && navStep(c, k)) { bd = d[k]; best = k; } }
-  if (best < 0) return false;
-  out.set((Math.floor(best / n) + 0.5) * NAV.cell - NAV.half - pos.x, 0, ((best % n) + 0.5) * NAV.cell - NAV.half - pos.z);
-  if (out.lengthSq() < 1e-6) return false;
-  out.normalize(); return true;
+  for (let k = 0; k < 9; k++) { const id = navNext(c, k); if (id >= 0 && d[id] >= 0 && d[id] < bd) { bd = d[id]; best = id; } }
+  return best >= 0 && !!navAim(c, best, pos.x, pos.z, out);
 }
 /* --- cíle: hráči soupeřů, v kooperaci ufouni --- */
 function botTargets(pl) {
@@ -93,8 +85,8 @@ function botThink(pl, dt) {
     let goal = null;
     if (ts.length) goal = ts[0].t.pos;
     else if (NET.spawns && NET.spawns.all.length && (b.roamT <= 0 || !b.goal)) { const s = NET.spawns.all[Math.floor(R() * NET.spawns.all.length)]; b.goal = new V3(s[0], 0, s[1]); b.roamT = 12; }
-    if (goal) { b.goal = b.goal || new V3(); b.goal.set(goal.x, 0, goal.z); }
-    if (b.goal) { const gc = navCell(b.goal.x, b.goal.z); if (b.fieldT <= 0 || !b.field || Math.abs(gc - b.gcell) > 2 * NAV.n + 2) { botField(b, gc); b.fieldT = 1.5 + R(); } }
+    if (goal) { b.goal = b.goal || new V3(); b.goal.set(goal.x, goal.y, goal.z); }
+    if (b.goal) { const gc = navCell(b.goal.x, b.goal.z, b.goal.y); if (b.fieldT <= 0 || !b.field || Math.abs(gc - b.gcell) > 2 * NAV.n + 2) { botField(b, gc); b.fieldT = 1.5 + R(); } }
   }
   // --- pohyb ---
   const speed = BDF().speed, dist = b.tgtO ? Math.hypot(b.tgtO.pos.x - pl.pos.x, b.tgtO.pos.z - pl.pos.z) : 1e9;
@@ -109,8 +101,8 @@ function botThink(pl, dt) {
   } else botMoveDir(b, pl.pos, _bDir);
   const ox = pl.pos.x, oz = pl.pos.z;
   pl.pos.x += _bDir.x * speed * dt; pl.pos.z += _bDir.z * speed * dt;
-  collide(pl.pos, 0.42, pl.pos.y);
-  const gy = groundAt(pl.pos.x, pl.pos.z, pl.pos.y + 0.5);
+  collide(pl.pos, NAV.up ? 0.3 : 0.42, pl.pos.y);
+  const gy = groundAt(pl.pos.x, pl.pos.z, pl.pos.y + (NAV.up ? 0.06 : 0.5));
   if (gy >= pl.pos.y - 0.05) { pl.pos.y = gy; b.vy = 0; } else { b.vy -= 22 * dt; pl.pos.y = Math.max(gy, pl.pos.y + b.vy * dt); }
   pl.vel.set((pl.pos.x - ox) / Math.max(dt, 1e-4), 0, (pl.pos.z - oz) / Math.max(dt, 1e-4));
   // zaseknutí → nový cíl

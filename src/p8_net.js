@@ -471,25 +471,23 @@ function startMatchLocal(m) {
 /* ---------- spawn body ---------- */
 function reachableCells() { // flood fill z výchozího místa mapy → jen místa, kam se dá dojít
   if (navDirty) buildNav();
-  const n = NAV.n, cell = NAV.cell, B = NAV.blocked, seen = new Uint8Array(n * n);
+  const n = NAV.n, seen = new Uint8Array(n * n);
   const s0 = freeCellNear(navCell(MAP.spawn[0], MAP.spawn[1]));
   if (s0 < 0) return seen;
   const q = [s0]; seen[s0] = 1;
-  const cx = (c) => (Math.floor(c / n) + 0.5) * cell - NAV.half, cz = (c) => ((c % n) + 0.5) * cell - NAV.half;
   while (q.length) {
-    const c = q.pop(), i = Math.floor(c / n), j = c % n, h0 = H(cx(c), cz(c));
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue;
-      const k = a * n + b; if (seen[k] || B[k]) continue;
-      if (Math.abs(H(cx(k), cz(k)) - h0) > 0.8 * cell) continue; // příliš strmé (skály, stěny kaňonu)
-      seen[k] = 1; q.push(k);
+    const c = q.pop();
+    for (let k = 0; k < 9; k++) {
+      if (k > 3 && k < 8) continue; // bez úhlopříček
+      const id = navNext(c, k); if (id < 0 || seen[id]) continue;
+      seen[id] = 1; q.push(id);
     }
   }
   return seen;
 }
 function computeSpawns() {
   const seen = reachableCells(), n = NAV.n, cell = NAV.cell, cells = [];
-  for (let k = 0; k < seen.length; k++) if (seen[k]) cells.push(k);
+  for (let k = 0; k < NAV.base * n; k++) if (seen[k]) cells.push(k);
   const pts = [], rr = mulberry32(99);
   for (let t = 0; t < 3000 && pts.length < 220 && cells.length; t++) {
     const c = cells[Math.floor(rr() * cells.length)];

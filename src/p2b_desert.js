@@ -402,9 +402,10 @@ function loadMap(id) {
   MAP.gen();
   if (MAP.detail) MAP.detail();
   const extra=id==='park'?[[10,7],[-11,-6],[22,-10],[-24,14],[8,-13],[-8,14]]:
-    id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:[];
+    id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:
+    id==='zahrada'?[[-12.5,18],[14.5,-9.5],[21,1.6],[-9.5,-14.5],[-19,-12],[6,18.5]]:[];
   for(const [x,z] of extra)if(spotFree(x,z,.65))barrel(x,z,true);
-  if(id!=='mall')mountainRange(id);
+  if(ridgeMaterials[id])mountainRange(id);
   dressMap();
   SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
