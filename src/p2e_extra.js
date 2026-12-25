@@ -376,7 +376,8 @@ const skies={
   park:['dikhololo_night',1,.75],
   desert:['kloofendal_48d_partly_cloudy_puresky',2,.60],
   base:['kloppenheim_06_puresky',3,.56],
-  mall:['qwantani_dusk_2_puresky',4,.53]
+  mall:['qwantani_dusk_2_puresky',4,.53],
+  zahrada:['kloofendal_48d_partly_cloudy_puresky',2,.60]
 };
 let skyEpoch=0,skyKey='',skyRequest=Promise.resolve();
 function syncPanorama(){

@@ -107,12 +107,14 @@ const SFX = (() => {
   const forward = new V3(), up = new V3();
   const weather = {
     mall: { cutoff: 280, volume: .012, echoHz: 2850 },
+    zahrada: { cutoff: 420, volume: 0.034, echoHz: 1500 },
     park:   { cutoff: 310, volume: 0.036, echoHz: 1250 },
     desert: { cutoff: 820, volume: 0.065, echoHz: 2300 },
     base:   { cutoff: 460, volume: 0.052, echoHz: 1550 },
   };
   const ENV = { // délka dozvuku, hlasitost dozvuku, zpoždění ozvěny, zpětná vazba ozvěny, hlasitost ozvěny
     mall: [1.65,.27,.135,.21,.14],
+    zahrada: [1.0, 0.18, 0.36, 0.16, 0.08], // louka s lesem v dálce
     park: [1.3, 0.22, 0.42, 0.18, 0.10],     // otevřený park v noci – měkký dozvuk
     desert: [1.0, 0.32, 0.16, 0.28, 0.16],   // ulice mezi domy – krátké odrazy
     base: [2.4, 0.3, 0.55, 0.38, 0.22],      // kaňon – dlouhá ozvěna od skal
@@ -127,7 +129,7 @@ const SFX = (() => {
     echoLp.frequency.setTargetAtTime(profile.echoHz, ctx.currentTime, 0.12);
     nextAmbient = ctx.currentTime + 1;
     // První odrazy přicházejí z obou stran před hlavní ozvěnou.
-    const spacing = { mall: .043, park: 0.075, desert: 0.036, base: 0.115 }[envId];
+    const spacing = { mall: .043, zahrada: 0.07, park: 0.075, desert: 0.036, base: 0.115 }[envId];
     reflections.forEach(({ delay, gain }, i) => {
       delay.delayTime.value = spacing * (i ? 1.37 : 1);
       gain.gain.value = (i ? 0.42 : 0.6) * ENV[envId][4];
@@ -589,6 +591,7 @@ for (const target of [composer.readBuffer, composer.writeBuffer]) {
 }
 const mistProfiles = {
   mall: { tint:0xaedaff, density:0.001, height:12, wind:0, light:0.45 },
+  zahrada: { tint: 0xdfeaf2, density: 0.0018, height: 6, wind: 0.7, light: 0.7 },
   park:   { tint: 0x829fc5, density: 0.006, height: 5, wind: 0.45, light: 0.48 },
   desert: { tint: 0xffdfad, density: 0.003, height: 8, wind: 2.2, light: 0.85 },
   base:   { tint: 0xe7a07a, density: 0.004, height: 11, wind: 0.8, light: 0.78 },
@@ -1440,10 +1443,12 @@ function stepSurface(p) {
     if (c.kind==='platform' || c.kind==='container' || c.kind==='car') return 'metal';
     if (c.kind==='crate' || c.kind==='bench') return 'wood';
     if (c.kind==='sand') return 'sand';
+    if (c.kind==='patro' || MAP.id==='zahrada' && c.kind==='stairs') return 'wood';
     return 'concrete';
   }
   if (MAP.id==='base' && Math.abs(p.x)<4 && Math.abs(p.z)<48) return 'concrete';
   if (MAP.id==='desert' && Math.abs(p.x)<1.9 && p.z>40 && p.z<80) return 'cloth';
+  if (MAP.id==='zahrada') { const h=H(p.x,p.z); return h===zahradaTerrain(p.x,p.z) ? 'grass' : p.x>-5 && p.x<3.2 && p.z>6 && p.z<14.4 ? 'wood' : 'concrete'; }
   if (MAP.id==='park') return Math.max(Math.abs(p.x),Math.abs(p.z))<=8 ? 'concrete' : 'grass';
   if (MAP.id==='base' && AIR.shelters.some(([x0,x1,z0,z1])=>p.x>x0 && p.x<x1 && p.z>z0 && p.z<z1)) return 'concrete';
   return 'sand';
@@ -1886,9 +1891,10 @@ function loadMap(id) {
   MAP.gen();
   if (MAP.detail) MAP.detail();
   const extra=id==='park'?[[10,7],[-11,-6],[22,-10],[-24,14],[8,-13],[-8,14]]:
-    id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:[];
+    id==='mall'?[[7.9,21],[-7.9,-21],[18,-8],[-18,8]]:
+    id==='zahrada'?[[-12.5,18],[14.5,-9.5],[21,1.6],[-9.5,-14.5],[-19,-12],[6,18.5]]:[];
   for(const [x,z] of extra)if(spotFree(x,z,.65))barrel(x,z,true);
-  if(id!=='mall')mountainRange(id);
+  if(ridgeMaterials[id])mountainRange(id);
   dressMap();
   SFX.setEnv(MAP.id);
   staticShootables = [terrain, ...solidMeshes];
@@ -2915,7 +2921,8 @@ const skies={
   park:['dikhololo_night',1,.75],
   desert:['kloofendal_48d_partly_cloudy_puresky',2,.60],
   base:['kloppenheim_06_puresky',3,.56],
-  mall:['qwantani_dusk_2_puresky',4,.53]
+  mall:['qwantani_dusk_2_puresky',4,.53],
+  zahrada:['kloofendal_48d_partly_cloudy_puresky',2,.60]
 };
 let skyEpoch=0,skyKey='',skyRequest=Promise.resolve();
 function syncPanorama(){
@@ -3425,6 +3432,179 @@ function genMall(){
     const m=new THREE.InstancedMesh(geo,key.endsWith('1')?lit:flat,items.length);
     items.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c);});
     m.receiveShadow=true;m.castShadow=false;world.add(m);
+  }
+}
+/* Vygenerováno z projektu krovak1/zahrada: kolize, podlahy a rozmístění pro mapu DŮM NA LOUCE. */
+const ZAHRADA = {"box":[[-3.29,6.3,1.25,0.25,null,2.55,"wall"],[0.68,6.3,1.24,0.25,null,2.55,"wall"],[-3.52,6.2,1.48,0.2,null,2.6,"wall"],[0.91,6.2,1.47,0.2,null,2.6,"wall"],[0.68,14.08,1.24,0.25,null,2.55,"wall"],[-3.29,14.08,1.25,0.25,null,2.55,"wall"],[-3.52,14.18,1.48,0.2,null,2.6,"wall"],[0.67,14.18,1.71,0.2,null,2.6,"wall"],[2.2,7.3,0.24,1.3,null,2.6,"wall"],[2.2,13.065,0.24,1.315,null,2.6,"wall"],[2.95,10.2,0.24,1.7,null,2.6,"wall"],[2.55,8.73,0.55,0.22,null,2.6,"wall"],[2.55,11.65,0.55,0.22,null,2.6,"wall"],[-4.8,10.19,0.25,4.19,null,2.6,"wall"],[-3.275,10.32,1.265,0.13,null,2.55,"wall"],[-2.14,11.075,0.13,0.625,null,2.55,"wall"],[-4.055,11.56,0.485,0.13,null,1.48,"plot"],[-3.265,11.56,0.305,0.13,null,2.55,"wall"],[-2.325,11.56,0.055,0.13,null,2.55,"wall"],[-0.44,11.56,0.25,0.13,null,2.55,"wall"],[1.16,11.56,0.76,0.13,null,2.55,"wall"],[-3.5,12.245,0.07,0.555,null,2.55,"wall"],[-0.5,12.235,0.065,0.545,null,2.55,"wall"],[-0.5,13.695,0.065,0.225,null,2.55,"wall"],[0.07,12.63,0.51,0.06,null,2.55,"wall"],[0.51,12.13,0.065,0.44,null,2.55,"wall"],[-4.8,10.19,0.26,4.19,2.85,8.0,"plot"],[2.15,7.23,0.23,1.23,2.85,8.0,"plot"],[2.15,10.185,0.23,0.785,2.85,8.0,"plot"],[2.15,13.145,0.23,1.235,2.85,8.0,"plot"],[-1.4,6.45,3.6,0.4,2.85,8.0,"plot"],[-1.4,13.93,3.6,0.4,2.85,8.0,"plot"],[-3.43,10.385,1.11,0.075,2.85,5.44,"plot"],[-2.295,10.354,0.07,0.07,2.85,5.44,"plot"],[-2.165,10.222,0.07,0.07,2.85,5.44,"plot"],[-2.035,10.091,0.07,0.07,2.85,5.44,"plot"],[-1.906,9.959,0.07,0.07,2.85,5.44,"plot"],[-1.244,9.288,0.07,0.07,2.85,5.44,"plot"],[-1.147,9.189,0.07,0.07,2.85,5.44,"plot"],[-1.049,9.09,0.07,0.07,2.85,5.44,"plot"],[-0.945,9.094,0.07,0.07,2.85,5.44,"plot"],[-0.836,9.202,0.07,0.07,2.85,5.44,"plot"],[-0.727,9.309,0.07,0.07,2.85,5.44,"plot"],[-0.113,9.916,0.07,0.07,2.85,5.44,"plot"],[-0.004,10.023,0.07,0.07,2.85,5.44,"plot"],[0.105,10.131,0.07,0.07,2.85,5.44,"plot"],[0.106,10.24,0.07,0.07,2.85,5.44,"plot"],[-0.001,10.349,0.07,0.07,2.85,5.44,"plot"],[-0.108,10.459,0.07,0.07,2.85,5.44,"plot"],[-0.733,11.097,0.07,0.07,2.85,5.44,"plot"],[-0.84,11.206,0.07,0.07,2.85,5.44,"plot"],[-0.947,11.315,0.07,0.07,2.85,5.44,"plot"],[1.02,10.185,0.9,0.075,2.85,5.44,"plot"],[-1.0,7.77,0.07,1.31,2.85,5.44,"plot"],[-1.0,12.625,0.07,1.295,2.85,5.44,"plot"],[-2.885,11.485,0.685,0.065,2.85,5.44,"plot"],[-1.25,11.485,0.25,0.065,2.85,5.44,"plot"],[-3.5,12.67,0.075,1.25,2.85,5.44,"plot"],[3.36,10.195,0.05,1.945,2.8,3.8,"plot"],[2.88,8.25,0.48,0.05,2.8,3.8,"plot"],[2.88,12.14,0.48,0.05,2.8,3.8,"plot"],[-5.535,-7.115,0.06,0.215,null,3.0,"wall"],[-5.535,-10.075,0.06,1.225,null,3.0,"wall"],[-7.2,-7.0,1.7,0.06,null,3.0,"wall"],[-7.2,-11.2,1.7,0.06,null,3.0,"wall"],[-8.9,-9.1,0.06,2.1,null,3.0,"wall"],[17.1,-7.3,1.8,0.05,null,2.4,"wall"],[15.3,-4.25,0.05,3.05,null,2.4,"wall"],[18.9,-4.25,0.05,3.05,null,2.4,"wall"],[17.725,-1.2,1.175,0.05,null,2.4,"wall"],[-13.675,0.6,1.175,0.22,null,0.9,"plot"],[-14.5,4.6,0.06,0.6,null,2.0,"wall"],[-11.9,4.6,0.06,0.6,null,2.0,"wall"],[-23.9,-15.8,0.06,2.2,null,2.6,"wall"],[-22.8,-18.0,1.1,0.06,null,2.6,"wall"],[-23.625,-13.6,0.275,0.06,null,2.6,"wall"],[-22.1,-13.6,0.4,0.06,null,2.6,"wall"],[-3.27,6.95,1.23,0.49,null,0.7,"nabytek"],[-4.03,7.87,0.47,0.47,null,0.7,"nabytek"],[-4.38,9.05,0.15,0.5,null,0.72,"nabytek"],[0.8,8.2,0.75,0.45,null,0.8,"nabytek"],[1.515,9.25,1.165,0.29,null,0.87,"nabytek"],[2.39,10.19,0.29,0.65,null,0.87,"nabytek"],[1.85,11.12,0.83,0.28,null,0.87,"nabytek"],[0.71,11.11,0.29,0.29,0.72,2.02,"nabytek"],[0.71,11.11,0.29,0.29,null,0.715,"nabytek"],[-3.215,12.255,0.205,0.545,null,2.2,"nabytek"],[0.005,12.385,0.425,0.185,null,2.0,"nabytek"],[0.95,12.01,0.3,0.29,null,0.85,"nabytek"],[-3.5,7.9,1.0,0.82,2.85,3.45,"nabytek"],[-4.275,6.805,0.225,0.225,2.932,3.322,"nabytek"],[-4.275,8.985,0.225,0.215,2.932,3.322,"nabytek"],[-1.275,7.65,0.205,0.9,2.952,3.602,"nabytek"],[-3.305,10.02,0.755,0.28,2.852,5.002,"nabytek"],[-0.45,7.475,0.45,0.975,2.85,3.45,"nabytek"],[0.99,6.805,0.91,0.345,2.85,3.65,"nabytek"],[1.755,7.625,0.155,0.425,2.852,4.002,"nabytek"],[1.18,9.82,0.72,0.28,2.852,5.002,"nabytek"],[0.75,7.62,0.22,0.22,2.85,3.75,"nabytek"],[-0.45,12.905,0.45,0.975,2.85,3.45,"nabytek"],[0.99,13.575,0.91,0.345,2.85,3.65,"nabytek"],[1.755,12.755,0.155,0.425,2.852,4.002,"nabytek"],[1.18,10.56,0.72,0.28,2.852,5.002,"nabytek"],[0.75,12.76,0.22,0.22,2.85,3.75,"nabytek"],[-1.555,13.025,0.465,0.875,2.85,3.45,"nabytek"],[-4.45,3.94,0.06,0.06,null,2.35,"nabytek"],[-0.5,3.94,0.06,0.06,null,2.35,"nabytek"],[-8.45,11.85,0.15,3.75,null,2.3,"nabytek"],[-8.345,-10.095,0.465,1.015,null,0.588,"nabytek"],[-5.947,-10.312,0.372,0.812,0.978,1.018,"nabytek"],[-5.915,-10.34,0.365,0.79,null,1.038,"nabytek"],[-6.585,-10.1,0.135,0.2,null,0.538,"nabytek"],[-6.57,-7.45,0.65,0.37,null,0.938,"nabytek"],[-6.62,-8.02,0.2,0.2,null,0.638,"nabytek"],[-7.55,-7.33,0.2,0.2,0.558,0.628,"nabytek"],[-4.525,-10.35,0.375,0.6,null,0.6,"nabytek"],[-7.0,-12.325,0.46,0.535,null,0.93,"nabytek"],[-8.39,-7.5,0.29,0.26,null,1.0,"nabytek"],[17.345,-5.675,0.625,1.075,null,2.0,"nabytek"],[-7.6,-5.25,0.62,0.5,null,1.0,"nabytek"],[0.1,-2.55,0.6,1.25,null,0.2,"nabytek"],[0.1,0.95,0.6,1.25,null,0.2,"nabytek"],[2.1,-2.55,0.6,1.25,null,0.2,"nabytek"],[2.1,0.95,0.6,1.25,null,0.2,"nabytek"],[4.1,-2.55,0.6,1.25,null,0.2,"nabytek"],[4.1,0.95,0.6,1.25,null,0.2,"nabytek"],[-23.64,-16.8,0.26,1.0,null,1.2,"nabytek"],[-21.925,-15.8,0.325,2.2,null,2.0,"nabytek"],[-20.2,-19.4,0.25,0.21,null,0.8,"nabytek"],[-20.05,-20.35,0.25,0.21,null,0.8,"nabytek"],[-19.9,-21.3,0.25,0.21,null,0.8,"nabytek"],[5.3,-12.6,0.2,0.85,null,0.3,"nabytek"],[-2.75,8.12,0.6,0.3,null,0.814,"nabytek"],[-3.22,9.93,1.12,0.24,null,0.8,"nabytek"],[-1.65,8.45,0.36,0.36,null,0.814,"nabytek"],[1.55,6.95,0.15,0.15,null,0.8,"nabytek"],[0.42,7.52,0.2,0.2,null,0.8,"nabytek"],[0.42,8.88,0.2,0.2,null,0.8,"nabytek"],[1.17,7.52,0.2,0.2,null,0.8,"nabytek"],[1.17,8.88,0.2,0.2,null,0.8,"nabytek"],[-0.22,8.2,0.2,0.2,null,0.8,"nabytek"],[-2.7,4.85,0.45,0.6,null,0.75,"nabytek"],[-6.65,11.1,0.95,2.2,null,0.67,"nabytek"],[-3.445,13.435,0.135,0.485,null,0.168,"stairs"],[-3.857,13.88,0.277,0.04,null,0.335,"stairs"],[-3.818,13.758,0.238,0.081,null,0.335,"stairs"],[-3.778,13.637,0.198,0.04,null,0.335,"stairs"],[-3.738,13.516,0.158,0.081,null,0.335,"stairs"],[-3.699,13.354,0.119,0.081,null,0.335,"stairs"],[-3.659,13.233,0.079,0.04,null,0.335,"stairs"],[-3.62,13.112,0.04,0.081,null,0.335,"stairs"],[-4.22,13.556,0.32,0.04,0.283,0.503,"stairs"],[-4.26,13.678,0.28,0.081,0.283,0.503,"stairs"],[-4.3,13.799,0.24,0.04,0.283,0.503,"stairs"],[-4.34,13.88,0.2,0.04,0.283,0.503,"stairs"],[-4.18,13.475,0.28,0.04,0.283,0.503,"stairs"],[-4.1,13.395,0.28,0.04,0.283,0.503,"stairs"],[-4.02,13.314,0.2,0.04,0.283,0.503,"stairs"],[-3.9,13.233,0.16,0.04,0.283,0.503,"stairs"],[-3.78,13.152,0.12,0.04,0.283,0.503,"stairs"],[-3.74,13.071,0.08,0.04,0.283,0.503,"stairs"],[-3.62,12.99,0.04,0.04,0.283,0.503,"stairs"],[-4.1,12.99,0.44,0.04,0.451,0.671,"stairs"],[-4.18,13.069,0.36,0.04,0.451,0.671,"stairs"],[-4.22,13.148,0.32,0.04,0.451,0.671,"stairs"],[-4.3,13.227,0.24,0.04,0.451,0.671,"stairs"],[-4.38,13.306,0.16,0.04,0.451,0.671,"stairs"],[-4.42,13.385,0.12,0.04,0.451,0.671,"stairs"],[-4.5,13.465,0.04,0.04,0.451,0.671,"stairs"],[-4.06,12.822,0.48,0.127,0.618,0.838,"stairs"],[-4.06,12.568,0.48,0.127,0.786,1.006,"stairs"],[-4.06,12.312,0.48,0.127,0.954,1.174,"stairs"],[-4.06,12.058,0.48,0.127,1.121,1.341,"stairs"],[-4.06,11.803,0.48,0.127,1.289,1.509,"stairs"],[-4.06,11.548,0.48,0.127,1.456,1.676,"stairs"],[-4.5,11.143,0.04,0.277,1.624,1.844,"stairs"],[-4.38,11.182,0.08,0.238,1.624,1.844,"stairs"],[-4.26,11.222,0.04,0.198,1.624,1.844,"stairs"],[-4.14,11.262,0.08,0.158,1.624,1.844,"stairs"],[-3.98,11.301,0.08,0.119,1.624,1.844,"stairs"],[-3.86,11.341,0.04,0.079,1.624,1.844,"stairs"],[-3.74,11.38,0.08,0.04,1.624,1.844,"stairs"],[-4.34,10.66,0.2,0.2,1.792,2.012,"stairs"],[-4.18,10.9,0.28,0.04,1.792,2.012,"stairs"],[-4.1,10.98,0.28,0.04,1.792,2.012,"stairs"],[-4.02,11.06,0.2,0.04,1.792,2.012,"stairs"],[-4.1,10.7,0.04,0.16,1.792,2.012,"stairs"],[-4.02,10.74,0.04,0.12,1.792,2.012,"stairs"],[-3.9,11.14,0.16,0.04,1.792,2.012,"stairs"],[-3.94,10.82,0.04,0.04,1.792,2.012,"stairs"],[-3.78,11.22,0.12,0.04,1.792,2.012,"stairs"],[-3.74,11.3,0.08,0.04,1.792,2.012,"stairs"],[-3.62,11.38,0.04,0.04,1.792,2.012,"stairs"],[-3.857,10.5,0.277,0.04,1.959,2.179,"stairs"],[-3.818,10.62,0.238,0.08,1.959,2.179,"stairs"],[-3.778,10.74,0.198,0.04,1.959,2.179,"stairs"],[-3.738,10.86,0.158,0.08,1.959,2.179,"stairs"],[-3.699,11.02,0.119,0.08,1.959,2.179,"stairs"],[-3.659,11.14,0.079,0.04,1.959,2.179,"stairs"],[-3.62,11.26,0.04,0.08,1.959,2.179,"stairs"],[-3.437,10.94,0.143,0.48,2.127,2.347,"stairs"],[-3.15,10.94,0.143,0.48,2.295,2.515,"stairs"],[-2.863,10.94,0.143,0.48,2.462,2.682,"stairs"],[-1.16,8.375,3.54,2.075,2.55,2.85,"patro"],[-4.625,12.275,0.075,1.825,2.55,2.85,"patro"],[-1.085,14.0,3.465,0.1,2.55,2.85,"patro"],[-0.587,12.65,2.967,1.25,2.55,2.85,"patro"],[-0.163,10.925,2.543,0.475,2.55,2.85,"patro"],[2.84,10.195,0.54,1.965,2.52,2.82,"patro"],[-1.3,6.915,3.25,0.065,4.265,8.0,"strop"],[-1.3,13.465,3.25,0.065,4.265,8.0,"strop"],[-1.3,7.045,3.25,0.065,4.382,8.0,"strop"],[-1.3,13.335,3.25,0.065,4.382,8.0,"strop"],[-1.3,7.175,3.25,0.065,4.499,8.0,"strop"],[-1.3,13.205,3.25,0.065,4.499,8.0,"strop"],[-6.65,11.85,1.65,3.75,2.35,2.45,"strecha"],[-1.9,4.875,3.1,1.125,2.4,2.5,"strecha"],[-7.2,-9.1,1.7,2.1,2.3,2.4,"strecha"],[-22.8,-15.8,1.1,2.2,2.2,2.3,"strecha"],[17.1,-4.25,1.7,2.95,2.4,2.5,"strecha"]],"cir":[[18.4,-4.1,0.22,0.5]],"podlahy":[[-5.0,6.0,2.382,14.38,0.0],[2.382,8.494,3.13,11.886,0.0],[-5.0,3.75,1.2,6.0,-0.05],[-8.3,8.1,-5.0,28.0,-0.13],[2.38,5.1,4.3,15.6,-0.13],[1.2,5.1,2.38,6.0,-0.13],[-5.0,14.38,2.38,15.6,-0.13],[-2.9,14.38,0.1,15.75,-0.03],[-2.1,15.6,-0.6,19.5,-0.13],[-5.0,19.5,-0.6,21.0,-0.13],[-8.9,-11.2,-5.45,-7.0,0.138],[-5.08,-11.55,-2.75,-6.85,-0.1],[-5.46,-8.75,-5.14,-7.45,0.02],[-4.05,-6.65,-2.85,3.72,-0.1],[-2.85,2.5,26.0,3.7,-0.1],[15.35,-1.2,16.55,2.5,-0.1],[21.4,3.7,26.0,6.7,-0.1],[-2.85,-5.6,5.8,-4.4,-0.1],[4.6,-11.6,5.8,-5.6,-0.1],[-10.2,1.1,-4.05,2.3,-0.1],[-20.4,-3.4,-4.05,-2.2,-0.1],[-20.4,-12.9,-19.2,-3.4,-0.1],[-23.5,-12.9,-20.4,-11.7,-0.1],[-15.95,0.05,-14.85,1.15,1.25],[-23.9,-18.0,-21.7,-13.6,0.02],[-23.4,-13.6,-22.45,-13.2,-0.1]],"dvere":[[-2.67,11.56,1.0,0.0,0.54,0.0],[-1.54,11.56,1.0,0.0,0.86,0.0],[-0.902,11.56,-1.0,0.0,0.385,0.0],[0.105,11.56,1.0,0.0,0.55,0.0],[-0.5,13.125,0.0,1.0,0.65,0.0],[-1.505,14.21,1.0,0.0,0.93,0.0],[-1.66,6.16,1.0,0.0,0.72,0.0],[-0.94,6.16,-1.0,0.0,0.72,0.0],[-1.567,9.615,0.702,-0.712,0.74,2.85],[-0.42,9.613,0.712,0.702,0.67,2.85],[-0.421,10.778,-0.7,0.715,0.7,2.85],[-1.85,11.485,1.0,0.0,0.66,2.85],[2.22,8.93,0.0,1.0,0.9,2.85],[2.22,11.44,0.0,-1.0,0.9,2.85],[-5.53,-7.711,0.0,-1.0,0.754,0.158],[-5.53,-8.469,0.0,1.0,0.754,0.158],[15.92,-1.2,1.0,0.0,1.16,-0.2],[-22.925,-13.6,1.0,0.0,0.81,0.02]],"sad":[[-13.6,-6.6,0.95,"jablko",3.223],[-11.8,-10.2,1.0,"hruska",3.339],[-7.2,-14.4,0.9,"jablko",3.831],[-2.8,-15.0,0.85,"svestka",3.718],[8.6,-7.4,1.0,"tresen",5.36],[-12.4,-15.0,1.0,"hruska",3.39],[-8.6,-1.6,0.72,"svestka",0.504],[8.0,-1.4,0.9,"jablko",3.342],[11.6,7.4,0.85,"tresen",3.829],[2.0,-16.0,0.85,"svestka",2.837],[-19.02,-21.156,0.955,"jablko",4.222],[-14.018,-21.839,0.895,"tresen",1.739],[-9.504,-21.623,0.996,"hruska",0.803],[-4.503,-21.423,0.955,"svestka",5.319],[0.505,-21.231,0.929,"jablko",3.926],[4.752,-21.944,1.035,"tresen",6.159],[-19.203,-26.753,1.036,"hruska",2.187],[-14.147,-26.323,1.061,"svestka",0.902],[-9.05,-26.08,0.946,"jablko",0.16],[-5.023,-26.059,0.974,"tresen",3.314],[-0.03,-26.398,1.034,"hruska",0.56],[5.144,-26.855,0.961,"svestka",3.999],[-18.516,-31.372,0.967,"jablko",2.223],[-14.652,-31.067,0.955,"tresen",4.785],[-9.6,-31.245,0.937,"hruska",5.307],[-4.94,-31.681,1.008,"svestka",3.929],[-0.175,-31.431,0.944,"jablko",5.905],[5.353,-31.17,0.953,"tresen",5.788]],"nab":[["modern_coffee_table_01",-2.75,0.014,8.12,1.571,1],["modern_arm_chair_01",-1.65,0.014,8.45,-2.35,1],["modern_wooden_cabinet",-3.22,0.0,9.93,3.142,0.92],["ceramic_vase_01",-4.18,0.626,9.94,0.0,0.85],["pachira_aquatica_01",1.55,0.0,6.95,2.2,1],["potted_plant_04",-4.38,0.72,8.8,0.6,1.3],["wooden_bowl_01",-4.38,0.72,9.25,0.0,0.8],["wall_clock",-4.525,1.85,9.1,1.571,1.1],["dining_chair_02",0.42,0.0,7.52,0.0,1],["dining_chair_02",0.42,0.0,8.88,3.142,1],["dining_chair_02",1.17,0.0,7.52,0.0,1],["dining_chair_02",1.17,0.0,8.88,3.142,1],["dining_chair_02",-0.22,0.0,8.2,1.571,1],["tea_set_01",0.9,0.75,8.2,0.4,1],["wooden_bowl_01",0.45,0.75,8.2,0.0,0.9],["food_apple_01",0.42,0.785,8.17,0.0,0.9],["lemon",0.49,0.82,8.22,2.0,0.9],["food_apple_01",0.43,0.785,8.26,4.0,0.9],["modern_ceiling_lamp_01",0.8,1.36,8.2,0.0,1.02],["modern_ceiling_lamp_01",-2.7,1.45,8.3,0.0,0.95],["lemon",2.35,0.94,9.2,1.0,1],["food_apple_01",2.45,0.91,9.3,1.0,1],["food_apple_01",2.32,0.91,9.35,2.0,1],["potted_plant_04",2.55,1.02,10.8,1.0,0.9],["desk_lamp_arm_01",-4.28,3.372,8.98,1.6,0.62],["ceramic_vase_01",-1.28,3.602,6.95,1.0,0.8],["modern_ceiling_lamp_01",-2.8,4.757,8.6,0.0,0.55],["desk_lamp_arm_01",1.6,3.647,6.75,0.7,0.62],["modern_ceiling_lamp_01",0.5,4.815,8.7,0.0,0.5],["desk_lamp_arm_01",1.6,3.647,13.63,2.4,0.62],["modern_ceiling_lamp_01",0.5,4.815,11.68,0.0,0.5],["outdoor_table_chair_set_01",-2.7,-0.05,4.85,0.3,1],["covered_car",-6.65,-0.13,11.1,0.0,1.02],["potted_plant_04",-6.12,0.918,-7.3,1.0,1]]};
+/* =====================================================================
+   MAPA: DŮM NA LOUCE (den) — podle projektu krovak1/zahrada
+   Kolize a podlahy jsou v ZAHRADA a vznikají hned, viditelná geometrie
+   se doplní po načtení models/zahrada.glb. Posun: x = X - 5, z = Z + 6.
+   ===================================================================== */
+const zSmooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+const ZPOND = { x: 10.5, z: -15.5, rx: 4.4, rz: 3.3, y: -0.42 };
+function zahradaTerrain(x, z) {
+  const X = x + 5, Z = z - 6, d = Math.hypot(X - 3, Z - 5);
+  const q = Math.hypot((x - ZPOND.x) / ZPOND.rx, (z - ZPOND.z) / ZPOND.rz);
+  return -0.2 + zSmooth(40, 110, d) * (2.6 * Math.sin(X * 0.021 + 1) * Math.cos(Z * 0.017 + 0.4) + 1.1 * Math.sin(X * 0.043 + Z * 0.031))
+    + zSmooth(80, 200, d) * 9 - (1 - zSmooth(0.55, 1.15, q)) * 0.75;
+}
+function Hzahrada(x, z) { // podlahy domu, chaty a chodníky patří k terénu
+  let y = -9;
+  for (const f of ZAHRADA.podlahy) if (x > f[0] && x < f[2] && z > f[1] && z < f[3] && f[4] > y) y = f[4];
+  return y > -9 ? y : zahradaTerrain(x, z);
+}
+MAPS.zahrada = {
+  name: 'DŮM NA LOUCE', sub: 'ubraň dům, chatu i slepice', h: Hzahrada, bound: 40, gen: genZahrada, spawn: [-3.6, 23, 0], droneH: [9, 12],
+  // patro domu: obdélník, výška podlahy a střed schodiště pro navigaci
+  upper: { x0: -4.6, x1: 3.3, z0: 6.4, z1: 14, y: 2.85, hole: [-4.55, -2.72, 10.46, 13.92],
+    stairs: [[-2.55, 13.42], [-3.35, 13.45], [-4.02, 13.42], [-4.06, 12.6], [-4.06, 11.4], [-4.03, 10.95], [-3.3, 10.94], [-2.9, 10.94]], top: [-2.35, 10.9] },
+  look: { sky: [0x2f6fc4, 0x86b6e6, 0xdfe8e4], glow: 0x000000, stars: false, fog: [0xbfd3e2, 0.0052], exposure: 1.02, sun: [0xfff1d6, 3.6], sunDir: [-62, 105, 48],
+    disc: [0xfffbe8, 0xffe7b0, 22], hemi: [0xe2ebf7, 0xc6c3ba, 0.95], bloom: [0.22, 0.97], beam: 0.5, env: 0.85 },
+};
+
+/* ---------- materiály ---------- */
+const ZM = {};
+function zahradaMat(f) {
+  if (ZM[f]) return ZM[f];
+  // barvy vrcholů jsou uložené poloviční, aby se vešly i světlejší než 1
+  const o = { vertexColors: true, color: 0xffffff, roughness: 0.85 };
+  if (f === 'kov') Object.assign(o, { metalness: 0.75, roughness: 0.4 });
+  if (f === 'lesk') o.roughness = 0.4;
+  if (f === 'taska') o.roughness = 0.6;
+  if (f === 'svetlo') Object.assign(o, { emissive: 0xffe2ad, emissiveIntensity: 0.6 });
+  if (f === 'sklo') Object.assign(o, { vertexColors: false, color: 0xbfd6dd, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
+  if (f === 'sit') Object.assign(o, { vertexColors: false, side: THREE.DoubleSide, transparent: true, depthWrite: false, map: canvasTex(128, (g, s) => {
+    g.clearRect(0, 0, s, s); g.strokeStyle = '#1f4a3c'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, 0); g.lineTo(s, s); g.moveTo(s, 0); g.lineTo(0, s); g.stroke(); }) });
+  const m = ZM[f] = new THREE.MeshStandardMaterial(o);
+  if (o.vertexColors) m.color.setScalar(2);
+  if (['cihla', 'podlaha', 'srub', 'dlazba', 'drevo', 'beton', 'preklizka', 'osb'].includes(f)) installSurface(m, 'zahrada_' + f, 1);
+  return m;
+}
+const zGlb = new Map(), zSurf = { cihla: 'concrete', beton: 'concrete', dlazba: 'concrete', barva: 'concrete', srub: 'wood', drevo: 'wood', podlaha: 'wood', preklizka: 'wood', osb: 'wood', taska: 'concrete', kov: 'metal' };
+function zahradaModel(name) { // geometrie se mezi načteními mapy sdílí
+  if (!zGlb.has(name)) zGlb.set(name, new GLTFLoader().loadAsync('models/' + name + '.glb').then(({ scene: g }) => { g.updateMatrixWorld(true); g.traverse((o) => { if (o.geometry) o.geometry.userData.shared = true; }); return g; }));
+  return zGlb.get(name);
+}
+
+// Na nízkou kvalitu a na telefonu stačí třetina listů, jsou uložené v náhodném pořadí.
+function zahradaRidke(g) {
+  const c = g.clone(); c.setDrawRange(0, Math.floor(g.index.count * 0.36 / 6) * 6); return c;
+}
+
+function genZahrada() {
+  setAmbient(null);
+  const low = IS_TOUCH || !HIGH(), full = curH;
+  // terén bez podlah, jinak by prosvítal pod dlažbou
+  curH = zahradaTerrain;
+  const cA = new THREE.Color(0x7d9a48), cB = new THREE.Color(0x5f8238), cW = new THREE.Color(0xcfae62), cO = new THREE.Color(0x59402a), cL = new THREE.Color(0x6a5136);
+  terrain = makeTerrain(400, 100, M.ground, (c, x, z) => {
+    c.copy(cA).lerp(cB, 0.5 + 0.5 * Math.sin(x * 0.09 + Math.cos(z * 0.07) * 2));
+    if (x > 28 && z < 22 && x < 115) { if (z > -14) c.copy(cO).multiplyScalar(0.8 + 0.3 * Math.sin(z * 4.2)); else c.copy(cW); }
+    if (x > 15.3 && x < 18.9 && z > -7.3 && z < -1.2) c.lerp(cL, 0.85);
+    if (Math.hypot((x - ZPOND.x) / ZPOND.rx, (z - ZPOND.z) / ZPOND.rz) < 1) c.copy(cL).multiplyScalar(0.6);
+  }, 'grass');
+  curH = full;
+
+  // kolize domu, chaty, kurníku, včelína a nábytku
+  for (const [x, z, hw, hd, bottom, top, kind] of ZAHRADA.box) {
+    const c = { t: 'b', x, z, hw, hd, top, kind };
+    if (bottom !== null) c.bottom = bottom;
+    colliders.push(c);
+    if (bottom === null && kind !== 'stairs' && kind !== 'strecha') mapMarks.push(c);
+    if (kind === 'nabytek' || kind === 'patro') { // neviditelná tělesa pro střely
+      const b = bottom ?? top - 1.2, m = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, Math.max(0.05, top - b), hd * 2), M.concrete);
+      m.position.set(x, (top + b) / 2, z); m.visible = false; m.userData.surf = 'wood'; world.add(m); solidMeshes.push(m);
+    }
+  }
+  for (const [x, z, r, top] of ZAHRADA.cir) addCircle(x, z, r, top, 'column');
+
+  // stromy: kmeny hned, koruny po načtení
+  const listnac = [[-23, 5, 1], [21.5, -21, 0.95], [-14, 37, 1.15], [22, 25, 1.1], [-32, -18, 1.2]], smrk = [[10, 13.5, 0.9], [-17, 12, 0.8], [23.6, -15.5, 1], [11.8, 9.6, 0.65], [-15.8, 16, 0.6], [-26.5, -5, 1], [24.4, 24, 0.95]];
+  const kmen = (x, z, r) => { const y = H(x, z), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.2, 2.6, 7), M.bark); m.position.set(x, y + 1.3, z); m.visible = false; m.userData.surf = 'wood'; world.add(m); solidMeshes.push(m); addCircle(x, z, r); };
+  const sad = ZAHRADA.sad.map(([x, z, s, , r]) => [x, z, s, r]);
+  sad.forEach(([x, z, s]) => kmen(x, z, 0.2 * s)); listnac.forEach(([x, z, s]) => kmen(x, z, 0.36 * s)); smrk.forEach(([x, z, s]) => kmen(x, z, 0.16 * s));
+  const les = (name, list) => zahradaModel(name).then((g) => {
+    if (MAP.id !== 'zahrada' || list.world !== terrain) return;
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      const leaf = o.material.name === 'leaves';
+      if (leaf) { o.material.side = THREE.DoubleSide; o.material.alphaTest = 0.4; o.material.transparent = false; } o.material.metalness = 0;
+      const geo = leaf && low ? zahradaRidke(o.geometry) : o.geometry, im = new THREE.InstancedMesh(geo, o.material, list.length), a = new THREE.Matrix4();
+      list.forEach(([x, z, s, r = x * 1.7 + z], i) => im.setMatrixAt(i, a.compose(new V3(x, H(x, z) - 0.04, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, 0)), new V3(s, s, s)).multiply(o.matrixWorld)));
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); world.add(im);
+    });
+    if (moon.shadow) moon.shadow.needsUpdate = true;
+  }).catch(() => console.warn('Missing model', name));
+  for (const [n, l] of [['zahrada_ovocny', sad], ['zahrada_listnac', listnac], ['zahrada_smrk', smrk]]) { l.world = terrain; les(n, l); }
+
+  // dům a ostatní stavby
+  const here = terrain;
+  zahradaModel('zahrada').then((g) => {
+    if (terrain !== here) return;
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      const [f, , , solidFlag] = o.name.split('_'), m = new THREE.Mesh(o.geometry, zahradaMat(f));
+      m.applyMatrix4(o.matrixWorld); m.name = o.name;
+      m.castShadow = f !== 'sklo' && f !== 'sit' && f !== 'svetlo'; m.receiveShadow = f !== 'sklo'; if (f === 'sklo' || f === 'sit') m.renderOrder = 2;
+      m.userData.surf = zSurf[f] || 'wood';
+      world.add(m);
+      if (solidFlag === '1' && f !== 'sklo') { solidMeshes.push(m); staticShootables.push(m); }
+    });
+    rebuildShootables(); moon.shadow.needsUpdate = true; MAP.ready = true;
+  }).catch((e) => console.warn('Missing model zahrada', e));
+  MAP.ready = false;
+  const nabytek = new Map();
+  for (const [n, x, y, z, ry, s] of ZAHRADA.nab) if (ZNAB.includes(n)) (nabytek.get(n) || nabytek.set(n, []).get(n)).push([x, y, z, ry, s]);
+  for (const [n, list] of nabytek) zahradaModel('zahrada_' + n).then((g) => {
+    if (terrain !== here) return;
+    for (const [x, y, z, ry, s] of list) { const c = g.clone(); c.position.set(x, y, z); c.rotation.y = ry; c.scale.setScalar(s); c.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (n === 'dining_chair_02') o.material.color.setRGB(2.6, 2.4, 2.2); if (n === 'covered_car') o.material.color.setRGB(1.5, 2.4, 4.2); } }); world.add(c); }
+  }).catch(() => console.warn('Missing model', n));
+
+  zahradaZelen(low);
+  // úkryty na louce
+  crate(-12, 24, 2); crate(-10.8, 24.2); crate(8.5, 22, 1); crate(9.7, 21.6, 2); crate(-22, -6, 2); crate(-20.8, -6.2); crate(4, -22, 1); crate(24, -6, 2); crate(-1.5, -13.5, 1);
+  sandbags(-9.5, 19.2, 4, true); sandbags(13, 3.5, 4, false); sandbags(-15, 3, 4, false); sandbags(0.5, -26.5, 5, true); sandbags(23, 9, 4, true); sandbags(-24, -26, 4, true);
+}
+const ZNAB = ['modern_coffee_table_01', 'modern_arm_chair_01', 'modern_wooden_cabinet', 'dining_chair_02', 'outdoor_table_chair_set_01', 'covered_car'];
+
+const zLeafMat = new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide });
+const zBaleMat = new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(128, (g, s) => { g.fillStyle = '#c9a552'; g.fillRect(0, 0, s, s); for (let i = 0; i < 1500; i++) { g.fillStyle = R() < 0.5 ? 'rgba(110,78,24,.35)' : 'rgba(255,236,170,.3)'; g.fillRect(R() * s, R() * s, 1, 4 + R() * 14); } }, 3, 1) });
+const zWaterMat = new THREE.MeshStandardMaterial({ color: 0x51613a, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.88 });
+function zahradaZelen(low) {
+  // jezírko s rákosím
+  const w = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), zWaterMat); w.scale.set(ZPOND.rx, 1, ZPOND.rz); w.position.set(ZPOND.x, ZPOND.y, ZPOND.z); w.receiveShadow = true; world.add(w);
+  const rakos = [], palice = [];
+  for (let i = 0; i < (low ? 90 : 220); i++) { const a = 2.6 + srnd() * 2.9, q = 0.72 + srnd() * 0.34, x = ZPOND.x + Math.cos(a) * ZPOND.rx * q, z = ZPOND.z + Math.sin(a) * ZPOND.rz * q, h = 1.1 + srnd() * 0.8, y = zahradaTerrain(x, z); rakos.push({ x, z, y, sx: 1, sy: h, sz: 1, ry: srnd() * 6, tx: (srnd() - 0.5) * 0.2, tz: (srnd() - 0.5) * 0.2, c: srnd() < 0.5 ? 0x7f9440 : 0x94a552 }); if (i % 4 === 0) palice.push({ x, z, y: y + h, c: 0x4a2a16 }); }
+  const st = new THREE.ConeGeometry(0.022, 1, 4); st.translate(0, 0.5, 0); scatter(st, zLeafMat, rakos); scatter(new THREE.CylinderGeometry(0.028, 0.028, 0.18, 6), zLeafMat, palice);
+  // záhony: jahody, salát, květiny a rajčata (y = horní hrana hlíny)
+  const list = [], plod = [], kv = [0xd8436c, 0xf0c33c, 0xf2efe6, 0x8f5bc7];
+  const zah = [[-0.5, -3.8, 0], [-0.5, -0.3, 0], [1.5, -3.8, 1], [1.5, -0.3, 2], [3.5, -3.8, 3], [3.5, -0.3, 1]];
+  for (const [x0, z0, typ] of zah) for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) {
+    const x = x0 + 0.17 + i * 0.29, z = z0 + 0.2 + j * 0.3, y = 0.06, h = typ === 3 ? 0.55 : 0.1;
+    list.push({ x, z, y: y + h, sx: typ === 3 ? 0.13 : 0.15, sy: h, sz: typ === 3 ? 0.13 : 0.15, ry: srnd() * 6, c: typ === 2 ? 0x9cc653 : [0x3f7a34, 0x4d8a3c][j % 2] });
+    if (typ === 0) plod.push({ x: x + 0.12, z, y: y + 0.06, s: 0.035, c: 0xd11a22 }); if (typ === 1) plod.push({ x, z, y: y + 0.24, s: 0.05, c: kv[(i + j) % 4] });
+    if (typ === 3) for (let k = 0; k < 3; k++) plod.push({ x: x + Math.cos(k * 2.1) * 0.12, z: z + Math.sin(k * 2.1) * 0.12, y: y + 0.3 + k * 0.25, s: 0.055, c: 0xd3301f });
+  }
+  scatter(new THREE.IcosahedronGeometry(1, 0), zLeafMat, list, { shadow: !low }); scatter(new THREE.SphereGeometry(1, 7, 5), zLeafMat, plod);
+  for (const [x0, z0] of zah) { const c = { t: 'b', x: x0 + 0.6, z: z0 + 1.25, hw: 0.6, hd: 1.25, top: 0.1, kind: 'plot' }; colliders.push(c); mapMarks.push(c); }
+  // balíky slámy a traktor
+  const bg = new THREE.CylinderGeometry(0.68, 0.68, 1.2, 20); bg.rotateZ(Math.PI / 2);
+  for (const [x, z, a] of [[19.6, 13.6, 0.3], [21.1, 15.2, 1.2], [22.9, 12.6, 2.2], [25, 16.5, 0.8], [18.2, 17.2, 1.9], [25.6, -8.4, 0.4], [25.2, -12.1, 1.3]]) { const m = new THREE.Mesh(bg.clone(), zBaleMat); m.position.set(x, H(x, z) + 0.66, z); m.rotation.y = a; solid(m, 'dirt'); addCircle(x, z, 0.8, H(x, z) + 1.32, 'balik'); }
+  const tr = addBox(23.6, 4.4, 1.85, 0.95, 2.2, 'car'), tm = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.5, 1.5), M.metal); tm.position.set(tr.x, 0.75, tr.z); tm.visible = false; tm.userData.surf = 'metal'; world.add(tm); solidMeshes.push(tm);
+  // tráva mimo dlažbu, záhony, výběh a pole
+  const volno = (x, z) => spotFree(x, z, 0.35) && Hzahrada(x, z) === zahradaTerrain(x, z) && x < 27.5 && !(x > 15.2 && x < 19 && z > -7.4 && z < -1.1) && Math.hypot((x - ZPOND.x) / ZPOND.rx, (z - ZPOND.z) / ZPOND.rz) > 1.05;
+  const tufts = freePts(HIGH() && !IS_TOUCH ? 6500 : IS_TOUCH ? 600 : 2200, 0.3, (x, z) => volno(x, z) && { x, z, y: zahradaTerrain(x, z) - 0.02, s: sr(0.45, 0.95), ry: sr(0, 6), c: _scC.setHSL(sr(0.21, 0.27), sr(0.48, 0.62), sr(0.5, 0.68)).clone() });
+  scatter(HIGH() && !IS_TOUCH ? tuftG : tuftLowG, grassMat, tufts);
+  scatter(flowerG, flowerMat, freePts(IS_TOUCH ? 60 : 260, 0.3, (x, z) => volno(x, z) && { x, z, y: zahradaTerrain(x, z), s: sr(0.7, 1.1), c: [0xf4d23c, 0xffffff, 0xf0b0d0][Math.floor(srnd() * 3)] }));
+  // les kolem louky z předrenderovaných stromů
+  if (typeof Image === 'undefined') return;
+  const loader = new THREE.TextureLoader(), here = terrain;
+  for (const [name, n, r0, r1, wide, tall] of [['zahrada_les_l', low ? 130 : 260, 62, 125, 1.28, 13], ['zahrada_les_s', low ? 220 : 520, 58, 140, 0.62, 16]]) {
+    const pts = []; for (let i = 0; i < n; i++) { const a = srnd() * 6.283, r = r0 + Math.pow(srnd(), 1.4) * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r, s = tall * (0.7 + srnd() * 0.6), v = 0.62 + srnd() * 0.3; if (x > 40 && z < 26 && z > -80 && r < 118) continue; pts.push({ x, z, y: zahradaTerrain(x, z) - 0.3, s, ry: srnd() * 6, c: new THREE.Color(v, v, v * 0.92) }); }
+    const pos = [], uv = [], nor = []; for (const k of [0, 1]) { const c = k ? 0 : wide / 2, s = k ? wide / 2 : 0; for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) { pos.push(c * i, j, s * i); uv.push((i + 1) / 2, j); nor.push(0, 1, 0); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    loader.loadAsync('textures/' + name + '.webp').then((t) => { if (terrain !== here) return; t.colorSpace = THREE.SRGBColorSpace; const im = scatter(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide }), pts); im.frustumCulled = false; }).catch(() => console.warn('Missing forest'));
   }
 }
 /* Jižní tržiště a kaňon. Pevné detaily mimo průchody, světla a dekorace
@@ -5039,15 +5219,16 @@ function spawnReach(x, z) { // jen místa, kam se dá z výchozího bodu mapy do
   if (navDirty || REACH_KEY !== MAP.id + ':' + colliders.length) { REACH = reachableCells(); REACH_KEY = MAP.id + ':' + colliders.length; }
   const c = navCell(x, z); return c >= 0 && REACH[c] === 1;
 }
+const outdoors = (x, z) => !MAP.upper || groundAt(x, z, 999) <= H(x, z) + 0.3; // paprsek nesmí skrz střechu
 function findSpawnSpot() {
   const tgs = netTargets(), base = tgs.length ? pick(tgs).pos : P.pos;
   const small = BOUND < 120;
   for (let k = 0; k < 120; k++) {
     const a = rand(0, Math.PI * 2), d = small ? rand(25, 90) : rand(40, 110);
     const x = base.x + Math.cos(a) * d, z = base.z + Math.sin(a) * d;
-    if (spotFree(x, z, 1.6) && spawnReach(x, z) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
+    if (spotFree(x, z, 1.6) && outdoors(x, z) && spawnReach(x, z) && tgs.every((t) => Math.hypot(t.pos.x - x, t.pos.z - z) > 20)) return [x, z];
   }
-  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && spawnReach(x, z) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
+  for (let k = 0; k < 200; k++) { const x = rand(-BOUND + 4, BOUND - 4), z = rand(-BOUND + 4, BOUND - 4); if (spotFree(x, z, 1.6) && outdoors(x, z) && spawnReach(x, z) && Math.hypot(x - base.x, z - base.z) > 15) return [x, z]; }
   return [0, 0];
 }
 function requestSpawn(type) {
@@ -5168,15 +5349,18 @@ function alertNoise() { for (const e of enemies) if (!e.dead && e.seenT === 0) e
 
 
 /* ---------- navigace: mřížka + flow field k hráči ---------- */
-const NAV = { cell: 1, n: 0, half: 0, blocked: null, dist: null, queue: null, t: 0, pcell: -1 };
+const NAV = { cell: 1, n: 0, base: 0, up: null, link: null, path: null, half: 0, blocked: null, dist: null, queue: null, t: 0, pcell: -1 };
 function buildNav() {
   navDirty = false;
-  const cell = BOUND < 120 ? 1 : 2, n = Math.ceil((BOUND * 2) / cell) + 2;
-  NAV.cell = cell; NAV.n = n; NAV.half = BOUND + cell;
+  // Patro (MAP.upper) leží v poli za okrajem mapy: řádky od NAV.base výš. S přízemím ho spojuje NAV.link na schodech.
+  const U = MAP.upper, cell = U ? 0.5 : BOUND < 120 ? 1 : 2, base = Math.ceil((BOUND * 2) / cell) + 2, n = base + (U ? Math.ceil((U.x1 - U.x0) / cell) + 2 : 0);
+  NAV.cell = cell; NAV.n = n; NAV.half = BOUND + cell; NAV.base = base; NAV.up = U || null;
+  NAV.link = U ? new Int32Array(n * n).fill(-1) : null; NAV.path = U ? new Map() : null;
   NAV.height = new Float32Array(n * n);
   NAV.blocked = new Uint8Array(n * n); NAV.dist = new Int32Array(n * n); NAV.queue = new Int32Array(n * n);
-  const r = 0.55;
+  const r = U ? 0.3 : 0.55;
   for (const c of colliders) {
+    if (U && c.kind === 'stairs') continue; // po schodech vede vlastní cesta
     if (c.top - H(c.x, c.z) < 0.5) continue; // nízké věci se dají překročit
     if (c.bottom !== undefined && c.bottom - H(c.x, c.z) > 1.9) continue; // plošiny – dá se projít pod nimi
     const ex = (c.t === 'c' ? c.r : c.hw) + r, ez = (c.t === 'c' ? c.r : c.hd) + r;
@@ -5193,28 +5377,81 @@ function buildNav() {
     NAV.height[i * n + j] = H(x, z);
     if (Math.abs(x) > BOUND - 0.5 || Math.abs(z) > BOUND - 0.5) NAV.blocked[i * n + j] = 1;
   }
+  if (U) buildUpperNav(U);
   NAV.pcell = -1; NAV.pkey = ''; NAV.t = 0;
 }
-const navCell = (x, z) => { const i = Math.floor((x + NAV.half) / NAV.cell), j = Math.floor((z + NAV.half) / NAV.cell); return i < 0 || j < 0 || i >= NAV.n || j >= NAV.n ? -1 : i * NAV.n + j; };
+function buildUpperNav(U) {
+  const { n, cell, half, base, blocked, height, link, path } = NAV, r = 0.3;
+  const inHole = (x, z) => x > U.hole[0] && x < U.hole[1] && z > U.hole[2] && z < U.hole[3];
+  for (let i = base; i < n; i++) for (let j = 0; j < n; j++) {
+    const k = i * n + j, x = navX(k), z = navZ(k);
+    height[k] = U.y; blocked[k] = 1;
+    if (x < U.x0 || x > U.x1 || z < U.z0 || z > U.z1 || inHole(x, z) || groundAt(x, z, U.y + 0.1) < U.y - 0.1) continue;
+    blocked[k] = colliders.some((c) => c.top > U.y + 0.5 && (c.bottom === undefined || c.bottom < U.y + 1.6) && touchesFootprint(c, x, z, r)) ? 1 : 0;
+  }
+  // Průchod dveřmi: buňky se odblokují a cíl kroku leží přesně v ose dveří.
+  for (const [dx, dz, ux, uz, w, y] of ZAHRADA.dvere) {
+    if (w < 0.5) continue;
+    for (let t = -0.75; t <= 0.76; t += 0.125) {
+      const x = dx - uz * t, z = dz + ux * t, k = navCell(x, z, y); if (k < 0) continue;
+      blocked[k] = 0; if (Math.abs(t) < 0.45) path.set(k, [x, z]);
+    }
+  }
+  // Schody: cesta středem ramen, výška podle stupňů.
+  let y = 0, prev = -1;
+  for (let i = 1; i < U.stairs.length; i++) {
+    const [ax, az] = U.stairs[i - 1], [bx, bz] = U.stairs[i], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.05);
+    for (let s = 0; s <= m; s++) {
+      const x = ax + (bx - ax) * s / m, z = az + (bz - az) * s / m, k = navCell(x, z, 0);
+      y = Math.max(y, groundAt(x, z, y + 0.1));
+      if (k !== prev) { blocked[k] = 0; path.set(k, [x, z]); height[k] = y; prev = k; }
+    }
+  }
+  const top = navCell(U.top[0], U.top[1], U.y); blocked[top] = 0; link[prev] = top; link[top] = prev;
+}
+const navX = (c) => { const i = Math.floor(c / NAV.n); return NAV.up && i >= NAV.base ? NAV.up.x0 + (i - NAV.base + 0.5) * NAV.cell : (i + 0.5) * NAV.cell - NAV.half; };
+const navZ = (c) => (c % NAV.n + 0.5) * NAV.cell - NAV.half;
+// Sousední buňka ve směru k (0–7), k = 8 je spojka mezi přízemím a patrem.
+function navNext(c, k) {
+  if (k === 8) return NAV.link ? NAV.link[c] : -1;
+  const n = NAV.n, i = (c / n | 0) + DIRS8[k][0], j = c % n + DIRS8[k][1];
+  if (i < 0 || j < 0 || i >= n || j >= n) return -1;
+  const id = i * n + j;
+  return navStep(c, id) ? id : -1;
+}
+function navAim(c, next, x, z, out) { // směr ke středu buňky, ve dveřích a na schodech k jejich ose
+  const p = NAV.path?.get(next);
+  out.set((p ? p[0] : navX(next)) - x, 0, (p ? p[1] : navZ(next)) - z);
+  const l = out.length(); if (l < 1e-4) return null;
+  return out.divideScalar(l);
+}
+const navCell = (x, z, y = 0) => {
+  const U = NAV.up;
+  if (U && y > U.y - 0.6 && x > U.x0 && x < U.x1 && z > U.z0 && z < U.z1 && !(x > U.hole[0] && x < U.hole[1] && z > U.hole[2] && z < U.hole[3]))
+    return (NAV.base + Math.floor((x - U.x0) / NAV.cell)) * NAV.n + Math.floor((z + NAV.half) / NAV.cell);
+  const i = Math.floor((x + NAV.half) / NAV.cell), j = Math.floor((z + NAV.half) / NAV.cell); return i < 0 || j < 0 || i >= NAV.base || j >= NAV.n ? -1 : i * NAV.n + j; };
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 function freeCellNear(c) {
   const n = NAV.n, B = NAV.blocked;
   if (c < 0) return -1; if (!B[c]) return c;
   const si = Math.floor(c / n), sj = c % n;
-  for (let rr = 1; rr < 6; rr++) for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j]) return i * n + j; }
+  for (let rr = 1; rr < 6; rr++) for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const i = si + di, j = sj + dj; if (i >= 0 && j >= 0 && i < n && j < n && !B[i * n + j] && (i >= NAV.base) === (si >= NAV.base)) return i * n + j; }
   return -1;
 }
 // Stejná pravidla při hledání cesty i při provádění kroku.
 function navStep(c, next) {
   const { n, blocked, height, cell } = NAV;
-  if (blocked[next] || Math.abs(height[c] - height[next]) > 0.8 * cell) return false;
+  if (blocked[next]) return false;
+  const stairs = NAV.path && NAV.path.has(c) && NAV.path.has(next);
+  if (Math.abs(height[c] - height[next]) > (stairs ? 0.75 : 0.8 * cell)) return false;
+  if (stairs) return true;
   const dz = next % n - c % n;
   if (!dz || next - c === dz) return true;
   return !blocked[c + dz] && !blocked[next - dz];
 }
 function updateFlow() { // BFS ze všech živých hráčů zároveň → každý ufoun jde k nejbližšímu
   const n = NAV.n, Dd = NAV.dist, Q = NAV.queue;
-  const starts = [...new Set(netTargets().map((t) => freeCellNear(navCell(t.pos.x, t.pos.z))).filter((c) => c >= 0))];
+  const starts = [...new Set(netTargets().map((t) => freeCellNear(navCell(t.pos.x, t.pos.z, t.pos.y))).filter((c) => c >= 0))];
   if (!starts.length) { NAV.pkey = ''; Dd.fill(-1); return; }
   const key = starts.join(',');
   if (key === NAV.pkey) return;
@@ -5223,30 +5460,23 @@ function updateFlow() { // BFS ze všech živých hráčů zároveň → každý
   let qh = 0, qt = 0;
   for (const c of starts) { Dd[c] = 0; Q[qt++] = c; }
   while (qh < qt) {
-    const c = Q[qh++], ci = (c / n) | 0, cj = c - ci * n, nd = Dd[c] + 1;
-    for (let k = 0; k < 8; k++) {
-      const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
-      if (i < 0 || j < 0 || i >= n || j >= n) continue;
-      const id = i * n + j;
-      if (Dd[id] >= 0 || !navStep(c, id)) continue;
+    const c = Q[qh++], nd = Dd[c] + 1;
+    for (let k = 0; k < 9; k++) {
+      const id = navNext(c, k);
+      if (id < 0 || Dd[id] >= 0) continue;
       Dd[id] = nd; Q[qt++] = id;
     }
   }
 }
-function flowDir(x, z, out) {
-  const n = NAV.n, c = navCell(x, z); if (c < 0) return null;
-  const ci = (c / n) | 0, cj = c - ci * n;
-  let best = NAV.dist[c] >= 0 && !NAV.blocked[c] ? NAV.dist[c] : 1e9, bi = -1, bj = -1;
-  for (let k = 0; k < 8; k++) {
-    const i = ci + DIRS8[k][0], j = cj + DIRS8[k][1];
-    if (i < 0 || j < 0 || i >= n || j >= n) continue;
-    const d = NAV.dist[i * n + j];
-    if (d >= 0 && d < best && navStep(c, i * n + j)) { best = d; bi = i; bj = j; }
+function flowDir(x, z, out, y = 0) {
+  const c = navCell(x, z, y); if (c < 0) return null;
+  let best = NAV.dist[c] >= 0 && !NAV.blocked[c] ? NAV.dist[c] : 1e9, next = -1;
+  for (let k = 0; k < 9; k++) {
+    const id = navNext(c, k); if (id < 0) continue;
+    const d = NAV.dist[id];
+    if (d >= 0 && d < best) { best = d; next = id; }
   }
-  if (bi < 0) return null;
-  const tx = (bi + 0.5) * NAV.cell - NAV.half, tz = (bj + 0.5) * NAV.cell - NAV.half;
-  out.set(tx - x, 0, tz - z); const l = out.length(); if (l < 1e-4) return null;
-  return out.divideScalar(l);
+  return next < 0 ? null : navAim(c, next, x, z, out);
 }
 const _flow = new V3();
 
@@ -5312,7 +5542,7 @@ function updateEnemies(dt) {
     if (e.type === 'hunter') {
       e.leapCD -= dt;
       const zig = e.hasLos ? Math.sin(G.time * 3 + e.phase) * 0.6 : 0;
-      const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
+      const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow, gp.y);
       const bx = fl ? fl.x : pd.x, bz = fl ? fl.z : pd.z;
       mx = bx - bz * zig; mz = bz + bx * zig;
       if (!e.air && e.leapCD <= 0 && dist > 4 && dist < 11 && e.hasLos) { e.air = true; e.vy = 6.5; e.leapCD = rand(2.5, 4); e.leapV = 15; SFX.screech(0.7, SFX.spatial(gp), 1.3); }
@@ -5321,16 +5551,16 @@ function updateEnemies(dt) {
       if (e.hasLos && dist < 1.2) spd = 0;
     } else {
       if (!e.hasLos || dist > e.prefer) {
-        const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow);
+        const fl = (!e.hasLos || e.stuckT > 0.2) && flowDir(gp.x, gp.z, _flow, gp.y);
         if (fl) { mx = fl.x; mz = fl.z; } else { mx = pd.x; mz = pd.z; }
       }
       else if (dist < e.prefer * 0.45) { mx = -pd.x; mz = -pd.z; }
       else {
         e.strafeT -= dt; if (e.strafeT <= 0) { e.strafe *= -1; e.strafeT = rand(1, 2.6); }
         // Změň stranu ještě před nárazem do překážky.
-        const cell = navCell(gp.x, gp.z);
+        const cell = navCell(gp.x, gp.z, gp.y);
         const sideOpen = side => {
-          const next = navCell(gp.x - pd.z * side * NAV.cell, gp.z + pd.x * side * NAV.cell);
+          const next = navCell(gp.x - pd.z * side * NAV.cell, gp.z + pd.x * side * NAV.cell, gp.y);
           return cell >= 0 && next >= 0 && navStep(cell, next);
         };
         if (!sideOpen(e.strafe)) {
@@ -5345,13 +5575,14 @@ function updateEnemies(dt) {
     if (e.detourT > 0) { e.detourT -= dt; const c = Math.cos(e.detour), s = Math.sin(e.detour), tx = mx * c - mz * s; mz = mx * s + mz * c; mx = tx; }
     gp.x += (mx * spd + e.knock.x) * dt; gp.z += (mz * spd + e.knock.z) * dt;
     e.knock.multiplyScalar(1 - damp(6, dt));
-    collide(gp, e.r, gp.y);
+    // V domě se menší ufouni protáhnou dveřmi, Kolos a Vládce zůstanou venku.
+    collide(gp, NAV.up && e.T.h < 2 ? Math.min(e.r, 0.3) : e.r, gp.y);
     for (const o of enemies) {
       if (o === e || o.dead || o.T.fly) continue;
       const sx = gp.x - o.g.position.x, sz = gp.z - o.g.position.z, d2 = sx * sx + sz * sz, md = e.r + o.r + 0.2;
       if (d2 < md * md && d2 > 1e-6) { const d = Math.sqrt(d2), push = (md - d) * 0.5; gp.x += sx / d * push; gp.z += sz / d * push; }
     }
-    const gy = H(gp.x, gp.z);
+    const gy = NAV.up ? groundAt(gp.x, gp.z, gp.y + 0.06) : H(gp.x, gp.z);
     if (e.air) { e.vy -= 20 * dt; gp.y += e.vy * dt; if (gp.y <= gy) { gp.y = gy; e.air = false; } }
     else gp.y = gy;
     const moved = Math.hypot(gp.x - ox, gp.z - oz);
@@ -6927,25 +7158,23 @@ function startMatchLocal(m) {
 /* ---------- spawn body ---------- */
 function reachableCells() { // flood fill z výchozího místa mapy → jen místa, kam se dá dojít
   if (navDirty) buildNav();
-  const n = NAV.n, cell = NAV.cell, B = NAV.blocked, seen = new Uint8Array(n * n);
+  const n = NAV.n, seen = new Uint8Array(n * n);
   const s0 = freeCellNear(navCell(MAP.spawn[0], MAP.spawn[1]));
   if (s0 < 0) return seen;
   const q = [s0]; seen[s0] = 1;
-  const cx = (c) => (Math.floor(c / n) + 0.5) * cell - NAV.half, cz = (c) => ((c % n) + 0.5) * cell - NAV.half;
   while (q.length) {
-    const c = q.pop(), i = Math.floor(c / n), j = c % n, h0 = H(cx(c), cz(c));
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue;
-      const k = a * n + b; if (seen[k] || B[k]) continue;
-      if (Math.abs(H(cx(k), cz(k)) - h0) > 0.8 * cell) continue; // příliš strmé (skály, stěny kaňonu)
-      seen[k] = 1; q.push(k);
+    const c = q.pop();
+    for (let k = 0; k < 9; k++) {
+      if (k > 3 && k < 8) continue; // bez úhlopříček
+      const id = navNext(c, k); if (id < 0 || seen[id]) continue;
+      seen[id] = 1; q.push(id);
     }
   }
   return seen;
 }
 function computeSpawns() {
   const seen = reachableCells(), n = NAV.n, cell = NAV.cell, cells = [];
-  for (let k = 0; k < seen.length; k++) if (seen[k]) cells.push(k);
+  for (let k = 0; k < NAV.base * n; k++) if (seen[k]) cells.push(k);
   const pts = [], rr = mulberry32(99);
   for (let t = 0; t < 3000 && pts.length < 220 && cells.length; t++) {
     const c = cells[Math.floor(rr() * cells.length)];
@@ -7439,27 +7668,19 @@ function botField(b, goalCell) {
   const g = freeCellNear(goalCell); if (g < 0) return;
   const q = NAV.queue; let h = 0, t = 0; q[t++] = g; d[g] = 0;
   while (h < t) {
-    const c = q[h++], i = Math.floor(c / n), j = c % n;
-    for (const [di, dj] of DIRS8) {
-      const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue;
-      const k = a * n + bb; if (d[k] >= 0 || !navStep(c, k)) continue;
-      d[k] = d[c] + 1; q[t++] = k;
-    }
+    const c = q[h++];
+    for (let k = 0; k < 9; k++) { const id = navNext(c, k); if (id < 0 || d[id] >= 0) continue; d[id] = d[c] + 1; q[t++] = id; }
   }
   b.gcell = goalCell;
 }
 const _bDir = new V3(), _bEye = new V3(), _bT = new V3(), _bE = new V3();
 function botMoveDir(b, pos, out) {
-  const n = NAV.n, d = b.field; out.set(0, 0, 0);
+  const d = b.field; out.set(0, 0, 0);
   if (!d) return false;
-  const c = navCell(pos.x, pos.z); if (c < 0) return false;
+  const c = navCell(pos.x, pos.z, pos.y); if (c < 0) return false;
   let best = -1, bd = d[c] >= 0 ? d[c] : 1e9;
-  const i = Math.floor(c / n), j = c % n;
-  for (const [di, dj] of DIRS8) { const a = i + di, bb = j + dj; if (a < 0 || bb < 0 || a >= n || bb >= n) continue; const k = a * n + bb; if (d[k] >= 0 && d[k] < bd && navStep(c, k)) { bd = d[k]; best = k; } }
-  if (best < 0) return false;
-  out.set((Math.floor(best / n) + 0.5) * NAV.cell - NAV.half - pos.x, 0, ((best % n) + 0.5) * NAV.cell - NAV.half - pos.z);
-  if (out.lengthSq() < 1e-6) return false;
-  out.normalize(); return true;
+  for (let k = 0; k < 9; k++) { const id = navNext(c, k); if (id >= 0 && d[id] >= 0 && d[id] < bd) { bd = d[id]; best = id; } }
+  return best >= 0 && !!navAim(c, best, pos.x, pos.z, out);
 }
 /* --- cíle: hráči soupeřů, v kooperaci ufouni --- */
 function botTargets(pl) {
@@ -7489,8 +7710,8 @@ function botThink(pl, dt) {
     let goal = null;
     if (ts.length) goal = ts[0].t.pos;
     else if (NET.spawns && NET.spawns.all.length && (b.roamT <= 0 || !b.goal)) { const s = NET.spawns.all[Math.floor(R() * NET.spawns.all.length)]; b.goal = new V3(s[0], 0, s[1]); b.roamT = 12; }
-    if (goal) { b.goal = b.goal || new V3(); b.goal.set(goal.x, 0, goal.z); }
-    if (b.goal) { const gc = navCell(b.goal.x, b.goal.z); if (b.fieldT <= 0 || !b.field || Math.abs(gc - b.gcell) > 2 * NAV.n + 2) { botField(b, gc); b.fieldT = 1.5 + R(); } }
+    if (goal) { b.goal = b.goal || new V3(); b.goal.set(goal.x, goal.y, goal.z); }
+    if (b.goal) { const gc = navCell(b.goal.x, b.goal.z, b.goal.y); if (b.fieldT <= 0 || !b.field || Math.abs(gc - b.gcell) > 2 * NAV.n + 2) { botField(b, gc); b.fieldT = 1.5 + R(); } }
   }
   // --- pohyb ---
   const speed = BDF().speed, dist = b.tgtO ? Math.hypot(b.tgtO.pos.x - pl.pos.x, b.tgtO.pos.z - pl.pos.z) : 1e9;
@@ -7505,8 +7726,8 @@ function botThink(pl, dt) {
   } else botMoveDir(b, pl.pos, _bDir);
   const ox = pl.pos.x, oz = pl.pos.z;
   pl.pos.x += _bDir.x * speed * dt; pl.pos.z += _bDir.z * speed * dt;
-  collide(pl.pos, 0.42, pl.pos.y);
-  const gy = groundAt(pl.pos.x, pl.pos.z, pl.pos.y + 0.5);
+  collide(pl.pos, NAV.up ? 0.3 : 0.42, pl.pos.y);
+  const gy = groundAt(pl.pos.x, pl.pos.z, pl.pos.y + (NAV.up ? 0.06 : 0.5));
   if (gy >= pl.pos.y - 0.05) { pl.pos.y = gy; b.vy = 0; } else { b.vy -= 22 * dt; pl.pos.y = Math.max(gy, pl.pos.y + b.vy * dt); }
   pl.vel.set((pl.pos.x - ox) / Math.max(dt, 1e-4), 0, (pl.pos.z - oz) / Math.max(dt, 1e-4));
   // zaseknutí → nový cíl
