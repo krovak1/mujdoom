@@ -1,0 +1,12 @@
+Střílečka z pohledu první osoby. Ufouni se snášejí z mateřské lodi a vy je odrážíte vlnu za vlnou.
+
+• Hra pro jednoho: Invaze a rychlejší Nápor
+• Společná hra v místní síti
+• Několik map a volba obtížnosti
+• Vylepšování zbraní, granáty a výbušné sudy
+• Dotykové ovládání
+• Nastavení kvality grafiky
+
+Bez reklam a nákupů.
+
+Aplikace je zdarma, bez reklam a nákupů. Zdrojový kód: github.com/krovak1/mujdoom
