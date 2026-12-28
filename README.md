@@ -5,6 +5,10 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
+## 3.1.1
+
+- Android: nový podpisový klíč, starý byl veřejně v repozitáři. Starou verzi je potřeba jednou odinstalovat, další aktualizace už půjdou normálně.
+
 ## 3.1.0
 
 - Nová mapa **Dům na louce**: rodinný dům s patrem, chata, kurník, včelín, hřiště, sad a pole s traktorem. Šedivci a Lovci za tebou dojdou po schodech až do ložnice, Kolos a Vládce čekají venku. Model pochází z projektu [zahrada](https://github.com/krovak1/zahrada).

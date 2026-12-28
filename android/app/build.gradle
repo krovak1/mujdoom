@@ -31,16 +31,17 @@ android {
         }
     }
     signingConfigs {
-        release {
-            storeFile file('mujdoom-release.jks')
-            storePassword System.getenv('MUJDOOM_KS_PASS') ?: 'mujdoom-invaze'
+        // klíč není v repozitáři, GitHub ho má v tajných proměnných PODPIS_P12 a PODPIS_HESLO
+        if (System.getenv('PODPIS_SOUBOR')) release {
+            storeFile file(System.getenv('PODPIS_SOUBOR'))
+            storePassword System.getenv('PODPIS_HESLO')
             keyAlias 'mujdoom'
-            keyPassword System.getenv('MUJDOOM_KS_PASS') ?: 'mujdoom-invaze'
+            keyPassword System.getenv('PODPIS_HESLO')
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            signingConfig System.getenv('PODPIS_SOUBOR') ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

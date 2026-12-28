@@ -72,6 +72,12 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx cap sync android
+      - name: Podpisový klíč
+        env: { KLIC: "${{ secrets.PODPIS_P12 }}", HESLO: "${{ secrets.PODPIS_HESLO }}" }
+        run: |
+          [ -n "$KLIC" ] && [ -n "$HESLO" ] || { echo "::error::Na GitHubu chybí podpisový klíč. Nahraje ho vse.sh ze složky Vsechny apky."; exit 1; }
+          echo "$KLIC" | base64 -d > "$RUNNER_TEMP/klic.p12"; echo "::add-mask::$HESLO"
+          echo "PODPIS_SOUBOR=$RUNNER_TEMP/klic.p12" >> "$GITHUB_ENV"; echo "PODPIS_HESLO=$HESLO" >> "$GITHUB_ENV"
       - name: Gradle (s opakováním při výpadku Maven Central)
         run: |
           chmod +x android/gradlew && cd android
