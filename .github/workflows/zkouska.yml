@@ -1,0 +1,84 @@
+name: Zkouška
+'on':
+  push:
+    branches:
+    - zkouska-klic
+env:
+  BALICEK: cz.krovak1.mujdoom
+permissions:
+  contents: read
+jobs:
+  sestav:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 17
+        cache: gradle
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - run: npm ci
+    - run: npx cap sync android
+    - name: klic
+      run: 'keytool -genkeypair -keystore "$RUNNER_TEMP/klic.p12" -storetype PKCS12
+        -storepass zkouska -alias mujdoom -keyalg RSA -dname "CN=Marek Chromy" 2>/dev/null
+
+        echo "PODPIS_SOUBOR=$RUNNER_TEMP/klic.p12" >> "$GITHUB_ENV"; echo "PODPIS_HESLO=zkouska"
+        >> "$GITHUB_ENV"'
+    - name: Gradle (s opakováním při výpadku Maven Central)
+      run: 'chmod +x android/gradlew && cd android
+
+        for i in 1 2 3; do ./gradlew assembleRelease --no-daemon && exit 0; echo "pokus
+        $i selhal, čekám…"; sleep 60; done
+
+        exit 1
+
+        '
+    - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk
+        "out/mujdoom-$(node -p "require('./package.json').version")-android.apk"
+    - run: mkdir -p vystup-play; cp $(ls *.apk out/*.apk build/*.apk 2>/dev/null |
+        head -1) vystup-play/universal.apk; B=$(ls -d $ANDROID_HOME/build-tools/*|sort
+        -V|tail -1); $B/apksigner verify --print-certs vystup-play/universal.apk;
+        $B/aapt2 dump badging vystup-play/universal.apk | head -4
+    - uses: actions/upload-artifact@v4
+      with:
+        name: zkouska
+        path: vystup-play/universal.apk
+  zkouska:
+    needs: sestav
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        sparse-checkout: google-play
+        sparse-checkout-cone-mode: false
+    - uses: actions/download-artifact@v4
+      with:
+        name: zkouska
+        path: vystup-play
+    - run: 'echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"''
+        | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+
+        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm;
+        pip install -q pillow
+
+        '
+    - env:
+        CEKAT: '30'
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 36
+        arch: x86_64
+        disable-animations: true
+        disk-size: 8G
+        emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -camera-back
+          none
+        force-avd-creation: false
+        ram-size: 4096M
+        script: bash google-play/zkouska.sh
+        target: google_apis
+    timeout-minutes: 25
