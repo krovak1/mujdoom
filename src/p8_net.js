@@ -241,7 +241,7 @@ function toClient(id, m) { if (isHost() && id !== NET.id && !isBot(id)) wsSend({
 function connectWs(url, role) {
   return new Promise((resolve, reject) => {
     let ws;
-    try { ws = new WebSocket(url); } catch (e) { reject(new Error('Neplatná adresa')); return; }
+    try { ws = makeSocket(url); } catch (e) { reject(new Error('Neplatná adresa')); return; }
     NET.ws = ws; let done = false;
     const to = setTimeout(() => { if (!done) { done = true; try { ws.close(); } catch (e) { /* nic */ } reject(new Error('Hostitel neodpovídá – zkontroluj, že jste ve stejné síti a že má hostitel ve firewallu povolený port 27777/tcp')); } }, 5000);
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', role, name: NET.name, ver: VERSION, plat: TOUCH.on ? 'mobil' : 'PC' }));
@@ -266,8 +266,8 @@ async function hostGame() {
     url = 'ws://127.0.0.1:' + NET.port;
   } else {
     const ip = $('mpIp').value.trim();
-    if (!ip) { mpError('V prohlížeči nejde server spustit. Spusť dedikovaný server (node electron/relay.js), zadej jeho IP a stiskni ZALOŽIT.'); return; }
-    url = 'ws://' + (ip.includes(':') ? ip : ip + ':' + NET.port); NET.ips = [ip];
+    // bez zadané adresy hostuje přímo prohlížeč (pozvánky přes WebRTC)
+    url = ip ? 'ws://' + (ip.includes(':') ? ip : ip + ':' + NET.port) : 'rtc:host'; if (ip) NET.ips = [ip];
   }
   try {
     NET.mode = 'host';
@@ -831,7 +831,7 @@ function showMpMain() {
   $('mpMain').classList.remove('hidden'); $('mpLobby').classList.add('hidden');
   $('mpName').value = NET.name;
   const nat = Native();
-  $('mpHostNote').textContent = nat && nat.canHost ? `Hru uvidí ostatní ve stejné Wi-Fi/LAN (port ${NET.port}). Hostitel počítá celou hru – během zápasu nedávej aplikaci do pozadí.` : 'V prohlížeči nelze server spustit – zadej vpravo IP dedikovaného serveru (node electron/relay.js) a stiskni ZALOŽIT. Kartu hostitele nenechávej na pozadí.';
+  $('mpHostNote').textContent = nat && nat.canHost ? `Hru uvidí ostatní ve stejné Wi-Fi/LAN (port ${NET.port}). Hostitel počítá celou hru – během zápasu nedávej aplikaci do pozadí.` : 'Po založení pozveš spoluhráče kódem nebo QR (stejná Wi-Fi/LAN, žádný server není potřeba). Kartu hostitele nenechávej na pozadí.';
   syncMpBtns(); checkFw();
 }
 async function checkFw() {
@@ -871,7 +871,7 @@ function showLobby() {
 function renderLobby() {
   if (!isMP()) return;
   $('lobInfo').textContent = `${MODES[NET.gm]} · ${MAPS[NET.map] ? MAPS[NET.map].name : NET.map}` + (NET.gm === 'coop' ? '' : ` · do ${NET.gm === 'tdm' ? NET.limit * 2 : NET.limit} zabití`);
-  $('lobIps').innerHTML = isHost() ? `Ostatní se připojí přes <b>Multiplayer → Připojit</b>, hra se jim zobrazí sama.<br>IP adresa pro ruční připojení: <b>${NET.ips.join(', ') || '?'}</b>` : '';
+  $('lobIps').innerHTML = isHost() && typeof WEBNET !== 'undefined' && WEBNET.relay ? 'Pro každého spoluhráče použij <b>POZVAT HRÁČE</b>.' : isHost() ? `Ostatní se připojí přes <b>Multiplayer → Připojit</b>, hra se jim zobrazí sama.<br>IP adresa pro ruční připojení: <b>${NET.ips.join(', ') || '?'}</b>` : '';
   const pl = [...NET.players.values()];
   $('lobPlayers').innerHTML = (NET.gm === 'tdm' ? [0, 1] : [null]).map((tm) => `<div class="lobTeam">${tm === null ? '' : `<h3 style="color:#${new THREE.Color(TEAMC[tm]).getHexString()}">${TEAMN[tm]}</h3>`}${pl.filter((p) => tm === null || p.team === tm).map((p) => `<div class="lobP" style="border-color:#${new THREE.Color(playerColor(p)).getHexString()}">${p.name}${p.id === NET.id ? ' (ty)' : ''}${p.id === 0 ? ' ★' : ''} · ${AVATARS[avatarId(p.avatar)]}</div>`).join('')}</div>`).join('');
   $('lobStart').classList.toggle('hidden', !isHost());

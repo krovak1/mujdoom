@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #070d16; color: #dce9f0; font: 17px/1.6 system-ui, sans-serif; }
+header { padding: 12vh 20px 8vh; text-align: center; background-size: cover; background-position: center; }
+h1 { margin: 0; font-size: clamp(44px, 11vw, 104px); letter-spacing: 4px; line-height: 1; color: #fff; }
+h1 span { display: block; font-size: .5em; color: #5dffb0; letter-spacing: 14px; }
+h2 { color: #5dffb0; margin-top: 56px; }
+main, footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+a { color: #7fd4ff; }
+.btn { display: inline-block; margin: 6px; padding: 12px 22px; border: 1px solid #3c7f96; border-radius: 8px; color: #fff; text-decoration: none; background: #0e2230; }
+.btn:hover { background: #16374c; }
+.hlavni { background: #178a55; border-color: #5dffb0; font-weight: 700; font-size: 20px; }
+.mrizka { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+figure { margin: 0; }
+img { max-width: 100%; border-radius: 10px; display: block; }
+figcaption { font-size: 15px; margin-top: 6px; }
+.male { font-size: 14px; opacity: .75; }
+footer { margin-top: 60px; padding-bottom: 40px; font-size: 14px; opacity: .8; }

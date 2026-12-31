@@ -4229,15 +4229,55 @@ function limb(p, a, b, t, mat) {
   m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); p.add(m); return m;
 }
 const arm = (m) => { m.userData.arm = true; return m; };
-function rightArm(p, x, y, z) {
-  arm(B(p, 0.056, 0.1, 0.086, VM.glove, x, y, z));
-  arm(B(p, 0.06, 0.03, 0.04, VM.glove, x - 0.012, y + 0.04, z - 0.04));
-  arm(limb(p, new V3(x + 0.01, y - 0.04, z + 0.06), new V3(x + 0.1, y - 0.22, z + 0.42), 0.078, VM.sleeve));
+/* ---------- ruce: dlaň, prsty po článcích, zápěstí a rukáv ---------- */
+const vmUp = new V3(0, 1, 0);
+function bone(p, a, b, r, mat, r2 = r) { // zaoblený článek mezi dvěma body
+  const d = new V3().subVectors(b, a), len = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, len, 10, 1, true), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(vmUp, d.normalize()); p.add(m);
+  for (const [at, rr] of [[a, r], [b, r2]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), mat); s.position.copy(at); p.add(s); }
+}
+function finger(p, points, r) {
+  const v = points.map((q) => new V3(...q));
+  for (let i = 0; i < v.length - 1; i++) bone(p, v[i], v[i + 1], r * (1 - i * 0.09), VM.glove, r * (1 - (i + 1) * 0.09));
+}
+function pad(p, w, h, d, x, y, z, mat = VM.glove) {
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.45), mat); m.position.set(x, y, z); p.add(m); return m;
+}
+/* pravá ruka obepínající pažbičku (osa rukojeti je svislá v počátku) */
+function gripHand() {
+  const h = new THREE.Group(); h.userData.hand = 'grip';
+  pad(h, 0.026, 0.084, 0.058, 0.024, -0.004, 0.012);
+  pad(h, 0.036, 0.062, 0.026, 0.01, -0.01, 0.034);
+  [0.012, -0.012, -0.035].forEach((y, i) => finger(h, [[0.028, y, 0.002], [0.019, y - 0.002, -0.031], [-0.006, y - 0.004, -0.036], [-0.021, y - 0.005, -0.016]], 0.0108 - i * 0.0006));
+  finger(h, [[0.029, 0.035, 0.008], [0.024, 0.039, -0.03], [0.008, 0.038, -0.05], [-0.004, 0.035, -0.05]], 0.0102);
+  finger(h, [[0.012, 0.03, 0.032], [-0.014, 0.038, 0.02], [-0.024, 0.04, -0.008], [-0.024, 0.041, -0.03]], 0.0122);
+  return h;
+}
+/* levá ruka pod předpažbím (osa zbraně jde počátkem ve směru -z) */
+function cupHand() {
+  const h = new THREE.Group(); h.userData.hand = 'cup';
+  pad(h, 0.05, 0.028, 0.092, -0.012, -0.02, 0.002);
+  [-0.034, -0.011, 0.012, 0.035].forEach((z, i) => finger(h, [[-0.022, -0.026, z], [0.012, -0.027, z - 0.004], [0.033, -0.006, z - 0.006], [0.033, 0.019, z - 0.007]], 0.011 - Math.abs(i - 1) * 0.0006));
+  finger(h, [[-0.031, -0.016, 0.038], [-0.037, 0.008, 0.012], [-0.033, 0.022, -0.018], [-0.029, 0.026, -0.04]], 0.0128);
+  return h;
+}
+/* předloktí od zápěstí k lokti s manžetou rukavice */
+function forearm(p, wrist, elbow) {
+  const g = new THREE.Group(), mid = wrist.clone().lerp(elbow, 0.17);
+  bone(g, wrist, mid, 0.027, VM.glove, 0.033);
+  bone(g, mid, wrist.clone().lerp(elbow, 0.24), 0.038, VM.dark);
+  bone(g, wrist.clone().lerp(elbow, 0.22), elbow, 0.037, VM.sleeve, 0.058);
+  g.userData.forearm = { wrist, elbow }; p.add(g); return arm(g);
+}
+function rightArm(p, x, y, z, turn) {
+  const h = arm(gripHand()); h.position.set(x, y, z); if (turn) h.rotation.set(...turn); p.add(h);
+  forearm(p, new V3(x + 0.016, y - 0.022, z + 0.045), new V3(x + 0.11, y - 0.22, z + 0.42));
 }
 function leftArm(parent, x, y, z) {
   const p = new THREE.Group(); parent.add(p);
-  arm(B(p, 0.052, 0.062, 0.1, VM.glove, x, y, z));
-  arm(limb(p, new V3(x - 0.02, y - 0.03, z + 0.05), new V3(x - 0.2, y - 0.3, z + 0.4), 0.078, VM.sleeve));
+  const h = arm(cupHand()); h.position.set(x, y, z); p.add(h);
+  forearm(p, new V3(x - 0.035, y - 0.03, z + 0.046), new V3(x - 0.21, y - 0.3, z + 0.4));
   return p;
 }
 
@@ -4262,11 +4302,10 @@ function buildPistol() {
   const td = new THREE.SphereGeometry(0.0012, 8, 6);
   const t1 = new THREE.Mesh(td, VM.tritium); t1.position.set(0, 0.0015, -0.1047); slide.add(t1);
   for (const sx of [-0.009, 0.009]) { B(slide, 0.007, 0.008, 0.008, VM.metal, sx, -0.0005, 0.065); const t = new THREE.Mesh(td, VM.tritium); t.position.set(sx, 0.001, 0.0608); slide.add(t); }
-  arm(B(g, 0.06, 0.1, 0.086, VM.glove, 0.005, -0.11, 0.06));
+  rightArm(g, 0.001, -0.098, 0.062, [-0.22, 0, 0]);
   const support = new THREE.Group(); g.add(support);
-  arm(B(support, 0.05, 0.072, 0.082, VM.glove, -0.026, -0.1, 0.046));
-  arm(limb(g, new V3(0.01, -0.14, 0.09), new V3(0.1, -0.3, 0.45), 0.078, VM.sleeve));
-  arm(limb(support, new V3(-0.03, -0.13, 0.08), new V3(-0.16, -0.3, 0.42), 0.078, VM.sleeve));
+  const off = arm(gripHand()); off.scale.x = -1; off.position.set(-0.008, -0.108, 0.05); off.rotation.set(-0.22, 0.12, 0); support.add(off);
+  forearm(support, new V3(-0.026, -0.128, 0.095), new V3(-0.18, -0.3, 0.42));
   return { g, support, slide, magazine, flash: addFlash(g, 0, -0.022, -0.145) };
 }
 
@@ -4844,6 +4883,7 @@ const SKINS = [
 const SKIN_ORIG = {};
 for (const k of SKIN_KEYS) { const m = VM[k]; SKIN_ORIG[k] = { map: m.map, roughnessMap: m.roughnessMap, bumpMap: m.bumpMap, metalness: m.metalness, emissiveMap: m.emissiveMap, emissive: m.emissive.clone(), ei: m.emissiveIntensity }; }
 const SKIN_CACHE = {};
+const MODEL_MATS = []; // materiály načtených modelů zbraní (plní p4d_models.js)
 function applySkin(id) {
   const sk = SKINS.find((s) => s.id === id) || SKINS[0];
   const defs = sk.mk ? (SKIN_CACHE[sk.id] || (SKIN_CACHE[sk.id] = sk.mk())) : {};
@@ -4855,6 +4895,10 @@ function applySkin(id) {
       if (glow && set.emissiveMap) { m.emissiveMap = set.emissiveMap; m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.4; } else { m.emissiveMap = o.emissiveMap; m.emissive.copy(o.emissive); m.emissiveIntensity = o.ei; }
     } else { m.map = o.map; m.roughnessMap = o.roughnessMap; m.bumpMap = o.bumpMap; m.metalness = o.metalness; m.emissiveMap = o.emissiveMap; m.emissive.copy(o.emissive); m.emissiveIntensity = o.ei; }
     m.needsUpdate = true;
+  }
+  const body = defs.poly || defs.slide;
+  for (const o of MODEL_MATS) {
+    o.m.map = body ? body[0].map : o.map; o.m.needsUpdate = true;
   }
   settings.skin = sk.id;
 }
@@ -4919,6 +4963,250 @@ function updateThrowHand() {
   throwHand.position.set(0.24 - 0.12 * a - 0.04 * b, -0.36 + 0.26 * a - 0.2 * b, -0.42 - 0.18 * a - 0.12 * b);
   throwHand.rotation.set(-0.6 + 0.9 * a + 0.6 * b, 0.25, -0.3 + 0.3 * a);
 }
+/* =====================================================================
+   MODELY ZBRANÍ (RETROFLESHED, Sotudios, Gamekorp; viz models/weapons/CREDITS.md)
+   Dokud se model nenačte, zůstává vidět původní procedurální zbraň.
+   sight = výška mířidel nad počátkem modelu (musí sedět na osu při ADS),
+   grip/hold = kde jsou v souřadnicích zbraně pravá a levá ruka procedurální verze.
+   ===================================================================== */
+const VM_MODELS = {
+  pistol: { sight: 0.066, grip: [0, -0.098, 0.062] },
+  rifle: { sight: 0.12, grip: [0, -0.15, 0.06], hold: [-0.002, -0.133, -0.4] },
+  shotgun: { sight: 0.102, grip: [0, -0.105, 0.08], hold: [-0.002, -0.064, -0.33] },
+  rocket: { sight: 0.125, grip: [0, -0.165, -0.04], hold: [-0.006, -0.16, -0.3] },
+  // sci-fi a nůž nemají úchopové body, proto jsou zadané ručně
+  plasma: { scale: 0.4, rotY: -Math.PI / 2, at: [0, -0.122, -0.2], muzzle: [0, -0.085, -0.46], move: [0, -0.04, -0.02], holdMove: [0, -0.06, 0.02], cell: [0, -0.09, -0.11] },
+  knife: {},
+};
+function weaponPart(root, name) { let found = null; root.traverse((o) => { if (!found && o.name === name) found = o; }); return found; }
+function registerModelMats(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (!MODEL_MATS.some((e) => e.m === m)) MODEL_MATS.push({ m, map: m.map, metalness: m.metalness });
+  });
+}
+function hideProcedural(node, keep) {
+  for (const c of node.children) {
+    if (keep.includes(c)) continue;
+    if (c.userData.arm) continue;
+    if (c.isMesh) c.visible = false;
+    hideProcedural(c, keep);
+  }
+}
+function mountKnife(w, model) {
+  const blade = w.g.children.find((c) => c.isGroup && c.children.length > 5);
+  hideProcedural(blade, []);
+  const size = new THREE.Box3().setFromObject(model).getSize(new V3()), center = new THREE.Box3().setFromObject(model).getCenter(new V3());
+  model.position.sub(center);
+  const flat = new THREE.Group(); flat.add(model); flat.rotation.x = Math.PI / 2;
+  const holder = new THREE.Group(); holder.add(flat);
+  holder.scale.setScalar(0.34 / Math.max(size.x, size.y, size.z));
+  holder.rotation.z = -Math.PI / 2; holder.position.set(0, 0.08, 0);
+  blade.add(holder);
+}
+function mountWeapon(w, cfg, model) {
+  if (w.id === 'knife') return mountKnife(w, model);
+  const moving = [w.magazine, w.slide, w.pump, w.warhead].filter(Boolean);
+  // před přepojením dílů vrátit zbraň i díly do klidové polohy
+  const saved = { p: w.g.position.clone(), r: w.g.rotation.clone(), v: w.g.visible };
+  w.g.position.set(0, 0, 0); w.g.rotation.set(0, 0, 0);
+  if (w.magazine) { w.magazine.position.set(0, 0, 0); w.magazine.rotation.set(0, 0, 0); }
+  if (w.slide) w.slide.position.set(0, 0, 0);
+  if (w.pump) w.pump.position.z = w.pumpZ;
+  if (w.warhead) w.warhead.position.set(0, 0, 0);
+  if (w.support) w.support.position.set(0, 0, 0);
+  hideProcedural(w.g, [w.flash, w.shell, w.id === 'plasma' ? w.magazine : null]);
+
+  const holder = new THREE.Group(); holder.add(model);
+  let move, holdMove, muzzle;
+  if (cfg.at) {
+    const box = new THREE.Box3().setFromObject(model);
+    model.position.sub(box.getCenter(new V3()));
+    holder.scale.setScalar(cfg.scale); holder.rotation.y = cfg.rotY; holder.position.set(...cfg.at);
+    move = new V3(...cfg.move); holdMove = new V3(...cfg.holdMove); muzzle = new V3(...cfg.muzzle);
+    w.magazine.children.forEach((c) => c.position.add(new V3(0, cfg.cell[1] + 0.07, cfg.cell[2] + 0.07)));
+  } else {
+    model.updateMatrixWorld(true);
+    const socket = (n) => { const o = weaponPart(model, n); return o ? o.getWorldPosition(new V3()) : null; };
+    const grip = socket('Socket_Grip'), guard = socket('Socket_Handguard');
+    holder.position.set(0, -cfg.sight, cfg.grip[2] - grip.z);
+    move = grip.clone().add(holder.position).sub(new V3(...cfg.grip));
+    holdMove = cfg.hold ? guard.clone().add(holder.position).sub(new V3(...cfg.hold)) : move;
+    if (w.id === 'rocket') holdMove = move;
+    muzzle = socket('Socket_Muzzle').add(holder.position);
+    if (w.id === 'rocket') muzzle.z -= 0.34;
+  }
+  w.g.add(holder);
+  w.hip.add(new V3(-0.02, 0.038, -0.055)); // zbraň o kus výš a dál, ať jsou vidět obě ruce (míření se nemění)
+  // ruce se posunou k rukojeti a předpažbí nového modelu
+  const shiftArms = (node, offset) => node.children.forEach((c) => {
+    if (c.userData.arm) c.position.add(offset);
+    else if (c !== holder) shiftArms(c, c === w.support || c === w.pump ? holdMove : offset);
+  });
+  shiftArms(w.g, move);
+  w.flash.position.copy(muzzle);
+  w.g.updateMatrixWorld(true);
+  for (const [group, name] of [[w.magazine, 'Magazine'], [w.slide, 'Slide'], [w.pump, 'Pump'], [w.warhead, 'Warhead']]) {
+    const part = group && weaponPart(model, name);
+    if (part) group.attach(part);
+  }
+  w.g.position.copy(saved.p); w.g.rotation.copy(saved.r); w.g.visible = saved.v;
+}
+const weaponLoader = new GLTFLoader();
+const weaponModelsReady = Promise.all(W.map((w) => {
+  const cfg = VM_MODELS[w.id];
+  return weaponLoader.loadAsync(`models/weapons/${w.id}.glb`).then(({ scene: model }) => {
+    if (w.id !== 'plasma' && w.id !== 'knife') registerModelMats(model);
+    mountWeapon(w, cfg, model);
+  }).catch((e) => console.warn('Model zbraně se nenačetl:', w.id, e));
+})).then(() => applySkin(settings.skin));
+/* =====================================================================
+   RUCE: "First Person hands rigged" od DavidFischer, CC BY 4.0
+   (models/hands/license.txt). Model má kostru, prsty se ohýbají podle úchopu.
+   Dokud se nenačte, zůstávají vidět procedurální ruce.
+   ===================================================================== */
+const WRIST_MAX = 30 * Math.PI / 180;
+const HAND_LEN = 0.082; // vzdálenost zápěstí – kořen prostředníku ve hře
+/* f = směr zápěstí → klouby, a = směr ukazovák → malík, at = posun středu dlaně, curl = ohyb prstů ve stupních */
+const HAND_POSE = {
+  grip: { side: 'R', f: [-0.08, -0.12, -1], a: [0, -1, 0.15], at: [0.027, -0.004, 0.012],
+    curl: { index: [28, 45, 30], middle: [55, 80, 50], ring: [58, 80, 50], pinky: [62, 75, 50], thumb: [18, 28, 30] } },
+  cup: { side: 'L', f: [0.5, 0.28, -0.82], a: [0.85, 0, 0.52], at: [-0.01, -0.03, 0.004],
+    curl: { index: [28, 48, 35], middle: [32, 52, 38], ring: [36, 55, 40], pinky: [40, 58, 40], thumb: [0, 12, 15] } },
+  wrap: { side: 'L', f: [0.3, -0.2, -1], a: [0, -1, -0.15], at: [-0.036, -0.012, -0.012],
+    curl: { index: [45, 62, 40], middle: [50, 68, 40], ring: [52, 70, 40], pinky: [55, 70, 40], thumb: [5, 12, 15] } },
+};
+function handBone(root, name) {
+  let found = null;
+  const re = new RegExp('^' + name.replace(/\./g, '') + '_?\\d{2,3}$');
+  root.traverse((o) => { if (!found && o.isBone && re.test(o.name.replace(/\./g, ''))) found = o; });
+  return found;
+}
+const wpos = (o) => o.getWorldPosition(new V3());
+function turnWorld(b, axis, deg) { // otočí kost kolem osy zadané v souřadnicích modelu
+  const p = b.parent.getWorldQuaternion(new THREE.Quaternion());
+  const r = new THREE.Quaternion().setFromAxisAngle(axis, deg * Math.PI / 180);
+  b.quaternion.premultiply(p.clone().invert().multiply(r).multiply(p));
+  b.updateWorldMatrix(false, true);
+}
+/* rozdělí plochy na rukavici a rukáv podle toho, ke kterým kostem jsou přivázané */
+function splitSleeve(mesh) {
+  const g = mesh.geometry, idx = g.index, J = g.attributes.skinIndex, Wt = g.attributes.skinWeight;
+  const armBone = mesh.skeleton.bones.map((b) => /clavicle|deltoid|upper|forearm[LR]_|forearm\.[LR]_/.test(b.name));
+  const share = (v) => { let s = 0; for (let k = 0; k < 4; k++) if (armBone[J.getComponent(v, k)]) s += Wt.getComponent(v, k); return s; };
+  const hand = [], sleeve = [];
+  for (let i = 0; i < idx.count; i += 3) {
+    const t = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
+    (t.reduce((s, v) => s + share(v), 0) > 1.5 ? sleeve : hand).push(...t);
+  }
+  g.setIndex([...hand, ...sleeve]); g.clearGroups();
+  g.addGroup(0, hand.length, 0); g.addGroup(hand.length, sleeve.length, 1);
+}
+function poseHand(source, pose) {
+  const rig = cloneSkinned(source), wrap = new THREE.Group(); wrap.add(rig);
+  wrap.updateMatrixWorld(true);
+  const S = pose.side, other = S === 'R' ? 'L' : 'R';
+  const bone = (n) => handBone(rig, n);
+  const W0 = wpos(bone('hand.' + S)), M = wpos(bone(`f_middle.01.${S}`)), I = wpos(bone(`f_index.01.${S}`)), K = wpos(bone(`f_pinky.01.${S}`));
+  const f = M.clone().sub(W0).normalize();
+  const a = K.clone().sub(I); a.addScaledVector(f, -a.dot(f)).normalize();
+  const n = f.clone().cross(a); // kolmice na dlaň, znaménko podle palce
+  if (wpos(bone(`thumb.02.${S}`)).sub(W0).dot(n) < 0) n.negate();
+  const bend = f.clone().cross(n).normalize();
+  for (const [name, angles] of Object.entries(pose.curl)) {
+    const thumb = name === 'thumb';
+    angles.forEach((deg, i) => {
+      const b = bone(`${thumb ? 'thumb' : 'f_' + name}.0${i + 1}.${S}`);
+      if (b) turnWorld(b, thumb && i === 0 ? f : bend, thumb && i === 0 ? (S === 'R' ? -deg : deg) : deg);
+    });
+  }
+  const basis = (x, y) => { const z = x.clone().cross(y).normalize(); return new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z); };
+  const tf = new V3(...pose.f).normalize(), ta = new V3(...pose.a); ta.addScaledVector(tf, -ta.dot(tf)).normalize();
+  const rot = new THREE.Quaternion().setFromRotationMatrix(basis(tf, ta).multiply(basis(f, a).invert()));
+  const scale = HAND_LEN / M.distanceTo(W0), palm = W0.clone().lerp(M, 0.65);
+  return { wrap, rig, bone, rot, scale, palm, wrist: W0, S, other };
+}
+function placeHand(h, at, elbow) {
+  const { wrap, rig, bone, rot, scale, palm, wrist, S, other } = h;
+  // druhá ruka se schová
+  for (const n of [`clavicle.${other}`, `forearm.${other}.001`]) { const b = bone(n); if (b) b.scale.setScalar(1e-4); }
+  wrap.updateMatrixWorld(true);
+  const pos = at.clone().sub(palm.clone().multiplyScalar(scale).applyQuaternion(rot));
+  // předloktí se otočí kolem zápěstí k lokti
+  const upper = bone(`upper_arm.${S}`), elbowNow = wpos(upper);
+  const want = elbow.clone().sub(pos).applyQuaternion(rot.clone().invert()).divideScalar(scale);
+  const q = new THREE.Quaternion().setFromUnitVectors(elbowNow.clone().sub(wrist).normalize(), want.sub(wrist).normalize());
+  // zápěstí se nesmí zlomit: ohyb proti klidové poloze je omezený
+  const bend = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+  if (bend > WRIST_MAX) q.copy(new THREE.Quaternion().slerp(q, WRIST_MAX / bend));
+  const from = wpos(upper), to = from.clone().sub(wrist).applyQuaternion(q).add(wrist);
+  const pq = upper.parent.getWorldQuaternion(new THREE.Quaternion());
+  upper.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq));
+  upper.position.copy(upper.parent.worldToLocal(to));
+  wrap.position.copy(pos); wrap.quaternion.copy(rot); wrap.scale.setScalar(scale);
+  wrap.updateMatrixWorld(true);
+  const group = new THREE.Group(); group.add(wrap);
+  group.add(longSleeve(rig, S, wrist.clone().applyMatrix4(wrap.matrixWorld)));
+  return group;
+}
+/* model končí pod loktem – rukáv pokračuje až za okraj obrazu, ať ruka nevisí ve vzduchu */
+function longSleeve(rig, side, wrist) {
+  const points = [], v = new V3();
+  rig.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.visible) return;
+    o.skeleton.update();
+    const g = o.geometry, J = g.attributes.skinIndex, start = g.groups[1].start;
+    for (let i = start; i < g.index.count; i++) {
+      const k = g.index.getX(i);
+      if (!new RegExp('[._]?' + side + '[._]').test(o.skeleton.bones[J.getComponent(k, 0)].name.slice(-6))) continue;
+      o.getVertexPosition(k, v); points.push(v.clone().applyMatrix4(o.matrixWorld));
+    }
+  });
+  let max = 0;
+  for (const p of points) max = Math.max(max, p.distanceTo(wrist));
+  const ring = points.filter((p) => p.distanceTo(wrist) > max * 0.9);
+  const end = ring.reduce((s, p) => s.add(p), new V3()).divideScalar(ring.length || 1);
+  const r = ring.reduce((s, p) => s + p.distanceTo(end), 0) / (ring.length || 1);
+  const dir = end.clone().sub(wrist).normalize().add(new V3(side === 'R' ? 0.15 : -0.3, -0.7, 0.55)).normalize();
+  const from = end.clone().lerp(wrist, 0.06), to = from.clone().addScaledVector(dir, 0.6);
+  const sleeve = new THREE.Group();
+  bone(sleeve, from, to, r * 0.92, VM.sleeve, r * 1.35);
+  return sleeve;
+}
+/* kde přesně má ruka sedět, aby se opírala o model a nevisela vedle něj (změřeno na modelech) */
+const HAND_FIX = {
+  plasma: { grip: [0, -0.14, -0.09], cup: [-0.004, -0.137, -0.28] },
+  rocket: { cup: [-0.004, -0.118, -0.235] },
+};
+function mountHands(source) {
+  source.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    if (o.geometry.attributes.position.count < 1000) { o.visible = false; return; } // nehty jsou pod rukavicí
+    splitSleeve(o); o.material = [VM.glove, VM.sleeve]; o.frustumCulled = false;
+  });
+  for (const w of W) {
+    const hands = [], arms = [];
+    w.g.traverse((o) => { if (o.userData.hand) hands.push(o); if (o.userData.forearm) arms.push(o); });
+    for (const old of hands) {
+      const mirrored = old.scale.x < 0, parent = old.parent;
+      const pose = HAND_POSE[mirrored ? 'wrap' : old.userData.hand];
+      const fix = HAND_FIX[w.id] && HAND_FIX[w.id][old.userData.hand];
+      if (fix) old.position.set(...fix);
+      const arm = arms.find((g) => g.parent === parent && (g.userData.forearm.wrist.x < old.position.x) === (pose.side === 'L')) || arms.find((g) => g.parent === parent);
+      // lokty vycházejí z toho, kde je ruka teď (modely zbraní ji mohly posunout)
+      const at = old.position.clone().add(new V3(...pose.at));
+      const elbow = arm ? arm.userData.forearm.elbow.clone().add(arm.position) : at.clone().add(new V3(pose.side === 'R' ? 0.1 : -0.2, -0.22, 0.4));
+      const h = placeHand(poseHand(source, pose), at, elbow);
+      h.userData.arm = true; parent.add(h);
+      old.visible = false; if (arm) arm.visible = false;
+      arms.splice(arms.indexOf(arm), arm ? 1 : 0);
+    }
+  }
+}
+Promise.all([weaponModelsReady, new GLTFLoader().loadAsync('models/hands/scene.gltf')])
+  .then(([, gltf]) => mountHands(gltf.scene))
+  .catch((e) => console.warn('Model rukou se nenačetl:', e));
 /* =====================================================================
    UFOUNI V KRESLENÉM STYLU (ladí s postavami Toon Shooter Kitu)
    – kostra (pivoty nohou/rukou) i zóny zásahu zůstávají stejné
@@ -6928,7 +7216,7 @@ function toClient(id, m) { if (isHost() && id !== NET.id && !isBot(id)) wsSend({
 function connectWs(url, role) {
   return new Promise((resolve, reject) => {
     let ws;
-    try { ws = new WebSocket(url); } catch (e) { reject(new Error('Neplatná adresa')); return; }
+    try { ws = makeSocket(url); } catch (e) { reject(new Error('Neplatná adresa')); return; }
     NET.ws = ws; let done = false;
     const to = setTimeout(() => { if (!done) { done = true; try { ws.close(); } catch (e) { /* nic */ } reject(new Error('Hostitel neodpovídá – zkontroluj, že jste ve stejné síti a že má hostitel ve firewallu povolený port 27777/tcp')); } }, 5000);
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', role, name: NET.name, ver: VERSION, plat: TOUCH.on ? 'mobil' : 'PC' }));
@@ -6953,8 +7241,8 @@ async function hostGame() {
     url = 'ws://127.0.0.1:' + NET.port;
   } else {
     const ip = $('mpIp').value.trim();
-    if (!ip) { mpError('V prohlížeči nejde server spustit. Spusť dedikovaný server (node electron/relay.js), zadej jeho IP a stiskni ZALOŽIT.'); return; }
-    url = 'ws://' + (ip.includes(':') ? ip : ip + ':' + NET.port); NET.ips = [ip];
+    // bez zadané adresy hostuje přímo prohlížeč (pozvánky přes WebRTC)
+    url = ip ? 'ws://' + (ip.includes(':') ? ip : ip + ':' + NET.port) : 'rtc:host'; if (ip) NET.ips = [ip];
   }
   try {
     NET.mode = 'host';
@@ -7518,7 +7806,7 @@ function showMpMain() {
   $('mpMain').classList.remove('hidden'); $('mpLobby').classList.add('hidden');
   $('mpName').value = NET.name;
   const nat = Native();
-  $('mpHostNote').textContent = nat && nat.canHost ? `Hru uvidí ostatní ve stejné Wi-Fi/LAN (port ${NET.port}). Hostitel počítá celou hru – během zápasu nedávej aplikaci do pozadí.` : 'V prohlížeči nelze server spustit – zadej vpravo IP dedikovaného serveru (node electron/relay.js) a stiskni ZALOŽIT. Kartu hostitele nenechávej na pozadí.';
+  $('mpHostNote').textContent = nat && nat.canHost ? `Hru uvidí ostatní ve stejné Wi-Fi/LAN (port ${NET.port}). Hostitel počítá celou hru – během zápasu nedávej aplikaci do pozadí.` : 'Po založení pozveš spoluhráče kódem nebo QR (stejná Wi-Fi/LAN, žádný server není potřeba). Kartu hostitele nenechávej na pozadí.';
   syncMpBtns(); checkFw();
 }
 async function checkFw() {
@@ -7558,7 +7846,7 @@ function showLobby() {
 function renderLobby() {
   if (!isMP()) return;
   $('lobInfo').textContent = `${MODES[NET.gm]} · ${MAPS[NET.map] ? MAPS[NET.map].name : NET.map}` + (NET.gm === 'coop' ? '' : ` · do ${NET.gm === 'tdm' ? NET.limit * 2 : NET.limit} zabití`);
-  $('lobIps').innerHTML = isHost() ? `Ostatní se připojí přes <b>Multiplayer → Připojit</b>, hra se jim zobrazí sama.<br>IP adresa pro ruční připojení: <b>${NET.ips.join(', ') || '?'}</b>` : '';
+  $('lobIps').innerHTML = isHost() && typeof WEBNET !== 'undefined' && WEBNET.relay ? 'Pro každého spoluhráče použij <b>POZVAT HRÁČE</b>.' : isHost() ? `Ostatní se připojí přes <b>Multiplayer → Připojit</b>, hra se jim zobrazí sama.<br>IP adresa pro ruční připojení: <b>${NET.ips.join(', ') || '?'}</b>` : '';
   const pl = [...NET.players.values()];
   $('lobPlayers').innerHTML = (NET.gm === 'tdm' ? [0, 1] : [null]).map((tm) => `<div class="lobTeam">${tm === null ? '' : `<h3 style="color:#${new THREE.Color(TEAMC[tm]).getHexString()}">${TEAMN[tm]}</h3>`}${pl.filter((p) => tm === null || p.team === tm).map((p) => `<div class="lobP" style="border-color:#${new THREE.Color(playerColor(p)).getHexString()}">${p.name}${p.id === NET.id ? ' (ty)' : ''}${p.id === 0 ? ' ★' : ''} · ${AVATARS[avatarId(p.avatar)]}</div>`).join('')}</div>`).join('');
   $('lobStart').classList.toggle('hidden', !isHost());
@@ -7623,6 +7911,222 @@ addEventListener('keydown',e=>{
   if(!$('menu').classList.contains('hidden'))menuPage('rootMenu');
   else if(!$('mp').classList.contains('hidden')&&!isMP())$('mpBack').click();
 });
+/* =====================================================================
+   HRA PO SÍTI V PROHLÍŽEČI (bez serveru)
+   Prohlížeč neumí naslouchat na portu, proto se hráči spojí přes WebRTC:
+   hostitel pošle pozvánku (kód nebo QR), host vrátí odpověď. Relay, který
+   jinak běží v electron/relay.js, tu běží přímo ve stránce hostitele.
+   Jen místní síť: nepoužívají se žádné STUN/TURN servery.
+   ===================================================================== */
+const WEBNET = { relay: null, peers: new Set(), guest: null };
+const RTC_PREFIX = 'MUJDOOM:';
+
+/* stejná pravidla jako electron/relay.js */
+function webRelay() {
+  let host = null;
+  const clients = new Map();
+  const send = (peer, obj) => peer && peer.send(typeof obj === 'string' ? obj : JSON.stringify(obj));
+  return {
+    message(peer, txt) {
+      if (!peer.ready) {
+        let m; try { m = JSON.parse(txt); } catch (e) { return; }
+        if (m.t !== 'hello') return;
+        peer.ready = true;
+        if (m.role === 'host') { host = peer; peer.isHost = true; send(peer, { t: 'relay', id: 0 }); return; }
+        if (!host || clients.size >= 7) { send(peer, { t: 'err', e: host ? 'full' : 'nohost' }); peer.close(); return; }
+        let id = 1; while (clients.has(id)) id++;
+        peer.id = id; clients.set(id, peer);
+        send(peer, { t: 'relay', id });
+        send(host, { t: 'join', id, name: String(m.name || 'Hráč').slice(0, 16), ver: m.ver, plat: m.plat });
+        return;
+      }
+      let m; try { m = JSON.parse(txt); } catch (e) { return; }
+      if (peer.isHost) {
+        if (m.t === 'to') send(clients.get(m.id), m.m);
+        else if (m.t === 'all') { const s = JSON.stringify(m.m); for (const [id, c] of clients) if (id !== m.ex) send(c, s); }
+        else if (m.t === 'kick') { const c = clients.get(m.id); if (c) c.close(); }
+      } else if (host) send(host, { t: 'c', from: peer.id, m });
+    },
+    closed(peer) {
+      if (peer.isHost) {
+        host = null;
+        for (const c of clients.values()) { send(c, { t: 'err', e: 'hostleft' }); c.close(); }
+        clients.clear();
+      } else if (peer.id && clients.get(peer.id) === peer) { clients.delete(peer.id); send(host, { t: 'leave', id: peer.id }); }
+    },
+  };
+}
+
+/* náhrada WebSocketu pro hostitele: mluví přímo s relayem ve stránce */
+function hostSocket() {
+  const relay = (WEBNET.relay = webRelay());
+  const ws = { readyState: 0 };
+  const peer = { send: (s) => queueMicrotask(() => ws.onmessage && ws.onmessage({ data: s })), close: () => ws.close() };
+  ws.send = (s) => relay.message(peer, s);
+  ws.close = () => {
+    if (ws.readyState === 3) return;
+    ws.readyState = 3; relay.closed(peer); WEBNET.relay = null;
+    for (const pc of [...WEBNET.peers]) setTimeout(() => dropPeer(pc), 200); // ať stihne odejít zpráva o konci
+  };
+  queueMicrotask(() => { ws.readyState = 1; ws.onopen && ws.onopen(); });
+  return ws;
+}
+/* náhrada WebSocketu pro připojujícího se hráče: otevřený datový kanál */
+function guestSocket() {
+  const { pc, ch } = WEBNET.guest;
+  const ws = { readyState: 1, send: (s) => ch.readyState === 'open' && ch.send(s) };
+  ws.close = () => { ws.readyState = 3; dropPeer(pc); };
+  ch.onmessage = (e) => ws.onmessage && ws.onmessage({ data: e.data });
+  ch.onclose = () => { if (ws.readyState === 3) return; ws.readyState = 3; dropPeer(pc); ws.onclose && ws.onclose(); };
+  queueMicrotask(() => ws.onopen && ws.onopen());
+  return ws;
+}
+function makeSocket(url) {
+  if (url === 'rtc:host') return hostSocket();
+  if (url === 'rtc:guest') return guestSocket();
+  return new WebSocket(url);
+}
+function dropPeer(pc) {
+  if (!WEBNET.peers.delete(pc)) return;
+  pc.close();
+  if (WEBNET.guest && WEBNET.guest.pc === pc) WEBNET.guest = null;
+}
+
+/* ---------- kódy a QR ---------- */
+async function packCode(sdp) {
+  if (!window.CompressionStream) return RTC_PREFIX + 'T' + btoa(sdp);
+  const bytes = new Uint8Array(await new Response(new Blob([sdp]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  return RTC_PREFIX + 'Z' + btoa(String.fromCharCode(...bytes));
+}
+async function unpackCode(text, type) {
+  try {
+    const code = text.trim().replace(/\s/g, '');
+    if (!code.startsWith(RTC_PREFIX) || code.length > 32000) throw Error();
+    const body = code.slice(RTC_PREFIX.length + 1);
+    let sdp;
+    if (code[RTC_PREFIX.length] === 'T') sdp = atob(body);
+    else {
+      const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+      sdp = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).text();
+    }
+    if (sdp.length > 24000 || !sdp.includes('m=application ') || /^m=(audio|video)/m.test(sdp)) throw Error();
+    return { type, sdp };
+  } catch (e) { throw new Error('Zkopíruj celý kód z druhého zařízení.'); }
+}
+async function showQR(holder, text) {
+  try {
+    const { default: qrcode } = await import('./lib/qrcode.js');
+    const qr = qrcode(0, 'M'); qr.addData(text, 'Byte'); qr.make();
+    const n = qr.getModuleCount(), size = Math.max(3, Math.floor(600 / (n + 8))), c = document.createElement('canvas');
+    c.width = c.height = (n + 8) * size;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * size, (y + 4) * size, size, size);
+    holder.replaceChildren(c);
+  } catch (e) { holder.textContent = 'QR nejde vytvořit, pošli textový kód.'; }
+}
+async function readQR(file) {
+  await import('./lib/jsQR.js');
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1750 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d'); g.drawImage(bmp, 0, 0, c.width, c.height);
+  const found = window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+  if (!found) throw new Error('QR nejde přečíst. Vyfoť celý kód zpříma, nebo vlož text.');
+  return found.data;
+}
+/* počká na síťové adresy a vrátí popis spojení */
+async function gatherSdp(pc, description) {
+  await pc.setLocalDescription(description);
+  if (pc.iceGatheringState !== 'complete') await new Promise((ok) => {
+    const t = setTimeout(ok, 4500);
+    pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } };
+  });
+  const sdp = pc.localDescription.sdp;
+  if (!sdp.includes('a=candidate:')) throw new Error('Prohlížeč nenabídl síťové spojení. Zkus jiný prohlížeč nebo aplikaci ke stažení.');
+  return sdp;
+}
+
+/* ---------- okno s pozvánkou ---------- */
+function inviteDialog(host) {
+  const dlg = document.createElement('dialog');
+  dlg.id = 'rtcDlg';
+  const give = `<div class="rtcShare hidden"><b>${host ? '1. Pošli spoluhráči pozvánku' : '2. Pošli odpověď hostiteli'}</b><textarea class="txt rtcOut" readonly></textarea>
+    <button type="button" class="btn small rtcCopy">KOPÍROVAT</button><details><summary>Ukázat QR kód</summary><div class="rtcQR"></div></details></div>`;
+  const take = `<div><b>${host ? '2. Vlož jeho odpověď' : '1. Vlož pozvánku od hostitele'}</b><textarea class="txt rtcIn" spellcheck="false" placeholder="${RTC_PREFIX}…"></textarea>
+    <button type="button" class="btn small rtcScan">NAČÍST QR Z FOTKY</button><input type="file" accept="image/*" class="rtcFile hidden">
+    <button type="button" class="btn small rtcOk">${host ? 'SPOJIT' : 'VYTVOŘIT ODPOVĚĎ'}</button></div>`;
+  dlg.innerHTML = `<h3>${host ? 'POZVAT HRÁČE' : 'PŘIJMOUT POZVÁNKU'}</h3><p class="note">Jen ve stejné Wi-Fi nebo síti. Okno nech otevřené, dokud se nespojíte.</p>
+    ${host ? give + take : take + give}<div class="note rtcStatus" role="status"></div><button type="button" class="btn small rtcClose">ZAVŘÍT</button>`;
+  document.body.append(dlg); dlg.showModal();
+  const q = (s) => dlg.querySelector(s), status = (t) => (q('.rtcStatus').textContent = t);
+  q('.rtcClose').onclick = () => dlg.close();
+  if (!window.RTCPeerConnection) { dlg.onclose = () => dlg.remove(); status('Tento prohlížeč neumí WebRTC.'); return; }
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  WEBNET.peers.add(pc);
+  let connected = false;
+  dlg.onclose = () => { if (!connected) dropPeer(pc); dlg.remove(); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { if (dlg.open) status('Spojení selhalo. Zkontroluj síť a vytvoř novou pozvánku.'); dropPeer(pc); } };
+  const share = async (sdp) => {
+    const code = await packCode(sdp);
+    q('.rtcOut').value = code; q('.rtcShare').classList.remove('hidden'); showQR(q('.rtcQR'), code);
+    status(host ? '' : 'Čekám, až hostitel odpověď potvrdí…');
+  };
+  q('.rtcCopy').onclick = async () => {
+    q('.rtcOut').select();
+    try { await navigator.clipboard.writeText(q('.rtcOut').value); status('Zkopírováno.'); } catch (e) { status('Zkopíruj označený text ručně.'); }
+  };
+  q('.rtcScan').onclick = () => q('.rtcFile').click();
+  q('.rtcFile').onchange = async () => {
+    const f = q('.rtcFile').files[0]; if (!f) return;
+    try { q('.rtcIn').value = await readQR(f); status('QR načten.'); } catch (e) { status(e.message); }
+    q('.rtcFile').value = '';
+  };
+  if (host) {
+    const ch = pc.createDataChannel('mujdoom');
+    const peer = { send: (s) => ch.readyState === 'open' && ch.send(s), close: () => dropPeer(pc) };
+    const relay = WEBNET.relay;
+    ch.onopen = () => { connected = true; dlg.close(); };
+    ch.onmessage = (e) => { if (typeof e.data === 'string' && e.data.length < 262144) relay.message(peer, e.data); };
+    ch.onclose = () => { relay.closed(peer); dropPeer(pc); };
+    status('Připravuji pozvánku…');
+    pc.createOffer().then((o) => gatherSdp(pc, o)).then(share).catch((e) => status(e.message));
+  } else {
+    pc.ondatachannel = (e) => {
+      const ch = e.channel;
+      const ready = () => { connected = true; WEBNET.guest = { pc, ch }; dlg.close(); joinRtc(); };
+      if (ch.readyState === 'open') ready(); else ch.onopen = ready;
+    };
+  }
+  q('.rtcOk').onclick = async () => {
+    q('.rtcOk').disabled = true;
+    try {
+      await pc.setRemoteDescription(await unpackCode(q('.rtcIn').value, host ? 'answer' : 'offer'));
+      if (host) status('Spojuji…');
+      else await share(await gatherSdp(pc, await pc.createAnswer()));
+    } catch (e) { q('.rtcOk').disabled = false; status(e.message); }
+  };
+}
+async function joinRtc() {
+  NET.mode = 'client';
+  try { await connectWs('rtc:guest', 'client'); } catch (e) { NET.mode = 'sp'; mpError(e.message); return; }
+  wsSend({ t: 'avatar', id: settings.avatar });
+  $('lobWait').textContent = 'Připojeno, čekám na hostitele…';
+  showLobby();
+}
+/* zavření karty hned oznámí konec, ať druhá strana nečeká na vypršení */
+window.addEventListener('pagehide', () => { for (const pc of [...WEBNET.peers]) dropPeer(pc); });
+/* přijmout pozvánku jde všude; zvát umí jen hostitel v prohlížeči (appky hostují po svém) */
+{
+  const join = document.createElement('button');
+  join.className = 'btn small'; join.id = 'mpRtcJoin'; join.textContent = 'PŘIJMOUT POZVÁNKU';
+  join.onclick = () => { NET.name = $('mpName').value.trim() || NET.name; inviteDialog(false); };
+  $('mpList').before(join);
+  const invite = document.createElement('button');
+  invite.className = 'btn small hidden'; invite.id = 'lobInvite'; invite.textContent = 'POZVAT HRÁČE';
+  invite.onclick = () => inviteDialog(true);
+  $('lobPlayers').after(invite);
+  new MutationObserver(() => invite.classList.toggle('hidden', !(isHost() && WEBNET.relay)))
+    .observe($('mpLobby'), { attributes: true, childList: true, subtree: true, attributeFilter: ['class'] });
+}
 /* =====================================================================
    BOTI — počítačoví hráči v multiplayeru (simuluje je hostitel)
    ===================================================================== */

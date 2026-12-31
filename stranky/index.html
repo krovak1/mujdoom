@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUJDOOM: INVAZE – střílečka s ufouny zdarma</title>
+<meta name="description" content="Open-source FPS s ufouny. Hraje se v prohlížeči, na Windows, Linuxu i Androidu, po síti až v 8 hráčích.">
+<link rel="icon" href="ikona.png">
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<header style="background-image:linear-gradient(rgba(4,10,18,.35),#070d16),url(foto/dum-na-louce.jpg)">
+  <h1>MUJDOOM<span>INVAZE</span></h1>
+  <p>Ufouni se snášejí z mateřské lodi. Odrážej je vlnu za vlnou, sám nebo s kamarády.</p>
+  <p><a class="btn hlavni" href="hrat/">▶ Hrát v prohlížeči</a> <a class="btn" href="#stahnout">Stáhnout</a></p>
+  <p class="male">Zdarma, česky, bez reklam a bez registrace.</p>
+</header>
+<main>
+<section>
+  <h2>Mapy</h2>
+  <div class="mrizka">
+    <figure><img src="foto/park.jpg" alt="Park v noci" loading="lazy"><figcaption><b>Park – noc</b> pod mateřskou lodí s polární září</figcaption></figure>
+    <figure><img src="foto/poust.jpg" alt="Pouštní město" loading="lazy"><figcaption><b>Pouštní město – den</b> s uličkami a střechami</figcaption></figure>
+    <figure><img src="foto/zakladna.jpg" alt="Základna" loading="lazy"><figcaption><b>Základna – západ slunce</b> v kaňonu, s leteckým úderem</figcaption></figure>
+    <figure><img src="foto/dum-na-louce.jpg" alt="Dům na louce" loading="lazy"><figcaption><b>Dům na louce</b> s patrem, chatou a sadem</figcaption></figure>
+  </div>
+  <p>K tomu <b>Obchodní dům Orbit</b> se dvěma galeriemi.</p>
+</section>
+<section>
+  <h2>Zbraně</h2>
+  <img src="foto/zbrane.jpg" alt="Zbraně ve hře" loading="lazy">
+  <p>Pistole, M4A1, brokovnice, ukořistěná plazmová puška, raketomet, granáty a nůž. Mezi vlnami si vybíráš vylepšení.</p>
+</section>
+<section id="sit">
+  <h2>Hra po síti</h2>
+  <p>Až 8 hráčů ve stejné Wi-Fi: deathmatch, týmový deathmatch nebo kooperace proti invazi. Volná místa doplní boti.</p>
+  <h3>V prohlížeči (bez serveru)</h3>
+  <ol>
+    <li>Hostitel: <b>Multiplayer → Založit → Pozvat hráče</b> a pošle pozvánku (kód nebo QR).</li>
+    <li>Spoluhráč: <b>Multiplayer → Přijmout pozvánku</b>, vloží ji a vytvoří odpověď.</li>
+    <li>Hostitel vloží odpověď, stiskne <b>Spojit</b> a spustí hru.</li>
+  </ol>
+  <p class="male">Pozvánka platí pro jednoho hráče. Sítě pro hosty často přímé spojení blokují.</p>
+  <h3>V nainstalované hře</h3>
+  <p>Jeden založí hru a ostatní ji uvidí v seznamu, nebo zadají jeho IP adresu (porty 27777/tcp a 27778/udp).</p>
+</section>
+<section id="stahnout">
+  <h2>Stáhnout</h2>
+  <div id="soubory"></div>
+  <p><a href="https://github.com/krovak1/mujdoom/releases">Všechna vydání na GitHubu</a> · <a href="https://github.com/krovak1/mujdoom">Zdrojový kód</a></p>
+</section>
+</main>
+<footer>
+  <p>Autor: Marek Chromý. Kód pod licencí MIT, běží na Three.js.</p>
+  <p><a href="https://github.com/krovak1/mujdoom/blob/main/game/models/weapons/CREDITS.md">Autoři modelů zbraní a rukou</a> · postavy Quaternius (CC0)</p>
+</footer>
+<script src="web.js"></script>
+</body>
+</html>

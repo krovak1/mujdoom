@@ -62,6 +62,7 @@ const SKINS = [
 const SKIN_ORIG = {};
 for (const k of SKIN_KEYS) { const m = VM[k]; SKIN_ORIG[k] = { map: m.map, roughnessMap: m.roughnessMap, bumpMap: m.bumpMap, metalness: m.metalness, emissiveMap: m.emissiveMap, emissive: m.emissive.clone(), ei: m.emissiveIntensity }; }
 const SKIN_CACHE = {};
+const MODEL_MATS = []; // materiály načtených modelů zbraní (plní p4d_models.js)
 function applySkin(id) {
   const sk = SKINS.find((s) => s.id === id) || SKINS[0];
   const defs = sk.mk ? (SKIN_CACHE[sk.id] || (SKIN_CACHE[sk.id] = sk.mk())) : {};
@@ -73,6 +74,10 @@ function applySkin(id) {
       if (glow && set.emissiveMap) { m.emissiveMap = set.emissiveMap; m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.4; } else { m.emissiveMap = o.emissiveMap; m.emissive.copy(o.emissive); m.emissiveIntensity = o.ei; }
     } else { m.map = o.map; m.roughnessMap = o.roughnessMap; m.bumpMap = o.bumpMap; m.metalness = o.metalness; m.emissiveMap = o.emissiveMap; m.emissive.copy(o.emissive); m.emissiveIntensity = o.ei; }
     m.needsUpdate = true;
+  }
+  const body = defs.poly || defs.slide;
+  for (const o of MODEL_MATS) {
+    o.m.map = body ? body[0].map : o.map; o.m.needsUpdate = true;
   }
   settings.skin = sk.id;
 }

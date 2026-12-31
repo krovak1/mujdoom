@@ -5,6 +5,11 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
+## Připravujeme
+
+- Nové modely zbraní a ruce se skutečnou kostrou.
+- Hra po síti přímo v prohlížeči bez serveru.
+
 ## 3.1.1
 
 - Android: nový podpisový klíč, starý byl veřejně v repozitáři. Starou verzi je potřeba jednou odinstalovat, další aktualizace už půjdou normálně.
@@ -95,11 +100,8 @@ Až **8 hráčů** ve stejné Wi-Fi/síti, křížově **PC ↔ Android ↔ proh
 - **Režimy:** Deathmatch · Týmový deathmatch (červení × modří) · **Kooperace proti INVAZI** (vlny ufounů pro všechny hráče, síla vln roste s počtem hráčů, vylepšení si volí každý zvlášť)
 - **Založit hru může kdokoliv** v aplikaci pro PC (exe/deb/rpm/AppImage) nebo Android. Ostatní hru uvidí v seznamu automaticky (UDP broadcast), nebo se připojí zadáním IP.
 - Volí se mapa, režim a limit zabití; DM/TDM má časový limit 10 min. **Tab** = tabulka skóre.
-- Webová verze server spustit neumí – připojí se k hostiteli nebo k dedikovanému serveru:
-  ```
-  npm install && node electron/relay.js        # port 27777
-  ```
-  (pak ve hře zadej IP serveru a stiskni ZALOŽIT – první připojený hráč je hostitel).
+- **V prohlížeči** ([krovak1.github.io/mujdoom](https://krovak1.github.io/mujdoom/)) není potřeba žádný server: hostitel dá **ZALOŽIT** a **POZVAT HRÁČE**, spoluhráč vloží pozvánku přes **PŘIJMOUT POZVÁNKU** a pošle zpátky odpověď (textový kód nebo QR). Jen ve stejné síti.
+- Dál funguje i dedikovaný server pro hru z místní složky: `npm install && node electron/relay.js`, ve hře zadej jeho IP a stiskni ZALOŽIT.
 - Porty: **TCP 27777** (hra), **UDP 27778** (vyhledávání). Balíčky deb/rpm porty ve firewallu (firewalld/ufw) otevřou samy při instalaci; u AppImage použij v Multiplayeru tlačítko **POVOLIT VE FIREWALLU**, nebo ručně `sudo firewall-cmd --permanent --add-port=27777/tcp --add-port=27778/udp && sudo firewall-cmd --reload`. Na Windows při prvním založení hry povol aplikaci ve firewallu.
 - **Boti:** hostitel v lobby přidá boty tlačítky **+ BOT / − BOT / DOPLNIT BOTY** (celkem max. 8 hráčů). Boti fungují ve všech režimech – v kooperaci bojují s ufouny. Když se připojí skutečný hráč a hra je plná, jeden bot odejde. Obtížnost botů (LEHKÁ / NORMÁLNÍ / TĚŽKÁ) se přepíná v lobby – mění přesnost, rychlost reakce, otáčení, kadenci a pohyb.
 - Hostitel počítá celou hru – během zápasu nedávej jeho okno/aplikaci do pozadí.
@@ -166,7 +168,7 @@ build/           ikony
 .github/         automatické sestavení balíčků
 ```
 
-Three.js © three.js authors, licence MIT.
+Three.js © three.js authors, licence MIT. Modely zbraní a rukou: [autoři a licence](game/models/weapons/CREDITS.md). QR kódy: qrcode-generator (MIT), jsQR (Apache 2.0).
 
 ### Zvukové podklady RC5
 

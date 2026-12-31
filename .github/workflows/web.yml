@@ -1,0 +1,42 @@
+# Web hry (složka stranky): https://krovak1.github.io/mujdoom/ a hra v prohlížeči na /mujdoom/hrat/.
+# Spouští se po změně hry nebo stránek na main, jde pustit i ručně v Actions.
+name: Web
+on:
+  push:
+    branches: [main]
+    paths: ['game/**', 'stranky/**', 'docs/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+  workflow_call:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: web, cancel-in-progress: true }
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.n.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Poskládat web
+        run: |
+          mkdir -p web/foto web/hrat
+          cp -r stranky/. web/
+          cp docs/dum-na-louce.jpg docs/zbrane.jpg web/foto/
+          cp build/icon.png web/ikona.png
+          cp -r game/. web/hrat/
+          # verze za názvem souboru: prohlížeč nespojí novou stránku se starým kódem z paměti
+          sed -i -E "s/(href|src)=\"([a-z-]+\.(css|js))\"/\1=\"\2?v=${GITHUB_SHA::8}\"/g" web/*.html web/hrat/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+      - id: n
+        uses: actions/deploy-pages@v4
+      - name: Zkontrolovat zveřejněný web
+        run: |
+          for i in {1..15}; do
+            ok=1
+            for f in index.html web.js foto/zbrane.jpg hrat/index.html hrat/game.js hrat/lib/qrcode.js hrat/models/hands/scene.bin hrat/models/weapons/rifle.glb; do
+              curl -fsSL --max-time 30 "https://krovak1.github.io/mujdoom/$f?build=$GITHUB_SHA" | cmp - "web/$f" || { ok=0; break; }
+            done
+            if [ "$ok" = 1 ]; then exit 0; fi
+            sleep 10
+          done
+          exit 1

@@ -88,15 +88,55 @@ function limb(p, a, b, t, mat) {
   m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); p.add(m); return m;
 }
 const arm = (m) => { m.userData.arm = true; return m; };
-function rightArm(p, x, y, z) {
-  arm(B(p, 0.056, 0.1, 0.086, VM.glove, x, y, z));
-  arm(B(p, 0.06, 0.03, 0.04, VM.glove, x - 0.012, y + 0.04, z - 0.04));
-  arm(limb(p, new V3(x + 0.01, y - 0.04, z + 0.06), new V3(x + 0.1, y - 0.22, z + 0.42), 0.078, VM.sleeve));
+/* ---------- ruce: dlaň, prsty po článcích, zápěstí a rukáv ---------- */
+const vmUp = new V3(0, 1, 0);
+function bone(p, a, b, r, mat, r2 = r) { // zaoblený článek mezi dvěma body
+  const d = new V3().subVectors(b, a), len = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, len, 10, 1, true), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(vmUp, d.normalize()); p.add(m);
+  for (const [at, rr] of [[a, r], [b, r2]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), mat); s.position.copy(at); p.add(s); }
+}
+function finger(p, points, r) {
+  const v = points.map((q) => new V3(...q));
+  for (let i = 0; i < v.length - 1; i++) bone(p, v[i], v[i + 1], r * (1 - i * 0.09), VM.glove, r * (1 - (i + 1) * 0.09));
+}
+function pad(p, w, h, d, x, y, z, mat = VM.glove) {
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.45), mat); m.position.set(x, y, z); p.add(m); return m;
+}
+/* pravá ruka obepínající pažbičku (osa rukojeti je svislá v počátku) */
+function gripHand() {
+  const h = new THREE.Group(); h.userData.hand = 'grip';
+  pad(h, 0.026, 0.084, 0.058, 0.024, -0.004, 0.012);
+  pad(h, 0.036, 0.062, 0.026, 0.01, -0.01, 0.034);
+  [0.012, -0.012, -0.035].forEach((y, i) => finger(h, [[0.028, y, 0.002], [0.019, y - 0.002, -0.031], [-0.006, y - 0.004, -0.036], [-0.021, y - 0.005, -0.016]], 0.0108 - i * 0.0006));
+  finger(h, [[0.029, 0.035, 0.008], [0.024, 0.039, -0.03], [0.008, 0.038, -0.05], [-0.004, 0.035, -0.05]], 0.0102);
+  finger(h, [[0.012, 0.03, 0.032], [-0.014, 0.038, 0.02], [-0.024, 0.04, -0.008], [-0.024, 0.041, -0.03]], 0.0122);
+  return h;
+}
+/* levá ruka pod předpažbím (osa zbraně jde počátkem ve směru -z) */
+function cupHand() {
+  const h = new THREE.Group(); h.userData.hand = 'cup';
+  pad(h, 0.05, 0.028, 0.092, -0.012, -0.02, 0.002);
+  [-0.034, -0.011, 0.012, 0.035].forEach((z, i) => finger(h, [[-0.022, -0.026, z], [0.012, -0.027, z - 0.004], [0.033, -0.006, z - 0.006], [0.033, 0.019, z - 0.007]], 0.011 - Math.abs(i - 1) * 0.0006));
+  finger(h, [[-0.031, -0.016, 0.038], [-0.037, 0.008, 0.012], [-0.033, 0.022, -0.018], [-0.029, 0.026, -0.04]], 0.0128);
+  return h;
+}
+/* předloktí od zápěstí k lokti s manžetou rukavice */
+function forearm(p, wrist, elbow) {
+  const g = new THREE.Group(), mid = wrist.clone().lerp(elbow, 0.17);
+  bone(g, wrist, mid, 0.027, VM.glove, 0.033);
+  bone(g, mid, wrist.clone().lerp(elbow, 0.24), 0.038, VM.dark);
+  bone(g, wrist.clone().lerp(elbow, 0.22), elbow, 0.037, VM.sleeve, 0.058);
+  g.userData.forearm = { wrist, elbow }; p.add(g); return arm(g);
+}
+function rightArm(p, x, y, z, turn) {
+  const h = arm(gripHand()); h.position.set(x, y, z); if (turn) h.rotation.set(...turn); p.add(h);
+  forearm(p, new V3(x + 0.016, y - 0.022, z + 0.045), new V3(x + 0.11, y - 0.22, z + 0.42));
 }
 function leftArm(parent, x, y, z) {
   const p = new THREE.Group(); parent.add(p);
-  arm(B(p, 0.052, 0.062, 0.1, VM.glove, x, y, z));
-  arm(limb(p, new V3(x - 0.02, y - 0.03, z + 0.05), new V3(x - 0.2, y - 0.3, z + 0.4), 0.078, VM.sleeve));
+  const h = arm(cupHand()); h.position.set(x, y, z); p.add(h);
+  forearm(p, new V3(x - 0.035, y - 0.03, z + 0.046), new V3(x - 0.21, y - 0.3, z + 0.4));
   return p;
 }
 
@@ -121,11 +161,10 @@ function buildPistol() {
   const td = new THREE.SphereGeometry(0.0012, 8, 6);
   const t1 = new THREE.Mesh(td, VM.tritium); t1.position.set(0, 0.0015, -0.1047); slide.add(t1);
   for (const sx of [-0.009, 0.009]) { B(slide, 0.007, 0.008, 0.008, VM.metal, sx, -0.0005, 0.065); const t = new THREE.Mesh(td, VM.tritium); t.position.set(sx, 0.001, 0.0608); slide.add(t); }
-  arm(B(g, 0.06, 0.1, 0.086, VM.glove, 0.005, -0.11, 0.06));
+  rightArm(g, 0.001, -0.098, 0.062, [-0.22, 0, 0]);
   const support = new THREE.Group(); g.add(support);
-  arm(B(support, 0.05, 0.072, 0.082, VM.glove, -0.026, -0.1, 0.046));
-  arm(limb(g, new V3(0.01, -0.14, 0.09), new V3(0.1, -0.3, 0.45), 0.078, VM.sleeve));
-  arm(limb(support, new V3(-0.03, -0.13, 0.08), new V3(-0.16, -0.3, 0.42), 0.078, VM.sleeve));
+  const off = arm(gripHand()); off.scale.x = -1; off.position.set(-0.008, -0.108, 0.05); off.rotation.set(-0.22, 0.12, 0); support.add(off);
+  forearm(support, new V3(-0.026, -0.128, 0.095), new V3(-0.18, -0.3, 0.42));
   return { g, support, slide, magazine, flash: addFlash(g, 0, -0.022, -0.145) };
 }
 
