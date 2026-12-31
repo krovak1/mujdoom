@@ -3,56 +3,97 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MUJDOOM: INVAZE – střílečka s ufouny zdarma</title>
-<meta name="description" content="Open-source FPS s ufouny. Hraje se v prohlížeči, na Windows, Linuxu i Androidu, po síti až v 8 hráčích.">
+<title>MUJDOOM: INVAZE – ufouni přistáli za domem</title>
+<meta name="description" content="Bláznivá střílečka s ufouny zdarma. V prohlížeči, na Windows, Linuxu i Androidu, po síti až v 8 hráčích.">
+<meta property="og:title" content="MUJDOOM: INVAZE">
+<meta property="og:image" content="https://krovak1.github.io/mujdoom/img/map_zahrada.webp">
 <link rel="icon" href="ikona.png">
 <link rel="stylesheet" href="styl.css">
 </head>
 <body>
-<header style="background-image:linear-gradient(rgba(4,10,18,.35),#070d16),url(foto/dum-na-louce.jpg)">
-  <h1>MUJDOOM<span>INVAZE</span></h1>
-  <p>Ufouni se snášejí z mateřské lodi. Odrážej je vlnu za vlnou, sám nebo s kamarády.</p>
-  <p><a class="btn hlavni" href="hrat/">▶ Hrát v prohlížeči</a> <a class="btn" href="#stahnout">Stáhnout</a></p>
-  <p class="male">Zdarma, česky, bez reklam a bez registrace.</p>
-</header>
-<main>
-<section>
-  <h2>Mapy</h2>
-  <div class="mrizka">
-    <figure><img src="foto/park.jpg" alt="Park v noci" loading="lazy"><figcaption><b>Park – noc</b> pod mateřskou lodí s polární září</figcaption></figure>
-    <figure><img src="foto/poust.jpg" alt="Pouštní město" loading="lazy"><figcaption><b>Pouštní město – den</b> s uličkami a střechami</figcaption></figure>
-    <figure><img src="foto/zakladna.jpg" alt="Základna" loading="lazy"><figcaption><b>Základna – západ slunce</b> v kaňonu, s leteckým úderem</figcaption></figure>
-    <figure><img src="foto/dum-na-louce.jpg" alt="Dům na louce" loading="lazy"><figcaption><b>Dům na louce</b> s patrem, chatou a sadem</figcaption></figure>
+<header id="nebe">
+  <canvas id="hvezdy" aria-hidden="true"></canvas>
+  <nav><a href="#mapy">Bojiště</a><a href="#ufouni">Ufouni</a><a href="#zbrane">Zbraně</a><a href="#sit">Po síti</a><a href="#stahnout">Stáhnout</a></nav>
+  <div id="talir" aria-hidden="true">
+    <svg viewBox="0 0 320 140">
+      <ellipse cx="160" cy="62" rx="66" ry="52" fill="#bfefff" opacity=".55"/>
+      <circle cx="160" cy="58" r="27" fill="#9be15d"/><ellipse cx="149" cy="55" rx="8" ry="11" fill="#140c2e"/><ellipse cx="171" cy="55" rx="8" ry="11" fill="#140c2e"/>
+      <ellipse cx="160" cy="88" rx="156" ry="30" fill="#8d86b8"/><ellipse cx="160" cy="81" rx="150" ry="23" fill="#cfc9ee"/>
+      <ellipse cx="160" cy="92" rx="156" ry="12" fill="#ef4fa6"/>
+      <g class="svetla" fill="#ffc93c"><circle cx="40" cy="93" r="7"/><circle cx="100" cy="100" r="7"/><circle cx="160" cy="102" r="7"/><circle cx="220" cy="100" r="7"/><circle cx="280" cy="93" r="7"/></g>
+    </svg>
+    <div class="paprsek"></div>
   </div>
-  <p>K tomu <b>Obchodní dům Orbit</b> se dvěma galeriemi.</p>
+  <div id="hriste"></div>
+  <div class="titul">
+    <h1>MUJDOOM<small>INVAZE</small></h1>
+    <p>Ufouni přistáli za domem. Někdo je musí poslat zpátky.</p>
+    <a class="tlac velke" href="hrat/">Hrát hned v prohlížeči</a>
+    <p class="drobne">Zdarma a česky. Tady nahoře si můžeš ufouny vyzkoušet: klikej na ně.</p>
+  </div>
+  <output id="skore" aria-live="polite"></output>
+</header>
+
+<main>
+<section id="mapy">
+  <h2>Pět míst, která ti zaberou</h2>
+  <figure class="okno"><img id="mapa" src="img/map_zahrada.webp" alt="Dům na louce" width="1440" height="810">
+    <figcaption><b id="mapaNazev">Dům na louce</b><span id="mapaPopis">Rodinný dům s patrem, chata, kurník a včelín. Ubraň i slepice.</span></figcaption></figure>
+  <div class="volby" role="group" aria-label="Vybrat mapu">
+    <button aria-pressed="true" data-m="zahrada" data-n="Dům na louce" data-p="Rodinný dům s patrem, chata, kurník a včelín. Ubraň i slepice."><img src="img/map_zahrada.webp" alt="" loading="lazy">Dům na louce</button>
+    <button aria-pressed="false" data-m="park" data-n="Park v noci" data-p="Pod mateřskou lodí a polární září."><img src="img/map_park.webp" alt="" loading="lazy">Park</button>
+    <button aria-pressed="false" data-m="desert" data-n="Pouštní město" data-p="Uličky, oblouky, tržiště a schody na střechy."><img src="img/map_desert.webp" alt="" loading="lazy">Pouštní město</button>
+    <button aria-pressed="false" data-m="base" data-n="Základna v kaňonu" data-p="V bunkru je tlačítko leteckého úderu. Po stisku se rychle schovej."><img src="img/map_base.webp" alt="" loading="lazy">Základna</button>
+    <button aria-pressed="false" data-m="mall" data-n="Obchodní dům Orbit" data-p="Dvě galerie, čtyři rampy a kino Luna."><img src="img/map_mall.webp" alt="" loading="lazy">Obchodní dům</button>
+  </div>
 </section>
-<section>
-  <h2>Zbraně</h2>
-  <img src="foto/zbrane.jpg" alt="Zbraně ve hře" loading="lazy">
-  <p>Pistole, M4A1, brokovnice, ukořistěná plazmová puška, raketomet, granáty a nůž. Mezi vlnami si vybíráš vylepšení.</p>
+
+<section id="ufouni">
+  <h2>Hledají se</h2>
+  <p class="uvod">Poslední spatření: u tvých záhonů.</p>
+  <div class="plakaty">
+    <article style="--n:-2deg"><img src="img/alien_grey.webp" alt="Šedivec" loading="lazy"><h3>Šedivec</h3><p>Zelený mužík s plazmovou pistolí. Sám nic moc, v tlupě otrava.</p><b>100 bodů</b></article>
+    <article style="--n:1.5deg"><img src="img/alien_hunter.webp" alt="Lovec" loading="lazy"><h3>Lovec</h3><p>Jedno oko, hodně nohou. Skáče a kouše, nenech ho doběhnout.</p><b>120 bodů</b></article>
+    <article style="--n:-1deg"><img src="img/alien_drone.webp" alt="Dron" loading="lazy"><h3>Dron</h3><p>Talíř s pilotem v bublině. Krouží ti nad hlavou.</p><b>130 bodů</b></article>
+    <article style="--n:2deg"><img src="img/alien_brute.webp" alt="Kolos" loading="lazy"><h3>Kolos</h3><p>Těžké dělo a dupnutí. Slabé místo má na hlavě a na hrudi.</p><b>400 bodů</b></article>
+    <article class="sef" style="--n:-1.5deg"><img src="img/alien_boss.webp" alt="Vládce" loading="lazy"><h3>Vládce</h3><p>Přijde každou pátou vlnu a má korunu. Dojdi si pro raketomet.</p><b>3 000 bodů</b></article>
+  </div>
 </section>
+
+<section id="zbrane">
+  <h2>Čím je vyprovodíš</h2>
+  <div class="stojan">
+    <figure><img id="zbran" src="img/gun_rifle.webp" alt="Karabina M4A1"><figcaption id="zbranPopis">30 ran v zásobníku, střílí dávkou. Dobrá skoro na všechno.</figcaption></figure>
+    <div class="klavesy" role="group" aria-label="Vybrat zbraň klávesou 1 až 6">
+      <button data-z="pistol" data-p="Spolehlivá a náboje v ní nedojdou." aria-pressed="false"><kbd>1</kbd>Pistole</button>
+      <button data-z="rifle" data-p="30 ran v zásobníku, střílí dávkou. Dobrá skoro na všechno." aria-pressed="true"><kbd>2</kbd>Karabina</button>
+      <button data-z="shotgun" data-p="Deset broků v jedné ráně. Na blízko nemá soupeře." aria-pressed="false"><kbd>3</kbd>Brokovnice</button>
+      <button data-z="plasma" data-p="Ukořistěná ufounům. 40 ran a malý výbuch při zásahu." aria-pressed="false"><kbd>4</kbd>Plazmová puška</button>
+      <button data-z="rocket" data-p="Jedna rána, velká díra. Nestřílej si pod nohy." aria-pressed="false"><kbd>5</kbd>Raketomet</button>
+      <button data-z="knife" data-p="Když dojdou nápady i náboje." aria-pressed="false"><kbd>6</kbd>Nůž</button>
+    </div>
+  </div>
+</section>
+
 <section id="sit">
-  <h2>Hra po síti</h2>
-  <p>Až 8 hráčů ve stejné Wi-Fi: deathmatch, týmový deathmatch nebo kooperace proti invazi. Volná místa doplní boti.</p>
-  <h3>V prohlížeči (bez serveru)</h3>
-  <ol>
-    <li>Hostitel: <b>Multiplayer → Založit → Pozvat hráče</b> a pošle pozvánku (kód nebo QR).</li>
-    <li>Spoluhráč: <b>Multiplayer → Přijmout pozvánku</b>, vloží ji a vytvoří odpověď.</li>
-    <li>Hostitel vloží odpověď, stiskne <b>Spojit</b> a spustí hru.</li>
+  <h2>Sežeň posádku</h2>
+  <p class="uvod">Až 8 hráčů na jedné Wi-Fi: každý proti každému, na týmy, nebo všichni proti invazi. Prázdná místa vezmou boti.</p>
+  <ol class="vysilacka">
+    <li><b>Ty</b> založíš hru, stiskneš „Pozvat hráče“ a pošleš kód nebo ukážeš QR.</li>
+    <li><b>Kamarád</b> dá „Přijmout pozvánku“, vloží ji a pošle zpátky odpověď.</li>
+    <li><b>Ty</b> vložíš odpověď, stiskneš „Spojit“ a spustíš invazi.</li>
   </ol>
-  <p class="male">Pozvánka platí pro jednoho hráče. Sítě pro hosty často přímé spojení blokují.</p>
-  <h3>V nainstalované hře</h3>
-  <p>Jeden založí hru a ostatní ji uvidí v seznamu, nebo zadají jeho IP adresu (porty 27777/tcp a 27778/udp).</p>
+  <p class="drobne">Takhle to funguje v prohlížeči, bez serveru. Nainstalovaná hra najde ostatní v síti sama.</p>
 </section>
+
 <section id="stahnout">
-  <h2>Stáhnout</h2>
+  <h2>Vezmi si ji s sebou</h2>
   <div id="soubory"></div>
-  <p><a href="https://github.com/krovak1/mujdoom/releases">Všechna vydání na GitHubu</a> · <a href="https://github.com/krovak1/mujdoom">Zdrojový kód</a></p>
+  <p><a href="https://github.com/krovak1/mujdoom/releases">Všechna vydání</a></p>
 </section>
 </main>
 <footer>
-  <p>Autor: Marek Chromý. Kód pod licencí MIT, běží na Three.js.</p>
-  <p><a href="https://github.com/krovak1/mujdoom/blob/main/game/models/weapons/CREDITS.md">Autoři modelů zbraní a rukou</a> · postavy Quaternius (CC0)</p>
+  <p>Vyrobil Marek Chromý. <a href="https://github.com/krovak1/mujdoom">Zdrojový kód</a> pod licencí MIT, <a href="https://github.com/krovak1/mujdoom/blob/main/game/models/weapons/CREDITS.md">autoři modelů zbraní a rukou</a>, postavy Quaternius.</p>
 </footer>
 <script src="web.js"></script>
 </body>
