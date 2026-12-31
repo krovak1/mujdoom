@@ -5,10 +5,12 @@ Napsáno v JavaScriptu nad [Three.js](https://threejs.org), běží v prohlíže
 
 ![Hra](docs/gameplay.jpg)
 
-## Připravujeme
+## 3.2.0
 
-- Nové modely zbraní a ruce se skutečnou kostrou.
-- Hra po síti přímo v prohlížeči bez serveru.
+- Nové modely pistole, karabiny, brokovnice, raketometu, plazmové pušky a nože.
+- Nové ruce se skutečnou kostrou, prsty drží každou zbraň.
+- Hra po síti přímo v prohlížeči bez serveru (pozvánka kódem nebo QR).
+- Android: kdo má verzi 3.1.0 nebo starší, musí ji kvůli novému podpisu nejdřív odinstalovat.
 
 ## 3.1.1
 
